@@ -1382,6 +1382,7 @@ pub enum Modal {
     /// opening `path`.
     HeifSupport {
         path: PathBuf,
+        original: Option<PathBuf>,
     },
     /// More than one camera is reachable: ask which to import from.
     CameraImport {

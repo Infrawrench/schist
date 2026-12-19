@@ -194,13 +194,17 @@ impl Workspace {
         // was opened in, so that is what gets snapshotted here.
         doc.snapshot_history_source();
         let pristine = replace_pristine
-            && self
-                .doc
-                .as_ref()
-                .is_some_and(|d| d.path.is_none() && !d.dirty && !d.history.can_undo());
+            && self.doc.as_ref().is_some_and(|d| {
+                d.path.is_none()
+                    && !self.cloud.docs.contains_key(&d.id)
+                    && !d.dirty
+                    && !d.history.can_undo()
+            });
         if !pristine {
             self.stash_active_tab();
             self.active_tab = self.background_tabs.len();
+        } else {
+            self.leave_tool_document();
         }
         self.doc = Some(doc);
         // Imported effects have settings but no styled raster yet. Build
@@ -251,6 +255,7 @@ impl Workspace {
     /// tab list at its current position.
     pub(super) fn stash_active_tab(&mut self) {
         self.discard_stack_filter_for_document_change();
+        self.leave_tool_document();
         if let Some(doc) = self.doc.take() {
             let at = self.active_tab.min(self.background_tabs.len());
             self.background_tabs.insert(
@@ -263,6 +268,11 @@ impl Workspace {
                 },
             );
         }
+    }
+
+    fn leave_tool_document(&mut self) {
+        self.restore_gallery_tool();
+        self.pointer_down = false;
     }
 
     /// Check a parked tab out onto the canvas, restoring its view.
@@ -314,10 +324,7 @@ impl Workspace {
         let tab = self.background_tabs.remove(index);
         self.active_tab = index;
         self.wake_tab(tab);
-        if self.photo_workspace() {
-            self.pending_fit = true;
-            self.photo_view.reveal_selection = true;
-        }
+        self.photo_tab_changed(cx);
         cx.notify();
     }
 
@@ -399,7 +406,9 @@ impl Workspace {
             return;
         }
         if index == self.active_tab {
+            self.leave_tool_document();
             if let Some(doc) = self.doc.take() {
+                self.photo_view.forget(doc.id);
                 self.forget_smart_contents(doc.id);
                 self.remove_recovery_for(doc.id);
                 #[cfg(not(target_arch = "wasm32"))]
@@ -423,6 +432,7 @@ impl Workspace {
                 index - 1
             };
             let tab = self.background_tabs.remove(parked);
+            self.photo_view.forget(tab.doc.id);
             self.forget_smart_contents(tab.doc.id);
             self.remove_recovery_for(tab.doc.id);
             #[cfg(not(target_arch = "wasm32"))]
@@ -434,10 +444,7 @@ impl Workspace {
         } else {
             return;
         }
-        if self.photo_workspace() {
-            self.pending_fit = true;
-            self.photo_view.reveal_selection = true;
-        }
+        self.photo_tab_changed(cx);
         // The last tab closing empties the editor; the gallery is home,
         // and it comes back exactly as it was left — search, selection,
         // filters and all live for the session on the library.
@@ -451,6 +458,15 @@ impl Workspace {
     /// Open `path` without blocking the window: the read and decode run
     /// on a background thread and the document is installed when ready.
     pub fn load_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.load_asset(path, None, cx);
+    }
+
+    pub(super) fn load_asset(
+        &mut self,
+        path: PathBuf,
+        original: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
         if palettes::is_palette(&path) {
             self.load_palette(path, cx);
             return;
@@ -469,6 +485,12 @@ impl Workspace {
             self.open_video(path, cx);
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(original) = &original {
+            if !self.library.pending_backing.insert(original.clone()) {
+                return;
+            }
+        }
         self.status = tf!(
             "workspace.docs.opening",
             name = crate::ui::shown_path(&path)
@@ -483,7 +505,7 @@ impl Workspace {
                 .spawn(async move { decode_file(&codecs, &decode_path) })
                 .await;
             this.update(cx, |ws, cx| {
-                ws.finish_load(path, result, cx);
+                ws.finish_load(path, original, result, cx);
                 cx.notify();
             })
             .ok();
@@ -645,13 +667,14 @@ impl Workspace {
     pub(super) fn finish_load(
         &mut self,
         path: PathBuf,
+        original: Option<PathBuf>,
         result: anyhow::Result<Document>,
         cx: &mut Context<Self>,
     ) {
-        // Only the HEIC retry arm reads the path, and that arm is
-        // desktop-only.
-        #[cfg(target_arch = "wasm32")]
-        let _ = &path;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(original) = &original {
+            self.library.pending_backing.remove(original);
+        }
         match result {
             Ok(doc) => {
                 // A capture opens into its development workflow. A PSD/PSB
@@ -672,11 +695,14 @@ impl Workspace {
                     Some(p) => tf!("workspace.docs.opened", name = crate::ui::shown_path(p)).into(),
                     None => tf!("workspace.docs.opened", name = doc.title).into(),
                 };
+                if original.is_some() {
+                    self.remember_gallery_order();
+                }
                 self.install_document(doc);
                 // Adopt a gallery edit's sidecar arrangement, or record
                 // an ordinary open in the recents.
                 #[cfg(not(target_arch = "wasm32"))]
-                self.finish_load_bookkeeping(&path);
+                self.finish_load_bookkeeping(&path, original, cx);
                 self.offer_missing_fonts(cx);
                 if raw_capture {
                     self.open_filter_dialog("filter.camera_raw", cx);
@@ -694,7 +720,7 @@ impl Workspace {
                     && self.modal.is_none() =>
             {
                 self.status = t("workspace.docs.heic_safe_decoder_needed").into();
-                self.open_modal(Modal::HeifSupport { path }, cx);
+                self.open_modal(Modal::HeifSupport { path, original }, cx);
             }
             Err(err) => {
                 log::error!("open failed: {err:#}");
@@ -707,7 +733,12 @@ impl Workspace {
     /// texts — only ever called from the consent dialog — then retry
     /// opening the file that needed it.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn download_heif_support(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    pub fn download_heif_support(
+        &mut self,
+        path: PathBuf,
+        original: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
         if self.heif_download {
             return;
         }
@@ -737,17 +768,18 @@ impl Workspace {
                 .await;
             this.update(cx, |ws, cx| {
                 ws.heif_download = false;
-                match installed {
+                match (installed, original) {
+                    (Ok(()), Some(original)) => ws.open_from_gallery(original, cx),
                     // From the gallery, the ask was thumbnails, not this
                     // one file in the editor: retry the failed thumbs
                     // and stay where the user is.
-                    Ok(()) if ws.library.open => {
+                    (Ok(()), None) if ws.library.open => {
                         ws.library.retry_failed_thumbs();
                         ws.status = t("workspace.docs.heic_installed").into();
                         ws.library_rescan(cx);
                     }
-                    Ok(()) => ws.load_file(path, cx),
-                    Err(err) => {
+                    (Ok(()), None) => ws.load_file(path, cx),
+                    (Err(err), _) => {
                         log::error!("HEIC support download failed: {err:#}");
                         ws.status = tf!("workspace.docs.heic_download_failed", error = err).into();
                     }

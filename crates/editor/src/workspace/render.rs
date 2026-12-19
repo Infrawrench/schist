@@ -22,7 +22,12 @@ impl Workspace {
         // real rather than whatever the canvas last knew.
         if self.pending_fit {
             self.pending_fit = false;
+            let previous = self.zoom;
             self.fit_to_view();
+            // Chrome was built before the canvas knew its size.
+            if self.zoom != previous {
+                cx.notify();
+            }
         }
         let mut preview_changed = false;
         #[cfg(target_arch = "wasm32")]
@@ -1154,7 +1159,7 @@ impl Render for Workspace {
                 (editor_chrome
                     && (!photo
                         || (self.photo_view.tool_options
-                            && self.view.photo_layout.display
+                            && self.photo_layout().display
                                 != schist_app_settings::workspaces::PhotoDisplay::Browser)))
                     .then(|| panels::tool_options_bar(self, window, cx)),
             )

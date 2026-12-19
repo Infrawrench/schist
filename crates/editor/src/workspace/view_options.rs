@@ -82,6 +82,9 @@ impl Workspace {
     pub fn toggle_side_panels(&mut self, window: &Window, cx: &mut Context<Self>) {
         if crate::ui::compact(window) {
             self.panels_overlay_open = !self.panels_overlay_open;
+        } else if self.automatic_photo() {
+            self.photo_view.hide_inspector = !self.photo_view.hide_inspector;
+            self.pending_fit = true;
         } else {
             self.view.side_panels = !self.view.side_panels;
             self.save_view_options();
@@ -93,6 +96,8 @@ impl Workspace {
     pub fn side_panels_shown(&self, window: &Window) -> bool {
         if crate::ui::compact(window) {
             self.panels_overlay_open
+        } else if self.automatic_photo() {
+            !self.photo_view.hide_inspector
         } else {
             self.view.side_panels
         }
@@ -117,14 +122,18 @@ impl Workspace {
     }
 
     pub fn toggle_rulers(&mut self, cx: &mut Context<Self>) {
-        self.view.rulers = !self.view.rulers;
-        self.status = if self.view.rulers {
+        if self.automatic_photo() {
+            self.photo_view.rulers = !self.photo_view.rulers;
+        } else {
+            self.view.rulers = !self.view.rulers;
+            self.save_view_options();
+        }
+        self.status = if self.rulers_shown() {
             t("workspace.canvas.rulers_on")
         } else {
             t("workspace.canvas.rulers_off")
         }
         .into();
-        self.save_view_options();
         cx.notify();
     }
 

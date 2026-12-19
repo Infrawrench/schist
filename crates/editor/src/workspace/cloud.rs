@@ -1659,6 +1659,7 @@ impl Workspace {
         }
         let id = doc.id;
         let generation = u64::from(doc.dirty);
+        self.remember_gallery_order();
         self.open_in_tab(doc, true);
         self.cloud_set_visible(false);
         self.cloud.docs.insert(
@@ -1677,7 +1678,7 @@ impl Workspace {
             },
         );
         self.cloud_join(id);
-        cx.notify();
+        self.enter_gallery_editor(cx);
         Ok(())
     }
     pub(crate) fn cloud_open(&mut self, asset: Asset, cx: &mut Context<Self>) {
@@ -1691,14 +1692,7 @@ impl Workspace {
             if self.cloud.reopen_document(id) {
                 self.cloud_join(id);
             }
-            if self.doc.as_ref().is_some_and(|d| d.id == id) {
-                self.cloud_set_visible(false);
-            } else if let Some(i) = self.background_tabs.iter().position(|t| t.doc.id == id) {
-                let index = if i >= self.active_tab { i + 1 } else { i };
-                self.select_tab(index, cx);
-                self.cloud_set_visible(false);
-            }
-            cx.notify();
+            self.reopen_gallery_document(id, cx);
             return;
         }
         let Some(c) = &self.cloud.client else {

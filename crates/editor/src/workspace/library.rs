@@ -384,9 +384,9 @@ pub struct Library {
     queue: Vec<ThumbJob>,
     /// Whether a thumbnail loader task is live (only ever one at a time).
     ticker: bool,
-    /// A gallery open waiting for its decode: (path being loaded, the
-    /// original image it is an edit of). Consumed by `finish_load`.
-    pub(super) pending_backing: Vec<(PathBuf, PathBuf)>,
+    /// Originals being decoded. Avoid duplicate tabs and protect captures
+    /// from moves or deletions until the open completes.
+    pub(super) pending_backing: FxHashSet<PathBuf>,
     /// Original image path per open document that came from the gallery,
     /// so a save can refresh that image's thumbnail.
     pub(super) edit_backings: FxHashMap<schist_core::DocumentId, PathBuf>,
@@ -632,7 +632,7 @@ impl Library {
             thumb_frame: 0,
             queue: Vec::new(),
             ticker: false,
-            pending_backing: Vec::new(),
+            pending_backing: FxHashSet::default(),
             edit_backings: FxHashMap::default(),
             map: library_geo::MapState::default(),
             world_map: library_geo::MapState::world(),
@@ -3949,7 +3949,13 @@ impl Workspace {
             return;
         }
         self.library.heif_prompted = true;
-        self.open_modal(Modal::HeifSupport { path }, cx);
+        self.open_modal(
+            Modal::HeifSupport {
+                path,
+                original: None,
+            },
+            cx,
+        );
     }
 
     /// Ask for folders and watch them. Multiple selection: adding a
@@ -4447,30 +4453,35 @@ impl Workspace {
             self.open_video(original, cx);
             return;
         }
+        if let Some(id) = self
+            .library
+            .edit_backings
+            .iter()
+            .find_map(|(id, path)| (path == &original).then_some(*id))
+        {
+            if self.reopen_gallery_document(id, cx) {
+                return;
+            }
+        }
         let Some(psd) = backing_psd(&original) else {
             return;
         };
         let target = if psd.exists() { psd } else { original.clone() };
-        self.library
-            .pending_backing
-            .push((target.clone(), original));
-        self.load_file(target, cx);
+        self.load_asset(target, Some(original), cx);
     }
 
-    /// Bookkeeping when a load finishes: adopt a gallery edit's backing
-    /// arrangement, or record an ordinary open in the recents.
-    pub(super) fn finish_load_bookkeeping(&mut self, loaded: &Path) {
-        // Loads finish in any order, so each claims its own entry.
-        let claimed = self
-            .library
-            .pending_backing
-            .iter()
-            .position(|(target, _)| target == loaded);
-        let Some(claimed) = claimed else {
+    /// The original travels with the async request. A failed load, or a
+    /// concurrent File > Open of the same bytes, cannot claim its sidecar.
+    pub(super) fn finish_load_bookkeeping(
+        &mut self,
+        loaded: &Path,
+        original: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(original) = original else {
             self.note_recent(loaded);
             return;
         };
-        let (_, original) = self.library.pending_backing.remove(claimed);
         let Some(doc) = self.doc.as_mut() else {
             return;
         };
@@ -4479,6 +4490,7 @@ impl Workspace {
         doc.path = backing_psd(&original);
         doc.title = schist_gallery::variants::display_name(&original);
         self.library.edit_backings.insert(doc.id, original);
+        self.enter_gallery_editor(cx);
     }
 
     /// Before a save lands on a gallery sidecar: make sure its hidden

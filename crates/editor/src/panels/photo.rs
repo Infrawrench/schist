@@ -13,7 +13,7 @@ pub(crate) fn workspace(
     window: &Window,
     cx: &mut Context<Workspace>,
 ) -> gpui::AnyElement {
-    let display = ws.view.photo_layout.display;
+    let display = ws.photo_layout().display;
     let panels = ws.side_panels_shown(window);
     let panels_page = panels && ui::compact(window);
     let mut body = div().flex().flex_1().min_h_0().min_w_0();
@@ -32,7 +32,7 @@ pub(crate) fn workspace(
                         .min_h_0()
                         .min_w_0()
                         .child(ws.render_canvas(cx))
-                        .children(ws.view.rulers.then(|| super::rulers(ws, cx))),
+                        .children(ws.rulers_shown().then(|| super::rulers(ws, cx))),
                 )
                 .child(viewer_controls(ws, cx));
         }
@@ -57,7 +57,7 @@ pub(crate) fn workspace(
 }
 
 fn toolbar(ws: &Workspace, panels: bool, cx: &mut Context<Workspace>) -> impl IntoElement {
-    let display = ws.view.photo_layout.display;
+    let display = ws.photo_layout().display;
     let modes = [
         (PhotoDisplay::Browser, t("menu.view.grid").to_owned()),
         (
@@ -169,7 +169,7 @@ fn viewer_controls(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElem
 }
 
 fn inspector(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gpui::Div> {
-    let active = ws.view.photo_layout.inspector;
+    let active = ws.photo_layout().inspector;
     let tabs = [
         (PhotoInspector::Library, "common.photos"),
         (PhotoInspector::Info, "panel.info.title"),
@@ -215,10 +215,7 @@ fn inspector(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<
                         .hover(|d| d.bg(gpui::rgb(palette().hover)))
                         .child(t(label))
                         .on_click(cx.listener(move |ws, _, _, cx| {
-                            ws.commit_focused_field();
-                            let mut next = ws.view.clone();
-                            next.photo_layout.inspector = tab;
-                            ws.commit_workspace_view(next, cx);
+                            ws.set_photo_inspector(tab, cx);
                         }))
                 })),
         )

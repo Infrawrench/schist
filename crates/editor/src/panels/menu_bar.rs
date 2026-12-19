@@ -7,7 +7,7 @@ use schist_i18n::t;
 /// Check state for the toggling menu items.
 pub(super) fn app_item_checked(ws: &Workspace, item: AppItem) -> Option<bool> {
     Some(match item {
-        AppItem::ToggleRulers => ws.view.rulers,
+        AppItem::ToggleRulers => ws.rulers_shown(),
         AppItem::ToggleGrid => ws.view.grid,
         AppItem::ToggleGuides => ws.view.guides,
         AppItem::ToggleNotes => ws.view.notes,
