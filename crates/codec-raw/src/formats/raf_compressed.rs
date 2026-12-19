@@ -567,11 +567,11 @@ impl<'a> Stripe<'a> {
             return 0;
         }
         let q_base = self.tables[0].q_base;
-        for i in 1..=3 {
+        for (i, table) in self.tables.iter().enumerate().skip(1) {
             if q_base < i as i32 {
                 break;
             }
-            if flatness <= self.tables[i].max_flatness {
+            if flatness <= table.max_flatness {
                 return i;
             }
         }
