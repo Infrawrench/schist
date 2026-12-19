@@ -41,7 +41,7 @@ pub(super) struct Control {
 }
 
 impl Control {
-    pub(super) fn new(_: &Window, field: &Field, send: Sender) -> Self {
+    pub(super) fn new(_: &Window, field: &Field, send: Sender, _: &mut gpui::App) -> Self {
         let document = web_sys::window().unwrap().document().unwrap();
         let previous = document.active_element().and_then(|e| e.dyn_into().ok());
         let node = document
@@ -76,7 +76,7 @@ impl Control {
                         composing.set(name == "compositionstart");
                     }
                     if !composing.get() {
-                        let _ = send.unbounded_send(change(&node));
+                        let _ = send.send(change(&node));
                     }
                 }),
             );
@@ -87,6 +87,9 @@ impl Control {
         listen(
             "keydown",
             Box::new(move |ev| {
+                // A window-level listener on the drawing surface must
+                // never consume the browser editor's keyboard shortcuts.
+                ev.stop_propagation();
                 let key = ev.unchecked_ref::<KeyboardEvent>();
                 if key.is_composing() || key.key_code() == 229 {
                     return;
@@ -100,7 +103,6 @@ impl Control {
                     _ => return,
                 };
                 ev.prevent_default();
-                ev.stop_propagation();
                 let mods = Modifiers {
                     shift: key.shift_key(),
                     control: key.ctrl_key(),
@@ -108,7 +110,7 @@ impl Control {
                     alt: key.alt_key(),
                     ..Default::default()
                 };
-                let _ = send.unbounded_send(Event::Key(command, mods));
+                let _ = send.send(Event::Key(command, mods));
             }),
         );
         let _ = document.body().unwrap().append_child(&node);

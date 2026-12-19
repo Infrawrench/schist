@@ -25,7 +25,7 @@ impl Callbacks {
     fn changed(&self, editor: &NSText) {
         let range = editor.selectedRange();
         let selection = range.location..range.location.saturating_add(range.length);
-        let _ = self.send.unbounded_send(Event::Input(from_native(
+        let _ = self.send.send(Event::Input(from_native(
             editor.string().to_string(),
             selection,
         )));
@@ -53,7 +53,7 @@ impl Callbacks {
         } else {
             return false;
         };
-        self.send.unbounded_send(Event::Key(key, modifiers)).is_ok()
+        self.send.send(Event::Key(key, modifiers))
     }
 }
 
@@ -116,6 +116,7 @@ pub(crate) fn supported(window: &Window) -> bool {
     host_view(window).is_some_and(|v| v.window().is_some())
 }
 
+#[derive(Clone)]
 enum Editor {
     Line(Retained<NSTextField>),
     Paragraph(Retained<NSTextView>),
@@ -137,7 +138,37 @@ impl Editor {
     }
 }
 
+/// GPUI also receives performKeyEquivalent: for its view's descendants.
+/// Route the standard editing commands to the actual first responder
+/// before a key binding can change the document behind the text field.
+fn edit_command(editor: &NSTextView, key: &gpui::Keystroke) -> bool {
+    let modifiers = key.modifiers;
+    if !modifiers.platform || modifiers.control || modifiers.alt {
+        return false;
+    }
+    // SAFETY: these are the ordinary AppKit action methods. nil is a
+    // valid sender for a command issued by a keyboard shortcut.
+    match key.key.as_str() {
+        "a" if !modifiers.shift => unsafe { editor.selectAll(None) },
+        "c" if !modifiers.shift => unsafe { editor.copy(None) },
+        "x" if !modifiers.shift => unsafe { editor.cut(None) },
+        "v" if !modifiers.shift => unsafe { editor.pasteAsPlainText(None) },
+        "z" => {
+            if let Some(manager) = editor.undoManager() {
+                if modifiers.shift && manager.canRedo() {
+                    manager.redo();
+                } else if !modifiers.shift && manager.canUndo() {
+                    manager.undo();
+                }
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
 pub(super) struct Control {
+    _shortcuts: gpui::Subscription,
     clip: Retained<NSView>,
     editor: Editor,
     // AppKit's delegate references are weak.
@@ -146,7 +177,7 @@ pub(super) struct Control {
 }
 
 impl Control {
-    pub(super) fn new(window: &Window, field: &Field, send: Sender) -> Self {
+    pub(super) fn new(window: &Window, field: &Field, send: Sender, cx: &mut gpui::App) -> Self {
         let host = host_view(window).expect("native editing requires an AppKit window");
         let mtm = host.mtm();
         let delegate = Delegate::alloc(mtm).set_ivars(Callbacks {
@@ -190,7 +221,23 @@ impl Control {
         };
         clip.addSubview(editor.view());
         host.addSubview(&clip);
+        let target = editor.clone();
+        let shortcuts = cx.intercept_keystrokes(move |event, window, cx| {
+            let Some(editor) = target.text_view() else {
+                return;
+            };
+            let Some(first) = host_view(window)
+                .and_then(NSView::window)
+                .and_then(|owner| owner.firstResponder())
+            else {
+                return;
+            };
+            if std::ptr::eq(&*first, editor.as_ref()) && edit_command(&editor, &event.keystroke) {
+                cx.stop_propagation();
+            }
+        });
         Self {
+            _shortcuts: shortcuts,
             clip,
             editor,
             _delegate: delegate,
@@ -251,7 +298,15 @@ impl Control {
             if editor.hasMarkedText() {
                 return;
             }
-            editor.setInsertionPointColor(Some(&text_color));
+            if self.last.is_none() {
+                editor.setAllowsUndo(true);
+                editor.setInsertionPointColor(Some(&text_color));
+                if !field.multiline {
+                    editor.setAutomaticQuoteSubstitutionEnabled(false);
+                    editor.setAutomaticDashSubstitutionEnabled(false);
+                    editor.setAutomaticSpellingCorrectionEnabled(false);
+                }
+            }
             // Never reset an unchanged selection. Mouse drags, composition
             // and Undo belong to AppKit across unrelated GPUI redraws.
             let changed = editor.string().to_string().as_str() != field.text.as_ref();

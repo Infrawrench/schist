@@ -7,7 +7,9 @@ use futures::StreamExt as _;
 use gpui::{
     App, Bounds, IntoElement, Keystroke, Modifiers, Pixels, SharedString, Styled as _, Window,
 };
+use std::cell::Cell;
 use std::ops::Range;
+use std::rc::Rc;
 
 #[cfg(target_os = "macos")]
 #[path = "mac.rs"]
@@ -37,7 +39,24 @@ enum Event {
     Key(&'static str, Modifiers),
 }
 
-type Sender = UnboundedSender<Event>;
+/// Native delegates can run while GPUI is drawing. A redraw between an
+/// input event and the model update must not write an old value back over
+/// a keystroke (or destroy the platform undo stack).
+#[derive(Clone)]
+struct Sender {
+    channel: UnboundedSender<Event>,
+    pending: Rc<Cell<usize>>,
+}
+
+impl Sender {
+    fn send(&self, event: Event) -> bool {
+        if self.channel.unbounded_send(event).is_err() {
+            return false;
+        }
+        self.pending.set(self.pending.get() + 1);
+        true
+    }
+}
 
 /// DOM and AppKit count UTF-16 code units. Rust's field buffers use bytes.
 fn to_native(text: &str, selection: &Range<usize>) -> Range<usize> {
@@ -67,6 +86,7 @@ fn from_native(text: String, selection: Range<usize>) -> TextChange {
 
 struct Mounted {
     control: platform::Control,
+    pending: Rc<Cell<usize>>,
     // Cancelling the task when the field disappears prevents a queued
     // Return or input event from reaching the next dialog's field.
     _events: gpui::Task<()>,
@@ -74,10 +94,17 @@ struct Mounted {
 
 impl Mounted {
     fn new(window: &mut Window, cx: &mut App, field: &Field, handler: ChangeHandler) -> Self {
-        let (send, mut events) = unbounded();
-        let control = platform::Control::new(window, field, send);
+        let (channel, mut events) = unbounded();
+        let pending = Rc::new(Cell::new(0));
+        let send = Sender {
+            channel,
+            pending: pending.clone(),
+        };
+        let control = platform::Control::new(window, field, send, cx);
+        let count = pending.clone();
         let task = window.spawn(cx, async move |cx| {
             while let Some(event) = events.next().await {
+                count.set(count.get() - 1);
                 // Never re-enter the renderer from a synchronous native
                 // delegate (including during mounting and teardown).
                 if cx
@@ -102,6 +129,7 @@ impl Mounted {
         });
         Self {
             control,
+            pending,
             _events: task,
         }
     }
@@ -119,9 +147,11 @@ pub(super) fn editor(field: Field, handler: ChangeHandler) -> impl IntoElement {
             let clip = bounds.intersect(&window.content_mask().bounds);
             let font_size = window.text_style().font_size.to_pixels(window.rem_size());
             mounted.update(cx, |mounted, _| {
-                mounted
-                    .control
-                    .update(&field, bounds, clip, font_size, window);
+                if mounted.pending.get() == 0 {
+                    mounted
+                        .control
+                        .update(&field, bounds, clip, font_size, window);
+                }
             });
         },
     )
