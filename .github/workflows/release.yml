@@ -122,17 +122,24 @@ jobs:
       - name: Package (Linux)
         if: runner.os == 'Linux'
         run: |
-          # libfuse2: appimagetool. rpm: rpmbuild, for the .rpm.
+          # rpm: rpmbuild, for the .rpm.
           # libarchive-tools: bsdtar, which writes the .pkg.tar.zst's .MTREE.
-          sudo apt-get install -y libfuse2 rpm libarchive-tools || true
-          curl -sSL -o /tmp/appimagetool \
-            "https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-$(uname -m).AppImage"
+          sudo apt-get install -y rpm libarchive-tools
+          # The maintained tool embeds the static type-2 runtime. Neither
+          # packaging nor running the AppImage should require libfuse2.
+          curl -fsSL --retry 3 -o /tmp/appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-$(uname -m).AppImage"
           chmod +x /tmp/appimagetool
           # appimage.sh writes straight into dist/, so dist/ has to exist
           # before it runs -- mksquashfs otherwise dies with "Could not create
           # destination file" and no AppImage is produced.
           mkdir -p dist
-          APPIMAGETOOL=/tmp/appimagetool ./packaging/linux/appimage.sh
+          APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL=/tmp/appimagetool ./packaging/linux/appimage.sh
+          # Resolve dependencies without access to the runner's libraries.
+          appdir=target/Schist.AppDir
+          loader=("$appdir"/usr/lib/ld-linux-*.so.*)
+          sudo chroot "$appdir" "/usr/lib/$(basename "${loader[0]}")" \
+            --library-path /usr/lib --list /usr/bin/schist
           # The .deb, .rpm and .pkg.tar.zst, from the same build.
           ./packaging/linux/packages.sh
           # Arch-suffixed: the x86_64 and aarch64 jobs publish into the same

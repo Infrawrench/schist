@@ -17,34 +17,28 @@ cargo build --release -p schist-app
 rm -rf "$appdir"
 stage_payload "$appdir"
 
+# Ship glibc with its own loader. Mixing the build host's libc with an
+# older system loader can fail before Schist reaches main.
+loader="$(LC_ALL=C readelf -lW "$appdir/usr/bin/schist" | sed -n 's/.*Requesting program interpreter: \([^]]*\)].*/\1/p')"
+[[ -x "$loader" ]] || { echo "Missing ELF interpreter: $loader" >&2; exit 1; }
+install -Dm755 "$loader" "$appdir/usr/lib/$(basename "$loader")"
+if [[ -f /usr/share/doc/libc6/copyright ]]; then
+    install -Dm644 /usr/share/doc/libc6/copyright "$appdir/usr/share/licenses/glibc/copyright"
+    install -Dm644 /usr/share/common-licenses/LGPL-2.1 "$appdir/usr/share/common-licenses/LGPL-2.1"
+fi
+
+# --list resolves transitive dependencies and fails for missing libraries.
+# Install under the requested SONAME, even if the resolved file is versioned.
 copy_elf_closure() {
-    local queue=("$1") seen="" current source soname
-    while ((${#queue[@]})); do
-        current="${queue[0]}"
-        queue=("${queue[@]:1}")
-        [[ -f "$current" ]] || continue
-        while read -r first second third _; do
-            if [[ "$second" == "=>" ]]; then
-                source="$third"
-            elif [[ "$first" == /* ]]; then
-                source="$first"
-            else
-                continue
-            fi
-            [[ "$source" == /* && -f "$source" ]] || continue
-            soname="$(basename "$source")"
-            case "$soname" in
-                libc.so.6|libm.so.6|libdl.so.2|libpthread.so.0|librt.so.1|ld-linux-*) continue ;;
-            esac
-            [[ "$seen" == *"|$soname|"* ]] && continue
-            seen+="|$soname|"
-            install -Dm755 "$source" "$appdir/usr/lib/$soname"
-            queue+=("$source")
-        done < <(ldd "$current" 2>/dev/null || true)
-    done
+    local deps soname arrow source
+    deps="$(LC_ALL=C "$loader" --list "$1")" || exit 1
+    while read -r soname arrow source _; do
+        [[ "$arrow" == "=>" ]] || continue
+        [[ -f "$appdir/usr/lib/$soname" ]] && continue
+        install -Dm755 "$source" "$appdir/usr/lib/$soname" || exit 1
+    done <<< "$deps"
 }
 
-mkdir -p "$appdir/usr/lib"
 copy_elf_closure "$appdir/usr/bin/schist"
 # Camera and I/O drivers live in separate versioned trees on upstream and
 # distro installs. Preserve each layout and point libgphoto2 at the directory
@@ -83,12 +77,15 @@ cp "$appdir/usr/share/icons/hicolor/256x256/apps/com.infrawrench.schist.png" \
 cat > "$appdir/AppRun" <<'RUN'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# Keep bundled glibc out of the environment of child processes.
+export APPDIR="$HERE"
 export CAMLIBS="$HERE/usr/lib/libgphoto2/__CAM_VERSION__"
 export IOLIBS="$HERE/usr/lib/libgphoto2_port/__IO_VERSION__"
-exec "$HERE/usr/bin/schist" "$@"
+exec "$HERE/usr/lib/__LOADER__" --library-path "$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    "$HERE/usr/bin/schist" "$@"
 RUN
-sed -i -e "s/__CAM_VERSION__/$cam_version/g" -e "s/__IO_VERSION__/$io_version/g" "$appdir/AppRun"
+sed -i -e "s/__LOADER__/$(basename "$loader")/g" \
+    -e "s/__CAM_VERSION__/$cam_version/g" -e "s/__IO_VERSION__/$io_version/g" "$appdir/AppRun"
 chmod +x "$appdir/AppRun"
 
 out="$root/dist/Schist-$(uname -m).AppImage"
