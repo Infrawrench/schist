@@ -97,7 +97,7 @@ pub use theme::{
     is_light, metrics, palette, set_light, touch, Metrics, Palette, DARK, DESKTOP_METRICS, LIGHT,
     TOUCH_METRICS,
 };
-pub use tooltip::{tip, Tooltip};
+pub use tooltip::{tip, toolbar_tip, Tooltip};
 
 /// What a component's `on_click` takes: fired on release, over the
 /// control, or from the keyboard (Enter or Space while focused).
