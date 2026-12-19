@@ -204,6 +204,30 @@ fn unknown_block_preserved_verbatim_in_extras() {
 }
 
 #[test]
+fn solid_fill_without_a_usable_path_stays_an_adjustment() {
+    let mut psd = Psd::rgb8(8, 8);
+    let mut fill = schist_psd_descriptor::Builder::new("null");
+    fill.color("Clr ", 37.0, 37.0, 37.0);
+    let mut layer = L::default();
+    layer.extra_blocks.push((*b"SoCo", fill.finish_versioned()));
+    psd.layers.push(layer);
+    let mut empty_mask = L::default();
+    empty_mask
+        .extra_blocks
+        .clone_from(&psd.layers[0].extra_blocks);
+    empty_mask.extra_blocks.push((*b"vmsk", vec![0; 8]));
+    psd.layers.push(empty_mask);
+
+    let doc = read_psd(&psd.build()).unwrap();
+    for layer in &doc.tree.layers {
+        assert!(
+            matches!(&layer.kind, LayerKind::Adjustment(adj) if adj.kind == schist_core::AdjustmentKind::SolidColor)
+        );
+        assert!(layer.shape.is_none());
+    }
+}
+
+#[test]
 fn adjustment_layer_from_key_with_raw_payload() {
     let mut psd = Psd::rgb8(8, 8);
     // Zero-area bounds with empty channels — how Photoshop stores

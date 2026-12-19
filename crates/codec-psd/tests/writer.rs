@@ -802,7 +802,12 @@ fn shape_layers_round_trip_as_vectors() {
         ],
         closed: true,
     });
-    let mut layer = Layer::new_raster("Shape");
+    let mut layer = solid_layer(
+        "Shape",
+        IntRect::from_xywh(20, 10, 160, 80),
+        [51, 102, 204, 255],
+        Depth::Eight,
+    );
     layer.shape = Some(Box::new(VectorShape::new(
         path,
         Rgba::new(0.2, 0.4, 0.8, 1.0),
@@ -810,6 +815,8 @@ fn shape_layers_round_trip_as_vectors() {
     doc.push_layer(layer);
 
     let back = read_psd(&write_psd(&doc).unwrap()).unwrap();
+    assert_eq!(pixel(&back, 0, 30, 30), [51, 102, 204, 255]);
+    assert_eq!(pixel(&back, 0, 0, 0)[3], 0);
     let shape = back.tree.layers[0]
         .shape
         .as_deref()
