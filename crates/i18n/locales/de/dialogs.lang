@@ -16,7 +16,25 @@ dialog.layer_props.title = Ebeneneigenschaften
 dialog.export.format = Format
 dialog.export.dither = Dithering
 dialog.export.dither_note = Beim Reduzieren auf 8 Bit dithern
+dialog.export.effort = Aufwand
 dialog.export.export_ellipsis = Exportieren…
+dialog.export.exr_samples = Samples
+dialog.export.exr_half = Half Float (16 Bit)
+dialog.export.exr_float = Float (32 Bit)
+dialog.export.exr_compression = Komprimierung
+dialog.export.exr_compression.none = Ohne
+dialog.export.exr_compression.rle = RLE
+dialog.export.exr_compression.zips = ZIP, eine Scanline
+dialog.export.exr_compression.zip = ZIP, 16 Scanlines
+dialog.export.exr_compression.piz = PIZ (Wavelet)
+dialog.export.exr_compression.pxr24 = PXR24 (verlustbehaftet bei Float)
+dialog.export.exr_compression.b44 = B44 (verlustbehaftet)
+dialog.export.exr_compression.b44a = B44A (verlustbehaftet)
+dialog.export.exr_layers = Ebenen
+dialog.export.exr_layers_note = Jede sichtbare Ebene zusätzlich als EXR-Ebene schreiben
+dialog.export.exr_alpha = Alpha
+dialog.export.exr_alpha_note = Alphakanal schreiben
+dialog.export.exr_linear_note = EXR speichert lineares Licht. Dieses 8- oder 16-Bit-Dokument wird beim Export über sein Farbprofil in lineares Float dekodiert.
 
 # Fotos verarbeiten (der Stapeldialog der Galerie)
 dialog.batch.title = Fotos verarbeiten
@@ -70,6 +88,25 @@ dialog.filter.camera_raw_development = Camera-Raw-Entwicklung
 dialog.filter.reset_as_shot = Auf „Wie aufgenommen“ zurücksetzen
 dialog.filter.raw_note = Entwickelt die aktive Ebene aus ihren ursprünglichen Sensordaten neu.
 dialog.filter.note = Wirkt auf die aktive Ebene, innerhalb der Auswahl.
+
+# Camera Raw: lokale Anpassungen
+dialog.raw_masks.title = Masken
+dialog.raw_masks.new_mask = Neue Maske:
+dialog.raw_masks.add_to_mask = Zur Maske hinzufügen:
+dialog.raw_masks.linear = Linearer Verlauf
+dialog.raw_masks.subject = Motiv auswählen
+dialog.raw_masks.sky = Himmel auswählen
+dialog.raw_masks.background = Hintergrund auswählen
+dialog.raw_masks.mask_n = Maske {n}
+dialog.raw_masks.invert_mask = Maske umkehren
+dialog.raw_masks.overlay = Maskenüberlagerung anzeigen
+dialog.raw_masks.erase = Radieren
+dialog.raw_masks.local = Anpassungen in dieser Maske
+dialog.raw_masks.delete_mask = Maske löschen
+dialog.raw_masks.detecting = Wird erkannt…
+dialog.raw_masks.hint_empty = Füge eine Maske hinzu, um einen Teil des Bildes anzupassen. Jede Maske hat eigene Regler.
+dialog.raw_masks.hint_brush = Male auf der Arbeitsfläche, um den Pinselbereich zu erweitern; aktiviere „Radieren“, um ihn wieder zu entfernen.
+dialog.raw_masks.hint_gradient = Ziehe an den Griffen, um den Verlauf zu verschieben, oder ziehe auf der Arbeitsfläche, um einen neuen zu zeichnen.
 
 # Fehlende Schriften
 dialog.fonts.title = Fehlende Schriften
@@ -270,3 +307,19 @@ dialog.new_doc.from_image_url = Aus Bild-URL
 # Backers
 dialog.support.title = Schist unterstützen
 dialog.support.thanks = Vielen Dank an alle Menschen und Marken, die Schist unterstützen.
+
+# Color Lookup adjustment layers, and File > Export > Color Lookup Table
+dialog.color_lookup.table = Tabelle
+dialog.color_lookup.load = LUT laden…
+dialog.color_lookup.none = Keine Tabelle geladen
+dialog.color_lookup.input = Eingabe
+dialog.color_lookup.input_document = Dokumentwerte
+dialog.color_lookup.input_linear = Lineares Licht
+dialog.color_lookup.note = Liest .cube- (1D oder 3D) und .3dl-Dateien. Die Tabelle wird im Dokument gespeichert, die Datei wird also nicht mehr benötigt.
+dialog.color_lookup.invalid = {name} ist keine .cube- oder .3dl-Tabelle, die Schist lesen kann.
+dialog.export_lut.title = Color-Lookup-Tabelle exportieren
+dialog.export_lut.size = Rastergröße
+dialog.export_lut.camera_raw = Camera-Raw-Farbeinstellungen der aktiven Ebene einbeziehen
+dialog.export_lut.note = Eine LUT kann nur Farbänderungen enthalten, die für jedes Pixel gleich sind. Ebenenmasken, beschnittene Korrekturen, isolierte Gruppen, Pixelebenen, Klarheit, Schärfen, Vignettierung und andere räumliche Effekte werden ausgelassen.
+dialog.export_lut.saved = {name} exportiert
+dialog.export_lut.saved_skipped = {name} exportiert. Ausgelassene räumliche Einstellungsebenen: {count}

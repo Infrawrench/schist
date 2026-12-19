@@ -4,7 +4,16 @@
 
 use gpui::actions;
 
+mod design;
 pub mod keymap;
+pub use design::DesignCommand;
+
+/// Run a layout command without depending on the raster plugin registry.
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = schist, no_json)]
+pub struct RunDesignCommand {
+    pub command: DesignCommand,
+}
 
 /// Run a registered plugin command by id (e.g. "edit.undo").
 #[derive(Clone, PartialEq, Debug, serde::Deserialize, gpui::Action)]
@@ -41,6 +50,16 @@ pub struct OpenFilter {
 #[action(namespace = schist, no_json)]
 pub struct RunAppItem {
     pub item: AppItem,
+}
+
+/// Toggle a viewer overlay or a colour-vision proof by id: "clipping",
+/// "focus_peaking", or "vision.<kind>" ("vision.normal",
+/// "vision.deuteranopia", …). One data-carrying action, rather than one
+/// per overlay, so a user keymap can rebind each as "view:<id>".
+#[derive(Clone, PartialEq, Debug, serde::Deserialize, gpui::Action)]
+#[action(namespace = schist, no_json)]
+pub struct ViewOverlay {
+    pub id: String,
 }
 
 /// Step to the next tool in a toolbar group (Shift + the group's key).
@@ -147,11 +166,32 @@ pub enum AppItem {
     AssignProfile,
     ConvertProfile,
     ProofColors,
+    /// View ▸ Color Vision: 0 is normal vision, then each
+    /// `schist_colormgmt::VisionDeficiency::ALL` in order.
+    VisionSimulation(u8),
+    /// The anomalous kinds' severity: 0 mild, 1 moderate, 2 strong.
+    VisionSeverity(u8),
+    /// Highlight and shadow clipping warnings, editor and gallery.
+    ToggleClipping,
+    ToggleFocusPeaking,
+    /// Index into the focus-peaking colour choices.
+    PeakingColor(u8),
+    /// Focus-peaking sensitivity: 0 low, 1 medium, 2 high.
+    PeakingSensitivity(u8),
     ToggleRulers,
     ToggleGrid,
     ToggleGuides,
     ToggleNotes,
     ToggleExtras,
+    /// Design Mode: show every spread on the pasteboard.
+    PasteboardSpread,
+    /// Design Mode: show one page at a time.
+    PasteboardSinglePage,
+    DesignPlace,
+    DesignImportPages,
+    DesignRefreshLinks,
+    DesignOutput,
+    DesignTextVariables,
     ToggleSnap,
     ToggleAi,
     ClearGuides,
@@ -199,6 +239,8 @@ pub enum AppItem {
     NewLayerComp,
     ExportArtboards,
     ExportSlices,
+    /// File ▸ Export ▸ Color Lookup Table: bake the adjustments to `.cube`.
+    ExportLut,
     /// The flattened document into the camera roll (iOS only).
     SaveToPhotos,
     RotateViewCw,
@@ -230,6 +272,16 @@ pub enum AppItem {
     GalleryEditSelected,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     GalleryMapFilter,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    GalleryFindDuplicates,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    GalleryGeotag,
+    /// Play the gallery's selection or view as a slideshow.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    GallerySlideshow,
+    /// Start a new smart album.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    GalleryNewSmartAlbum,
     /// Open the n-th recently opened file. Desktop only — browser paths
     /// are invented per session, so there is nothing to come back to.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -259,6 +311,7 @@ pub fn adjustment_id(kind: schist_core::AdjustmentKind) -> Option<&'static str> 
         GradientMap => "gradient_map",
         SelectiveColor => "selective_color",
         ChannelMixer => "channel_mixer",
+        ColorLookup => "color_lookup",
         // Light is editable on import, but its approximate renderer is
         // not offered as a new adjustment in the creation menu.
         Light => return None,

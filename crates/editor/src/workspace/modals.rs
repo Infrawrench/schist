@@ -165,6 +165,10 @@ impl Workspace {
     }
 
     pub fn close_modal(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.modal, Some(Modal::ConfirmCloseDesign)) {
+            self.design.lifecycle.cancel();
+            self.cancel_quit();
+        }
         self.cancel_printing();
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -172,6 +176,9 @@ impl Workspace {
             #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
             {
                 self.model3d_job = None;
+            }
+            if matches!(self.modal, Some(Modal::Geotag { .. })) {
+                self.library.geotag.cancel.store(true, Ordering::Relaxed);
             }
         }
         if matches!(
@@ -199,6 +206,7 @@ impl Workspace {
         // filter clears the preview first, so this only fires on cancel.
         self.filter_canvas = Default::default();
         self.cancel_filter_preview(cx);
+        self.end_raw_mask_editing();
         // Same for a cancelled Layer Style session: OK clears the modal
         // itself before it gets here, so reaching this means Cancel.
         self.revert_layer_style();
@@ -444,10 +452,13 @@ impl Workspace {
         let fresh = std::mem::take(&mut self.field_fresh);
         let shift = mods.shift;
         let primary = mods.platform || mods.control;
-        // Text fields (layer and document names) take any printable
-        // character; the picker's hex field takes hex digits up to a full
-        // triplet; numeric fields only digits.
-        let textual = id == "spot-name"
+        // Ordinary text fields take printable characters. The picker and
+        // other numeric controls keep their own input filters below.
+        // Design controls validate on commit. Treat their buffers as text so
+        // names, Auto leading, feature syntax and section prefixes are editable,
+        // with selection and clipboard support also available to numeric values.
+        let textual = id.starts_with("design-prop-")
+            || id == "spot-name"
             || id == "layer-name"
             || id == "brush-preset-name"
             || id == "recorded-action-name"
@@ -461,6 +472,8 @@ impl Workspace {
             || id == file_picker::NAME_FIELD
             || id == palettes::SEARCH_FIELD
             || id.starts_with("metadata-")
+            || id.starts_with("geotag-")
+            || id.starts_with("smart-")
             || id.starts_with("recipe-")
             || id.starts_with("cloud-");
         let hex = id == "cp-hex";
@@ -598,11 +611,22 @@ impl Workspace {
         }
         self.reset_caret_phase();
         // Apply as you type so the dialog stays live.
-        self.commit_field_value(id);
+        if !id.starts_with("design-prop-") {
+            self.commit_field_value(id);
+        }
         true
     }
 
     pub(super) fn commit_field(&mut self, id: &'static str) {
+        if self.design_mode() && id.starts_with("design-prop-") {
+            let changed = crate::design::controls::commit(&mut self.design, id, &self.field_buffer);
+            if changed
+                && (id.starts_with("design-prop-page-")
+                    || matches!(id, "design-prop-bleed" | "design-prop-slug"))
+            {
+                self.refit_design = true;
+            }
+        }
         if id == "spot-name" && !self.field_buffer.trim().is_empty() {
             if let Some(doc) = self.doc.as_mut() {
                 if let Some(channel) = doc.active_ink {
@@ -631,6 +655,9 @@ impl Workspace {
     }
 
     pub(super) fn commit_field_value(&mut self, id: &'static str) {
+        if id.starts_with("design-prop-") {
+            return;
+        }
         if id == "spot-name" {
             return;
         }
@@ -787,6 +814,20 @@ impl Workspace {
             return;
         }
         #[cfg(not(target_arch = "wasm32"))]
+        if id.starts_with("geotag-") {
+            self.update_modal(|m| {
+                super::library_geotag::commit_field(m, id, buffer);
+            });
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if id.starts_with("smart-") {
+            self.update_modal(|m| {
+                super::library_smart::commit_field(m, id, buffer);
+            });
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if id.starts_with("metadata-") {
             self.update_modal(|m| {
                 super::library_metadata::commit_field(m, id, buffer);
@@ -909,6 +950,7 @@ impl Workspace {
             | Modal::RecordedActionBatch { .. }
             | Modal::Busy { .. }
             | Modal::ConfirmCloseTab
+            | Modal::ConfirmCloseDesign
             | Modal::SharedImage { .. }
             | Modal::DropImage { .. }
             | Modal::DropFolders { .. }
@@ -920,6 +962,8 @@ impl Workspace {
             | Modal::FilePicker
             | Modal::MapFilter
             | Modal::SearchModels
+            | Modal::SmartAlbum { .. }
+            | Modal::Slideshow { .. }
             | Modal::VariantName { .. }
             | Modal::PersonName { .. }
             | Modal::SaveImageAs { .. }
@@ -928,6 +972,7 @@ impl Workspace {
             // text fields.
             | Modal::BucketName { .. }
             | Modal::MetadataEdit { .. }
+            | Modal::Geotag { .. }
             | Modal::SpotInk
             | Modal::ModelManager
             | Modal::FilterGallery { .. }
@@ -944,6 +989,7 @@ impl Workspace {
             | Modal::ColorPicker { .. }
             | Modal::PluginManager
             | Modal::Support
+            | Modal::ExportLut { .. }
             | Modal::Preferences
             | Modal::Export { .. }
             | Modal::Printing { .. }
@@ -956,6 +1002,9 @@ impl Workspace {
 
     /// True when the active tool is capturing raw typing.
     pub fn tool_captures_keys(&mut self) -> bool {
+        if self.design_mode() {
+            return self.design.typing.is_some();
+        }
         let id = self.editor.active_tool;
         self.registry
             .tool_mut(id)
@@ -965,6 +1014,9 @@ impl Workspace {
 
     /// Feed a keystroke to the active tool. Returns true if it consumed it.
     pub(super) fn tool_key(&mut self, ev: &gpui::KeyDownEvent) -> bool {
+        if self.design_mode() {
+            return false;
+        }
         let tool_id = self.editor.active_tool;
         let key = ev.keystroke.key.clone();
         let text = ev.keystroke.key_char.clone();
@@ -985,12 +1037,27 @@ impl Workspace {
 
     /// Enter: let the active tool commit its pending gesture.
     pub fn commit_gesture(&mut self, cx: &mut Context<Self>) {
+        if self.design_mode() {
+            if self.focused_field.is_some() {
+                self.commit_focused_field();
+            } else if self.design.typing.is_some() {
+                crate::design::tools::type_text(&mut self.design, "\n");
+            } else {
+                crate::design::tools::release(&mut self.design);
+                self.design.pen = None;
+            }
+            cx.notify();
+            return;
+        }
         self.commit_gesture_with_async(true, cx);
     }
 
     /// Finish a transform before another operation changes its source or recipe.
     /// Even a clean activation holds a snapshot which must not survive the edit.
     pub(super) fn commit_pending_transform(&mut self, cx: &mut Context<Self>) {
+        if self.design_mode() {
+            return;
+        }
         if matches!(self.editor.active_tool, "transform" | "transform.selection") {
             // Also invalidates an already running result whose tool session
             // was consumed by an earlier asynchronous commit. Keep this at
@@ -1029,6 +1096,7 @@ impl Workspace {
                 self.record_action_step(recorded_actions::Step::Transform { params });
             }
         }
+        self.drain_tool_jobs(tool_id, cx);
         self.after_change(cx);
     }
 
@@ -1085,7 +1153,8 @@ impl Workspace {
         if self.focused_field.is_some()
             && (self.modal.is_some()
                 || self.type_field_option().is_some()
-                || self.focused_field == Some(palettes::SEARCH_FIELD))
+                || self.focused_field == Some(palettes::SEARCH_FIELD)
+                || self.design_mode())
         {
             self.focused_field = None;
             self.field_buffer.clear();
@@ -1104,6 +1173,17 @@ impl Workspace {
         }
         self.pointer_down = false;
         self.pan_last = None;
+        if self.design_mode() {
+            self.design.controls.field = None;
+            self.design.cancel_gesture();
+            cx.notify();
+            return;
+        }
+        // A running removal is the most recent thing the user started:
+        // the first Escape stops it, the next clears unapplied strokes.
+        if self.cancel_tool_jobs(cx) {
+            return;
+        }
         let tool_id = self.editor.active_tool;
         if let (Some(doc), Some(tool)) = (self.doc.as_mut(), self.registry.tool_mut(tool_id)) {
             let mut ctx = ToolCtx {

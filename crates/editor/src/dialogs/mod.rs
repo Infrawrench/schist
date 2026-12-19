@@ -21,10 +21,12 @@ mod batch;
 mod close;
 mod edit;
 mod export;
+mod export_exr;
 mod export_recipes;
 mod file_picker;
 mod filters;
 mod fonts;
+mod grading;
 mod layer_props;
 mod mask_refine;
 mod models;
@@ -37,6 +39,7 @@ mod plugins;
 mod prefs;
 mod printing;
 mod profile;
+mod raw_masks;
 mod recorded_actions;
 #[cfg(not(target_arch = "wasm32"))]
 mod save_image;
@@ -52,6 +55,7 @@ use batch::*;
 use close::*;
 use edit::*;
 use export::*;
+use export_exr::*;
 use export_recipes::*;
 use file_picker::*;
 use filters::*;
@@ -64,6 +68,7 @@ use open::*;
 use plugins::*;
 use prefs::*;
 use profile::*;
+use raw_masks::*;
 #[cfg(not(target_arch = "wasm32"))]
 use save_image::*;
 use size::*;
@@ -119,6 +124,9 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
         Modal::Support => support::dialog(cx).into_any_element(),
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         Modal::ImageTo3d => crate::workspace::model3d::dialog(ws, cx),
+        Modal::ExportLut { size, camera_raw } => {
+            adjust::export_lut_dialog(ws, size, camera_raw, cx).into_any_element()
+        }
         Modal::Workspaces {
             primary,
             selected,
@@ -218,6 +226,7 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
             original,
         } => crate::color_picker::render(ws, target, hsv, original, cx).into_any_element(),
         Modal::ConfirmCloseTab => confirm_close_tab(ws, cx).into_any_element(),
+        Modal::ConfirmCloseDesign => confirm_close_design(ws, cx).into_any_element(),
         Modal::DropImage { path } => drop_image(path, cx).into_any_element(),
         Modal::SharedImage { paths } => shared_image(paths, cx).into_any_element(),
         #[cfg(not(target_arch = "wasm32"))]
@@ -296,6 +305,20 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
         #[cfg(target_arch = "wasm32")]
         Modal::VariantName { .. } => return None,
         #[cfg(not(target_arch = "wasm32"))]
+        Modal::SmartAlbum {
+            editing,
+            name,
+            rules,
+        } => crate::workspace::smart_album_dialog(ws, editing, name, rules, cx).into_any_element(),
+        #[cfg(target_arch = "wasm32")]
+        Modal::SmartAlbum { .. } => return None,
+        #[cfg(not(target_arch = "wasm32"))]
+        Modal::Slideshow {
+            photos, settings, ..
+        } => crate::workspace::slideshow_dialog(ws, photos.len(), settings, cx).into_any_element(),
+        #[cfg(target_arch = "wasm32")]
+        Modal::Slideshow { .. } => return None,
+        #[cfg(not(target_arch = "wasm32"))]
         Modal::PersonName { index, name } => {
             crate::workspace::person_name_dialog(ws, index, name, cx).into_any_element()
         }
@@ -341,6 +364,30 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
         }
         #[cfg(target_arch = "wasm32")]
         Modal::MetadataEdit { .. } => return None,
+        #[cfg(not(target_arch = "wasm32"))]
+        Modal::Geotag {
+            gap,
+            offset,
+            zone,
+            skip_existing,
+            loading,
+            error,
+            busy,
+            ..
+        } => crate::workspace::library_geotag::dialog(
+            ws,
+            gap,
+            offset,
+            zone,
+            skip_existing,
+            loading,
+            error,
+            busy,
+            cx,
+        )
+        .into_any_element(),
+        #[cfg(target_arch = "wasm32")]
+        Modal::Geotag { .. } => return None,
         #[cfg(not(target_arch = "wasm32"))]
         Modal::BucketName {
             name,

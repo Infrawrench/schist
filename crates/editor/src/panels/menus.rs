@@ -5,7 +5,7 @@ use super::*;
 use schist_i18n::{t, t_in, tf, Locale};
 
 pub(crate) enum MenuEntry {
-    /// A registered plugin command (label + keybind resolved from registry).
+    /// An editor command; Design owns its metadata, Photo uses the registry.
     Cmd(&'static str),
     /// An app-level item handled by the shell.
     App(&'static str, AppItem, Option<&'static str>),
@@ -19,6 +19,22 @@ pub(crate) enum MenuEntry {
     /// of layer comps, for instance.
     Dynamic(String, AppItem),
     Sep,
+}
+
+/// Keep native menus, in-window menus and search on the active editor's
+/// command catalog. A layout command need not exist in the raster registry.
+pub(crate) fn command_presentation(
+    ws: &Workspace,
+    id: &str,
+) -> Option<(&'static str, Option<&'static str>)> {
+    if ws.design_mode() {
+        crate::actions::DesignCommand::from_id(id)
+            .map(|command| (t(command.label_key()), command.keybind()))
+    } else {
+        ws.registry
+            .command(id)
+            .map(|command| (command.title, command.keybind))
+    }
 }
 
 /// A RAW-backed layer uses Camera Raw as a non-destructive development
@@ -68,6 +84,54 @@ pub(crate) fn search_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)
 fn editor_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
     use AppItem::*;
     use MenuEntry::*;
+    if ws.design_mode() {
+        return vec![
+            (
+                t("menu.file"),
+                vec![
+                    App(t("menu.file.new"), New, Some("cmd-n")),
+                    App(t("menu.file.open"), Open, Some("cmd-o")),
+                    App(t("menu.file.close"), Close, Some("cmd-w")),
+                    App(t("menu.file.save"), Save, Some("cmd-s")),
+                    App(t("menu.file.save_as"), SaveAs, Some("cmd-shift-s")),
+                    Sep,
+                    App(t("design.place_graphic"), DesignPlace, None),
+                    App(t("design.import_graphic_pages"), DesignImportPages, None),
+                    App(t("design.refresh_links"), DesignRefreshLinks, None),
+                    Sep,
+                    App(t("design.output_title"), DesignOutput, None),
+                ],
+            ),
+            (
+                t("menu.edit"),
+                vec![
+                    Cmd("edit.undo"),
+                    Cmd("edit.redo"),
+                    Sep,
+                    Cmd("edit.delete"),
+                    Cmd("edit.duplicate"),
+                    Cmd("select.all"),
+                    Cmd("select.deselect"),
+                ],
+            ),
+            (
+                t("common.type"),
+                vec![App(t("design.text_variables"), DesignTextVariables, None)],
+            ),
+            (
+                t("menu.view"),
+                vec![
+                    Sub(t("workspaces.title"), workspace_entries(ws)),
+                    Sep,
+                    App(t("menu.view.zoom_in"), ZoomIn, None),
+                    App(t("menu.view.zoom_out"), ZoomOut, None),
+                    App(t("menu.view.fit_on_screen"), ZoomFit, None),
+                    App(t("design.spread_view"), PasteboardSpread, None),
+                    App(t("design.single_page_view"), PasteboardSinglePage, None),
+                ],
+            ),
+        ];
+    }
     // `mut` for the desktop-only recents insertion below.
     #[allow(unused_mut)]
     let mut menus = vec![
@@ -94,6 +158,7 @@ fn editor_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
                     vec![
                         App(t("menu.file.export_artboards"), ExportArtboards, None),
                         App(t("menu.file.export_slices"), ExportSlices, None),
+                        App(t("menu.file.export_lut"), ExportLut, None),
                     ],
                 ),
                 Sep,
@@ -284,9 +349,8 @@ fn editor_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
             out.extend(filter_menu_entries(ws));
             out
         }),
-        (
-            t("menu.view"),
-            vec![
+        (t("menu.view"), {
+            let mut view_menu = vec![
                 Sub(t("workspaces.title"), workspace_entries(ws)),
                 Sep,
                 App(t("menu.view.rotate_view_cw"), RotateViewCw, None),
@@ -311,10 +375,23 @@ fn editor_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
                 Sep,
                 App(t("menu.view.screen_mode"), ScreenModeItem, Some("f")),
                 App(t("menu.view.proof_colors"), ProofColors, None),
+                Sub(t("menu.view.color_vision"), color_vision_entries()),
+                Sep,
+            ];
+            view_menu.extend(overlay_entries());
+            view_menu.extend([
                 Sep,
                 App(t("common.preferences"), Preferences, Some("cmd-k")),
-            ],
-        ),
+            ]);
+            // The pasteboard's two layouts. Only meaningful in Design
+            // Mode, so they are left out of the photo editor's View
+            // menu rather than shown permanently disabled.
+            if !design_pasteboard_menus(ws).is_empty() {
+                view_menu.push(Sep);
+                view_menu.extend(design_pasteboard_menus(ws));
+            }
+            view_menu
+        }),
     ];
     if let Some(cloud) = cloud_menu(
         crate::feature_enabled("schist-cloud"),
@@ -449,6 +526,14 @@ fn gallery_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
                 App(t("menu.gallery.edit_selected"), GalleryEditSelected, None),
                 App(t("menu.gallery.refresh"), GalleryRefresh, None),
                 App(t("menu.gallery.map_filter"), GalleryMapFilter, None),
+                App(
+                    t("menu.gallery.find_duplicates"),
+                    GalleryFindDuplicates,
+                    None,
+                ),
+                App(t("library.geotag.menu"), GalleryGeotag, None),
+                App(t("slideshow.menu"), GallerySlideshow, None),
+                App(t("smart_album.menu"), GalleryNewSmartAlbum, None),
                 Sep,
                 // The content filter's model downloads live here too, so
                 // turning the filter on never requires leaving the room.
@@ -468,9 +553,70 @@ fn gallery_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
                 Sub(t("workspaces.title"), workspace_entries(ws)),
                 App(t("menu.view.ai_panel"), ToggleAi, Some("cmd-shift-a")),
                 Sep,
+            ]
+            .into_iter()
+            .chain(overlay_entries())
+            .chain([
+                Sep,
                 App(t("common.preferences"), Preferences, Some("cmd-k")),
-            ],
+            ])
+            .collect(),
         ),
+    ]
+}
+
+/// View ▸ Color Vision: normal vision, each simulated deficiency, and the
+/// anomalous kinds' severity.
+fn color_vision_entries() -> Vec<MenuEntry> {
+    use AppItem::*;
+    use MenuEntry::*;
+    let kinds = schist_colormgmt::VisionDeficiency::ALL.len() as u8;
+    let mut entries: Vec<MenuEntry> = (0..=kinds)
+        .map(|i| App(crate::workspace::vision_label(i), VisionSimulation(i), None))
+        .collect();
+    entries.insert(1, Sep);
+    entries.push(Sep);
+    entries.extend(
+        crate::workspace::VISION_SEVERITY
+            .iter()
+            .enumerate()
+            .map(|(i, (key, _))| App(t(key), VisionSeverity(i as u8), None)),
+    );
+    entries
+}
+
+/// The clipping and focus-peaking overlays, in the editor's View menu and
+/// the gallery's. The shortcuts shown are the defaults; keymap.json can
+/// rebind them as "view:clipping" and "view:focus_peaking".
+fn overlay_entries() -> Vec<MenuEntry> {
+    use AppItem::*;
+    use MenuEntry::*;
+    let key = |id: &str| {
+        schist_app_actions::keymap::DEFAULT_VIEW_OVERLAY_KEYS
+            .iter()
+            .find(|(_, overlay)| *overlay == id)
+            .map(|(key, _)| *key)
+    };
+    let mut options: Vec<MenuEntry> = crate::workspace::PEAKING_COLORS
+        .iter()
+        .enumerate()
+        .map(|(i, (label, _))| App(t(label), PeakingColor(i as u8), None))
+        .collect();
+    options.push(Sep);
+    options.extend(
+        crate::workspace::PEAKING_SENSITIVITY
+            .iter()
+            .enumerate()
+            .map(|(i, label)| App(t(label), PeakingSensitivity(i as u8), None)),
+    );
+    vec![
+        App(t("menu.view.clipping"), ToggleClipping, key("clipping")),
+        App(
+            t("menu.view.focus_peaking"),
+            ToggleFocusPeaking,
+            key("focus_peaking"),
+        ),
+        Sub(t("menu.view.peaking_options"), options),
     ]
 }
 
@@ -569,7 +715,14 @@ pub(super) fn layer_comp_entries(ws: &Workspace) -> Vec<MenuEntry> {
 pub(super) fn destructive_adjustment_entries() -> Vec<MenuEntry> {
     schist_adjustments::Params::creatable()
         .iter()
-        .filter(|k| !matches!(k, schist_core::AdjustmentKind::SolidColor))
+        // A fill has nothing to apply to, and a lookup table needs a file
+        // chosen first, which only the layer's dialog offers.
+        .filter(|k| {
+            !matches!(
+                k,
+                schist_core::AdjustmentKind::SolidColor | schist_core::AdjustmentKind::ColorLookup
+            )
+        })
         .map(|&k| {
             MenuEntry::App(
                 crate::ui::adjustment_name(k),
@@ -811,6 +964,33 @@ fn cloud_menu(enabled: bool, signed_in: bool) -> Option<MenuEntry> {
     Some(Sub(t("menu.file.schist_cloud"), entries))
 }
 
+/// The Design Mode starter, when the feature is on.
+fn design_starter_entry() -> MenuEntry {
+    if !crate::design::available() {
+        return MenuEntry::Sep;
+    }
+    MenuEntry::App(t("design.mode"), AppItem::WorkspaceStarter(3), None)
+}
+
+/// The pasteboard view-mode entries, in Design Mode only.
+fn design_pasteboard_menus(ws: &Workspace) -> Vec<MenuEntry> {
+    if !ws.design_mode() {
+        return Vec::new();
+    }
+    vec![
+        MenuEntry::App(
+            t("design.spread_view"),
+            AppItem::PasteboardSpread,
+            Some("cmd-1"),
+        ),
+        MenuEntry::App(
+            t("design.single_page_view"),
+            AppItem::PasteboardSinglePage,
+            Some("cmd-2"),
+        ),
+    ]
+}
+
 fn workspace_entries(ws: &Workspace) -> Vec<MenuEntry> {
     use MenuEntry::*;
     let mut entries = vec![
@@ -828,6 +1008,10 @@ fn workspace_entries(ws: &Workspace) -> Vec<MenuEntry> {
             AppItem::WorkspaceStarter(2),
             None,
         ),
+        // Design Mode's layout, offered only when the feature is on: a
+        // layout with a Pages panel in a photo editor is a blank dock
+        // section, which is worse than not offering the mode at all.
+        design_starter_entry(),
         Sep,
     ];
     entries.extend(

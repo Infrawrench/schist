@@ -10,7 +10,25 @@ dialog.layer_props.title = Laageigenschappen
 dialog.export.format = Indeling
 dialog.export.dither = Dithering
 dialog.export.dither_note = Dithering gebruiken bij omzetting naar 8-bits
+dialog.export.effort = Inspanning
 dialog.export.export_ellipsis = Exporteren…
+dialog.export.exr_samples = Samples
+dialog.export.exr_half = Half float (16-bits)
+dialog.export.exr_float = Float (32-bits)
+dialog.export.exr_compression = Compressie
+dialog.export.exr_compression.none = Geen
+dialog.export.exr_compression.rle = RLE
+dialog.export.exr_compression.zips = ZIP, één scanlijn
+dialog.export.exr_compression.zip = ZIP, 16 scanlijnen
+dialog.export.exr_compression.piz = PIZ (wavelet)
+dialog.export.exr_compression.pxr24 = PXR24 (verliesgevend voor float)
+dialog.export.exr_compression.b44 = B44 (verliesgevend)
+dialog.export.exr_compression.b44a = B44A (verliesgevend)
+dialog.export.exr_layers = Lagen
+dialog.export.exr_layers_note = Schrijf ook elke zichtbare laag als EXR-laag
+dialog.export.exr_alpha = Alfa
+dialog.export.exr_alpha_note = Schrijf een alfakanaal
+dialog.export.exr_linear_note = EXR slaat lineair licht op. Dit 8- of 16-bits document wordt bij export via het kleurprofiel gedecodeerd naar lineaire float.
 
 dialog.batch.title = Foto's verwerken
 dialog.batch.note_edit.one = {n} foto — opgeslagen als galeriebewerking; het origineel wordt nooit gewijzigd.
@@ -57,6 +75,25 @@ dialog.filter.camera_raw_development = Camera Raw-ontwikkeling
 dialog.filter.reset_as_shot = Opname-instellingen herstellen
 dialog.filter.raw_note = Ontwikkelt de actieve laag opnieuw vanuit de oorspronkelijke sensorgegevens.
 dialog.filter.note = Wordt binnen de selectie op de actieve laag toegepast.
+
+# Camera Raw: lokale aanpassingen
+dialog.raw_masks.title = Maskers
+dialog.raw_masks.new_mask = Nieuw masker:
+dialog.raw_masks.add_to_mask = Toevoegen aan masker:
+dialog.raw_masks.linear = Lineair verloop
+dialog.raw_masks.subject = Onderwerp selecteren
+dialog.raw_masks.sky = Lucht selecteren
+dialog.raw_masks.background = Achtergrond selecteren
+dialog.raw_masks.mask_n = Masker {n}
+dialog.raw_masks.invert_mask = Masker omkeren
+dialog.raw_masks.overlay = Maskeroverlay tonen
+dialog.raw_masks.erase = Gummen
+dialog.raw_masks.local = Aanpassingen in dit masker
+dialog.raw_masks.delete_mask = Masker verwijderen
+dialog.raw_masks.detecting = Detecteren…
+dialog.raw_masks.hint_empty = Voeg een masker toe om een deel van de afbeelding aan te passen. Elk masker heeft eigen schuifregelaars.
+dialog.raw_masks.hint_brush = Schilder op het canvas om aan het penseel toe te voegen; zet Gummen aan om het weer weg te halen.
+dialog.raw_masks.hint_gradient = Sleep de grepen om het verloop te verplaatsen, of sleep op het canvas om een nieuw verloop te tekenen.
 
 dialog.fonts.title = Ontbrekende lettertypen
 dialog.fonts.install_named = {name} installeren
@@ -243,3 +280,19 @@ dialog.new_doc.from_image_url = Van afbeeldings-URL
 # Backers
 dialog.support.title = Steun Schist
 dialog.support.thanks = Dank aan de mensen en merken die Schist steunen.
+
+# Color Lookup adjustment layers, and File > Export > Color Lookup Table
+dialog.color_lookup.table = Tabel
+dialog.color_lookup.load = LUT laden…
+dialog.color_lookup.none = Geen tabel geladen
+dialog.color_lookup.input = Invoer
+dialog.color_lookup.input_document = Documentwaarden
+dialog.color_lookup.input_linear = Lineair licht
+dialog.color_lookup.note = Leest .cube-bestanden (1D of 3D) en .3dl-bestanden. De tabel wordt in het document opgeslagen, dus het bestand is daarna niet meer nodig.
+dialog.color_lookup.invalid = {name} is geen .cube- of .3dl-tabel die Schist kan lezen.
+dialog.export_lut.title = Kleuropzoektabel exporteren
+dialog.export_lut.size = Rastergrootte
+dialog.export_lut.camera_raw = Camera Raw-kleurinstellingen van de actieve laag opnemen
+dialog.export_lut.note = Een LUT kan alleen kleurwijzigingen bevatten die voor elke pixel hetzelfde zijn. Laagmaskers, bijgesneden aanpassingen, geïsoleerde groepen, pixellagen, helderheid, verscherping, vignettering en andere ruimtelijke effecten worden weggelaten.
+dialog.export_lut.saved = {name} geëxporteerd
+dialog.export_lut.saved_skipped = {name} geëxporteerd. Weggelaten ruimtelijke aanpassingslagen: {count}
