@@ -554,6 +554,10 @@ fn build_extras(layer: &Layer, doc: &Document) -> Vec<([u8; 4], Vec<u8>)> {
         if &block.key == b"lfx2" || &block.key == b"lrFX" {
             continue;
         }
+        // Regenerated from the development's grading below.
+        if block.key == crate::raw::GRADING_BLOCK_KEY && layer.raw.is_some() {
+            continue;
+        }
         // Regenerated from `Layer::smart` below.
         if block.key == crate::smart::SMART_BLOCK_KEY {
             continue;
@@ -561,6 +565,11 @@ fn build_extras(layer: &Layer, doc: &Document) -> Vec<([u8; 4], Vec<u8>)> {
         // Regenerated from `Layer::raw` below. Keeping an old copy would
         // resurrect stale settings after the layer was edited.
         if block.key == crate::raw::RAW_BLOCK_KEY {
+            continue;
+        }
+        // Likewise its masks, when the layer still has a development to
+        // regenerate them from. Without one they are kept verbatim.
+        if block.key == crate::raw::MASKS_BLOCK_KEY && layer.raw.is_some() {
             continue;
         }
         // Fill opacity is regenerated from the layer below, so a
@@ -609,6 +618,9 @@ fn build_extras(layer: &Layer, doc: &Document) -> Vec<([u8; 4], Vec<u8>)> {
     // Other PSD readers ignore this private block and use the raster pixels.
     if let Some(payload) = crate::raw::write_raw(layer) {
         out.push((crate::raw::RAW_BLOCK_KEY, payload));
+        if let Some(masks) = crate::raw::write_masks(layer) {
+            out.push((crate::raw::MASKS_BLOCK_KEY, masks));
+        }
     }
     // 'iOpa' is one byte of fill opacity plus three of padding. Photoshop
     // omits the block at 100%, which is what a reader assumes when it is
@@ -616,6 +628,10 @@ fn build_extras(layer: &Layer, doc: &Document) -> Vec<([u8; 4], Vec<u8>)> {
     let fill = (layer.fill_opacity.clamp(0.0, 1.0) * 255.0).round() as u8;
     if fill != 255 {
         out.push((*b"iOpa", vec![fill, 0, 0, 0]));
+    }
+    // Camera Raw colour grading, beside `ScRw` (see `crate::raw`).
+    if let Some(payload) = crate::raw::write_grading(layer) {
+        out.push((crate::raw::GRADING_BLOCK_KEY, payload));
     }
     out.extend(shape_blocks(layer, doc));
     out
@@ -647,6 +663,22 @@ fn encode_adjustment(
                 .map(|b| b.data.as_slice()),
         ) {
             if schist_adjustments::Light::parse(raw).as_ref() == Some(light) {
+                return Some((data.kind.psd_key(), raw.to_vec()));
+            }
+        }
+    }
+    // Likewise a Color Lookup block keeps the file's own descriptor (its
+    // name, dither flag and any fields we do not model) while the table
+    // and settings it describes are unchanged.
+    if data.kind == schist_core::AdjustmentKind::ColorLookup {
+        for raw in std::iter::once(data.raw.as_slice()).chain(
+            extras
+                .iter()
+                .rev()
+                .filter(|b| b.key == *b"clrL")
+                .map(|b| b.data.as_slice()),
+        ) {
+            if !raw.is_empty() && schist_adjustments::parse_psd(data.kind, raw) == params {
                 return Some((data.kind.psd_key(), raw.to_vec()));
             }
         }

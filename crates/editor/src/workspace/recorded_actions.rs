@@ -53,6 +53,12 @@ pub enum Step {
     },
     RawDevelopment {
         values: BTreeMap<String, f32>,
+        /// The development's local adjustment masks, replacing the target
+        /// layer's. Detected components carry no raster and are detected
+        /// again on each layer the step replays on. Absent in actions
+        /// recorded before masks existed, which leave a layer's masks be.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        masks: Option<Vec<schist_core::LocalMask>>,
     },
     Stack {
         change: StackOperation,
@@ -189,7 +195,7 @@ impl Step {
     pub fn filter_parameters(&self) -> Option<(&str, &BTreeMap<String, f32>)> {
         match self {
             Self::Filter { id, values } => Some((id, values)),
-            Self::RawDevelopment { values } => Some(("filter.camera_raw", values)),
+            Self::RawDevelopment { values, .. } => Some(("filter.camera_raw", values)),
             Self::Stack {
                 change: StackOperation::Add { effect } | StackOperation::Set { effect, .. },
             } => Some((&effect.id, &effect.values)),
@@ -198,7 +204,7 @@ impl Step {
     }
     pub fn filter_parameters_mut(&mut self) -> Option<&mut BTreeMap<String, f32>> {
         match self {
-            Self::Filter { values, .. } | Self::RawDevelopment { values } => Some(values),
+            Self::Filter { values, .. } | Self::RawDevelopment { values, .. } => Some(values),
             Self::Stack { change } => change.effect_mut().map(|effect| &mut effect.values),
             _ => None,
         }
@@ -418,9 +424,20 @@ fn validate_shape(action: &SavedAction) -> anyhow::Result<()> {
             Step::Transform { params } => {
                 anyhow::ensure!(params.valid(), "{}", t("actions.invalid_parameters"));
             }
-            Step::RawDevelopment { values } => {
+            Step::RawDevelopment { values, masks } => {
                 anyhow::ensure!(
-                    values.len() == 15
+                    masks
+                        .as_deref()
+                        .is_none_or(schist_core::raw_masks::masks_valid),
+                    "{}",
+                    t("actions.invalid_parameters")
+                );
+                // The fifteen global controls are always recorded. The
+                // colour grading values are too since grading existed, but
+                // steps recorded before then lack them, and that is valid.
+                let core = values.keys().filter(|k| !is_grading_key(k)).count();
+                anyhow::ensure!(
+                    core == 15
                         && values.iter().all(|(key, value)| {
                             let range = match key.as_str() {
                                 "exposure" => -5.0..=5.0,
@@ -429,7 +446,10 @@ fn validate_shape(action: &SavedAction) -> anyhow::Result<()> {
                                 "temperature" | "tint" | "contrast" | "highlights" | "shadows"
                                 | "whites" | "blacks" | "clarity" | "dehaze" | "vibrance"
                                 | "saturation" | "vignette" => -100.0..=100.0,
-                                _ => return false,
+                                k => match grading_range(k) {
+                                    Some(range) => range,
+                                    None => return false,
+                                },
                             };
                             value.is_finite() && range.contains(value)
                         }),
@@ -572,9 +592,32 @@ fn validate_adjustment(params: &schist_adjustments::Params) -> anyhow::Result<()
         | Params::Exposure { .. }
         | Params::SelectiveColor { .. }
         | Params::WhiteBalance { .. } => true,
+        // The table was validated when it was parsed; an empty layer is
+        // a valid, inert one.
+        Params::ColorLookup(_) => true,
     };
     anyhow::ensure!(valid, "{}", t("actions.invalid_parameters"));
     Ok(())
+}
+
+use schist_filters_core::color_grading::is_grading_key;
+
+/// The range of a Camera Raw colour grading value, or `None` for a key
+/// that is not one.
+fn grading_range(key: &str) -> Option<std::ops::RangeInclusive<f32>> {
+    use schist_filters_core::color_grading::{BALANCE_KEY, BLENDING_KEY, WHEEL_KEYS};
+    if key == BLENDING_KEY {
+        return Some(0.0..=100.0);
+    }
+    if key == BALANCE_KEY {
+        return Some(-100.0..=100.0);
+    }
+    WHEEL_KEYS.iter().find_map(|[hue, sat, lum]| match key {
+        k if k == *hue => Some(0.0..=360.0),
+        k if k == *sat => Some(0.0..=100.0),
+        k if k == *lum => Some(-100.0..=100.0),
+        _ => None,
+    })
 }
 
 fn resolve_values(
@@ -590,17 +633,26 @@ fn resolve_values(
         tf!("actions.unsupported", name = filter.id())
     );
     let specs = filter.params();
+    // Camera Raw's colour grading arrived after actions could record it;
+    // older steps simply lack those values and mean the neutral wheels.
+    let optional = |p: &schist_plugin_api::FilterParam| {
+        filter.id() == "filter.camera_raw" && is_grading_key(p.key)
+    };
     anyhow::ensure!(
-        values.len() == specs.len(),
+        values.keys().all(|k| specs.iter().any(|p| p.key == k))
+            && specs
+                .iter()
+                .all(|p| values.contains_key(p.key) || optional(p)),
         "{}",
         t("actions.invalid_parameters")
     );
     let mut result = FilterValues::default();
     for p in specs {
-        let value = values
-            .get(p.key)
-            .copied()
-            .ok_or_else(|| anyhow::anyhow!("{}", t("actions.invalid_parameters")))?;
+        let value = match values.get(p.key) {
+            Some(value) => *value,
+            None if optional(&p) => p.default,
+            None => anyhow::bail!("{}", t("actions.invalid_parameters")),
+        };
         anyhow::ensure!(
             value.is_finite() && (p.min..=p.max).contains(&value),
             "{}",
@@ -633,7 +685,7 @@ impl Runtime {
         for step in &action.steps {
             let parameters = match step {
                 Step::Filter { id, values } => Some((id.as_str(), values)),
-                Step::RawDevelopment { values } => Some(("filter.camera_raw", values)),
+                Step::RawDevelopment { values, .. } => Some(("filter.camera_raw", values)),
                 Step::Stack {
                     change: StackOperation::Add { effect } | StackOperation::Set { effect, .. },
                 } => Some((effect.id.as_str(), &effect.values)),
@@ -826,7 +878,7 @@ impl Runtime {
                     t("actions.needs_pixels")
                 );
             }
-            Step::RawDevelopment { values } => {
+            Step::RawDevelopment { values, masks } => {
                 let filter = self.filter("filter.camera_raw")?;
                 let values = resolve_values(filter.as_ref(), values)?;
                 let settings = super::filters::settings_from_values(&values);
@@ -846,13 +898,16 @@ impl Runtime {
                     .raw
                     .clone()
                     .ok_or_else(|| anyhow::anyhow!("{}", t("actions.needs_pixels")))?;
-                let developed = super::filters::render_raw_capture(
-                    raw.source.clone(),
-                    settings,
-                    schist_codecs_common::raw::RawQuality::Best,
-                    filter,
-                    values,
-                )?;
+                let masks = masks.clone().unwrap_or_else(|| raw.masks.clone());
+                let super::filters::RenderedRaw { developed, masks } =
+                    super::filters::render_raw_capture(
+                        raw.source.clone(),
+                        settings,
+                        schist_codecs_common::raw::RawQuality::Best,
+                        filter,
+                        values,
+                        masks,
+                    )?;
                 anyhow::ensure!(
                     developed.width == doc.width as usize
                         && developed.height == doc.height as usize,
@@ -871,6 +926,7 @@ impl Runtime {
                     &developed.rgba,
                 );
                 raw.settings = settings;
+                raw.masks = masks;
                 let mut edit = doc.begin_edit(t("workspace.filters.raw_history"));
                 edit.replace_layer_tiles(id, tiles);
                 edit.set_raw_development(id, Some(raw));
@@ -2515,8 +2571,53 @@ mod tests {
             doc,
             Step::RawDevelopment {
                 values: values.0.into_iter().map(|(k, v)| (k.into(), v)).collect(),
+                masks: None,
             },
         )
+    }
+
+    #[test]
+    fn camera_raw_steps_from_before_grading_still_resolve() {
+        let filter = schist_filters_core::camera_raw::CameraRaw;
+        let mut values: BTreeMap<String, f32> = filter
+            .params()
+            .iter()
+            .filter(|p| !p.key.starts_with("grade_"))
+            .map(|p| (p.key.to_string(), p.default))
+            .collect();
+        values.insert("exposure".into(), 0.5);
+        let resolved = resolve_values(&filter, &values).unwrap();
+        assert_eq!(resolved.get("exposure"), 0.5);
+        assert_eq!(resolved.get("grade_blending"), 50.0);
+        assert_eq!(resolved.get("grade_shadows_sat"), 0.0);
+        // Other missing or unknown values are still refused.
+        let mut missing = values.clone();
+        missing.remove("contrast");
+        assert!(resolve_values(&filter, &missing).is_err());
+        let mut unknown = values.clone();
+        unknown.insert("grade_bogus".into(), 1.0);
+        assert!(resolve_values(&filter, &unknown).is_err());
+
+        // The saved-action shape check agrees: steps with and without the
+        // grading values are both well formed, bad grading values are not.
+        let step = |values: BTreeMap<String, f32>| {
+            validate_shape(&action(vec![Step::RawDevelopment {
+                values,
+                masks: None,
+            }]))
+        };
+        assert!(step(values.clone()).is_ok(), "pre-grading step");
+        let mut graded = values.clone();
+        for p in filter.params() {
+            graded.entry(p.key.to_string()).or_insert(p.default);
+        }
+        graded.insert("grade_shadows_hue".into(), 210.0);
+        assert!(step(graded.clone()).is_ok(), "step with grading");
+        let mut out_of_range = graded.clone();
+        out_of_range.insert("grade_shadows_sat".into(), 150.0);
+        assert!(step(out_of_range).is_err());
+        assert!(step(unknown).is_err());
+        assert!(step(missing).is_err());
     }
 
     #[test]
@@ -2552,17 +2653,91 @@ mod tests {
         assert!(rt
             .replay(&action(vec![step.clone()]), &mut document())
             .is_err());
-        let Step::RawDevelopment { mut values } = step else {
+        let Step::RawDevelopment { mut values, .. } = step else {
             unreachable!()
         };
         for invalid in [f32::NAN, f32::INFINITY, 6.0] {
             values.insert("exposure".into(), invalid);
             assert!(rt
                 .validate(&action(vec![Step::RawDevelopment {
-                    values: values.clone()
+                    values: values.clone(),
+                    masks: None,
                 }]))
                 .is_err());
         }
+    }
+
+    #[test]
+    fn raw_development_replays_masks_and_detects_again() {
+        use schist_core::{DetectedKind, LocalMask, MaskCombine, MaskComponent, MaskShape};
+        let (rt, mut doc, step) = raw_fixture();
+        let id = doc.active_layer.unwrap();
+        let Step::RawDevelopment { values, .. } = step else {
+            unreachable!()
+        };
+        let plain = Step::RawDevelopment {
+            values: values.clone(),
+            masks: Some(Vec::new()),
+        };
+        rt.replay(&action(vec![plain]), &mut doc).unwrap();
+        let unmasked = pixels(&doc);
+
+        let mut mask = LocalMask::new(MaskShape::Linear {
+            start: [0.0, 0.5],
+            end: [0.0, 0.5001],
+        });
+        mask.adjustments.exposure = -2.0;
+        // The sky detector needs no model, so it runs anywhere; the
+        // fixture has no sky and contributes nothing, but must detect.
+        mask.components.push(MaskComponent {
+            shape: MaskShape::Detected {
+                kind: DetectedKind::Sky,
+                raster: None,
+            },
+            combine: MaskCombine::Add,
+            invert: false,
+        });
+        let masked = Step::RawDevelopment {
+            values,
+            masks: Some(vec![mask]),
+        };
+        // Recorded steps are JSON: the detection is not saved, the recipe is.
+        let json = serde_json::to_string(&masked).unwrap();
+        assert!(!json.contains("raster"));
+        let masked: Step = serde_json::from_str(&json).unwrap();
+        rt.replay(&action(vec![masked.clone()]), &mut doc).unwrap();
+        assert_ne!(pixels(&doc), unmasked, "the mask darkened the top half");
+        let raw = doc.tree.find(id).unwrap().raw.clone().unwrap();
+        assert_eq!(raw.masks.len(), 1);
+        assert!(!raw.masks[0].needs_detection(), "detected on replay");
+
+        // Invalid masks are rejected before anything runs.
+        let Step::RawDevelopment { values, masks } = masked else {
+            unreachable!()
+        };
+        let mut masks = masks.unwrap();
+        masks[0].adjustments.exposure = 40.0;
+        assert!(rt
+            .validate(&action(vec![Step::RawDevelopment {
+                values: values.clone(),
+                masks: Some(masks),
+            }]))
+            .is_err());
+
+        // A step from before masks existed leaves the layer's masks alone.
+        let mut old = serde_json::to_value(Step::RawDevelopment {
+            values,
+            masks: None,
+        })
+        .unwrap();
+        assert!(old.get("masks").is_none());
+        old["values"]["exposure"] = serde_json::json!(0.25);
+        let old: Step = serde_json::from_value(old).unwrap();
+        rt.replay(&action(vec![old]), &mut doc).unwrap();
+        assert_eq!(
+            doc.tree.find(id).unwrap().raw.as_ref().unwrap().masks.len(),
+            1
+        );
     }
 
     #[cfg(not(target_arch = "wasm32"))]

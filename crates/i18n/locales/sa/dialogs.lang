@@ -12,7 +12,25 @@ dialog.layer_props.title = स्तरगुणाः
 dialog.export.format = प्रारूपम्
 dialog.export.dither = वर्णमिश्रणम्
 dialog.export.dither_note = ८-बिट्-पर्यन्तं न्यूनीकरणे वर्णमिश्रणं करोतु
+dialog.export.effort = प्रयासः
 dialog.export.export_ellipsis = निर्यातयतु…
+dialog.export.exr_samples = प्रतिरूपाणि
+dialog.export.exr_half = अर्धप्लवमानसङ्ख्या (१६-बिट्)
+dialog.export.exr_float = प्लवमानसङ्ख्या (३२-बिट्)
+dialog.export.exr_compression = सङ्कोचनम्
+dialog.export.exr_compression.none = किमपि न
+dialog.export.exr_compression.rle = RLE
+dialog.export.exr_compression.zips = ZIP, एका स्कैनपङ्क्तिः
+dialog.export.exr_compression.zip = ZIP, १६ स्कैनपङ्क्तयः
+dialog.export.exr_compression.piz = PIZ (तरङ्गिका)
+dialog.export.exr_compression.pxr24 = PXR24 (प्लवमानसङ्ख्यायै क्षयकारकम्)
+dialog.export.exr_compression.b44 = B44 (क्षयकारकम्)
+dialog.export.exr_compression.b44a = B44A (क्षयकारकम्)
+dialog.export.exr_layers = स्तराः
+dialog.export.exr_layers_note = प्रत्येकं दृश्यमानं स्तरम् EXR स्तररूपेणापि लिखतु
+dialog.export.exr_alpha = आल्फा
+dialog.export.exr_alpha_note = आल्फावाहिनीं लिखतु
+dialog.export.exr_linear_note = EXR रेखीयप्रकाशं सङ्गृह्णाति। एतत् ८- अथवा १६-बिट् प्रलेखं निर्यातसमये स्ववर्णपरिचयद्वारा रेखीयप्लवमाने विकोड्यते।
 
 # छायाचित्रप्रक्रिया
 dialog.batch.title = छायाचित्राणि संस्करोतु
@@ -62,6 +80,25 @@ dialog.filter.camera_raw_development = Camera Raw विकासः
 dialog.filter.reset_as_shot = चित्रग्रहणस्थितिं पुनः स्थापयतु
 dialog.filter.raw_note = सक्रियस्तरं तस्य मूलसंवेदकदत्तांशात् पुनर्विकासयति।
 dialog.filter.note = चयनान्तर्गतसक्रियस्तरे प्रयुज्यते।
+
+# Camera Raw स्थानीयसमायोजनानि
+dialog.raw_masks.title = मुखावरणानि
+dialog.raw_masks.new_mask = नवं मुखावरणम्:
+dialog.raw_masks.add_to_mask = मुखावरणे योजयतु:
+dialog.raw_masks.linear = रैखिकक्रमवर्णः
+dialog.raw_masks.subject = विषयं चिनोतु
+dialog.raw_masks.sky = आकाशं चिनोतु
+dialog.raw_masks.background = पृष्ठभूमिं चिनोतु
+dialog.raw_masks.mask_n = मुखावरणम् {n}
+dialog.raw_masks.invert_mask = मुखावरणं विपर्यस्यतु
+dialog.raw_masks.overlay = मुखावरणाध्यारोपं दर्शयतु
+dialog.raw_masks.erase = मार्जयतु
+dialog.raw_masks.local = अस्मिन् मुखावरणे समायोजनानि
+dialog.raw_masks.delete_mask = मुखावरणं विलोपयतु
+dialog.raw_masks.detecting = अभिज्ञायते…
+dialog.raw_masks.hint_empty = चित्रस्य भागं समायोजयितुं मुखावरणं योजयतु। प्रत्येकस्य मुखावरणस्य स्वकीयाः सर्पकाः सन्ति।
+dialog.raw_masks.hint_brush = कूर्चे योजयितुं चित्रपटे चित्रयतु; अपनेतुं "मार्जयतु" इति सक्रियं करोतु।
+dialog.raw_masks.hint_gradient = क्रमवर्णं चालयितुं हस्तकान् कर्षयतु, अथवा नूतनं रचयितुं चित्रपटे कर्षयतु।
 
 # अनुपलब्धलिप्यः
 dialog.fonts.title = अनुपलब्धलिप्यः
@@ -258,3 +295,19 @@ dialog.new_doc.from_image_url = चित्रस्य URL तः
 # Backers
 dialog.support.title = Schist समर्थयतु
 dialog.support.thanks = Schist समर्थयद्भ्यः जनेभ्यः संस्थाभ्यश्च धन्यवादाः।
+
+# Color Lookup adjustment layers, and File > Export > Color Lookup Table
+dialog.color_lookup.table = सारणी
+dialog.color_lookup.load = LUT आरोपयतु…
+dialog.color_lookup.none = काऽपि सारणी न आरोपिता
+dialog.color_lookup.input = निवेशः
+dialog.color_lookup.input_document = प्रलेखमानानि
+dialog.color_lookup.input_linear = रैखिकप्रकाशः
+dialog.color_lookup.note = .cube (1D अथवा 3D) तथा .3dl सञ्चिकाः पठति। सारणी प्रलेखस्य अन्तः एव रक्ष्यते, अतः सञ्चिका पुनः नापेक्ष्यते।
+dialog.color_lookup.invalid = {name} Schist द्वारा पठनीया .cube अथवा .3dl सारणी नास्ति।
+dialog.export_lut.title = वर्णान्वेषणसारणीं निर्यातयतु
+dialog.export_lut.size = जालकमापः
+dialog.export_lut.camera_raw = सक्रियस्तरस्य Camera Raw वर्णविन्यासान् अन्तर्भावयतु
+dialog.export_lut.note = LUT केवलं सर्वेषां चित्रबिन्दूनां कृते समानान् वर्णपरिवर्तनान् धारयितुं शक्नोति। स्तरावरणानि, कर्तिताः समायोजनाः, पृथक्कृताः समूहाः, चित्रबिन्दुस्तराः, स्पष्टता, तीक्ष्णीकरणम्, सीमाच्छाया अन्ये च स्थानिकप्रभावाः त्यज्यन्ते।
+dialog.export_lut.saved = {name} निर्यातितम्
+dialog.export_lut.saved_skipped = {name} निर्यातितम्। त्यक्ताः स्थानिकसमायोजनस्तराः: {count}

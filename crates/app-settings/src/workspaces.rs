@@ -5,6 +5,66 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const PANELS: [&str; 5] = ["navigator", "color", "layers", "notes", "history"];
+pub const DESIGN_PANELS: [&str; 10] = [
+    "pages",
+    "design_layers",
+    "links",
+    "design_control",
+    "design_character",
+    "design_paragraph",
+    "styles",
+    "swatches",
+    "stories",
+    "preflight",
+];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DesignDock {
+    pub active: String,
+    pub collapsed: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoInspector {
+    Library,
+    Info,
+    #[default]
+    #[serde(other)]
+    Adjustments,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhotoDisplay {
+    Browser,
+    Viewer,
+    #[default]
+    #[serde(other)]
+    Split,
+}
+
+/// Photo Development's inspector and browser belong to the workspace,
+/// so saved layouts restore them without changing the application theme.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PhotoLayout {
+    pub enabled: bool,
+    pub inspector: PhotoInspector,
+    pub display: PhotoDisplay,
+}
+impl Default for DesignDock {
+    fn default() -> Self {
+        Self {
+            active: "pages".into(),
+            collapsed: false,
+        }
+    }
+}
+fn known_panel(key: &str) -> bool {
+    PANELS.contains(&key) || DESIGN_PANELS.contains(&key)
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Layout {
@@ -15,6 +75,8 @@ pub struct Layout {
     pub visible: bool,
     pub ai: bool,
     pub history_height: f32,
+    pub design_dock: DesignDock,
+    pub photo: PhotoLayout,
 }
 impl Default for Layout {
     fn default() -> Self {
@@ -31,22 +93,27 @@ impl Layout {
             visible: v.side_panels,
             ai: v.ai_panel,
             history_height: v.history_h,
+            design_dock: v.design_dock.clone(),
+            photo: v.photo_layout.clone(),
         }
         .sanitized()
     }
     pub fn sanitized(mut self) -> Self {
         let mut order = Vec::new();
         for key in self.order.iter().map(String::as_str).chain(PANELS) {
-            if PANELS.contains(&key) && !order.iter().any(|s| s == key) {
+            if known_panel(key) && !order.iter().any(|s| s == key) {
                 order.push(key.to_owned());
             }
         }
         self.order = order;
-        self.hidden.retain(|s| PANELS.contains(&s.as_str()));
+        self.hidden.retain(|s| known_panel(s));
         self.hidden.sort();
         self.hidden.dedup();
         self.heights
-            .retain(|key, h| PANELS.contains(&key.as_str()) && h.is_finite());
+            .retain(|key, h| known_panel(key) && h.is_finite());
+        if !DESIGN_PANELS.contains(&self.design_dock.active.as_str()) {
+            self.design_dock.active = DesignDock::default().active;
+        }
         for h in self.heights.values_mut() {
             *h = h.clamp(60.0, 1200.0);
         }
@@ -70,6 +137,8 @@ impl Layout {
         v.side_panels = s.visible;
         v.ai_panel = s.ai;
         v.history_h = s.history_height;
+        v.design_dock = s.design_dock;
+        v.photo_layout = s.photo;
     }
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -121,7 +190,59 @@ pub fn sanitize_view(mut view: ViewOptions) -> ViewOptions {
     view.workspaces.sanitize();
     view
 }
+/// How many starter layouts a document offers. The fourth is Design
+/// Mode's, and it is only offered when the feature is on.
+pub const STARTERS: usize = 4;
+
+/// The starter layout for Design Mode.
+///
+/// A page layout document's questions are not a photo's: which pages
+/// exist, what is on each, what styles its text uses, what the text says,
+/// whether its links are still there, and which inks it separates to. So
+/// the Design dock starts on Pages and groups its document, typography and
+/// resource panels, with the photo controls hidden.
+pub fn design_starter() -> Layout {
+    Layout {
+        order: [
+            "pages",
+            "design_layers",
+            "design_control",
+            "design_character",
+            "design_paragraph",
+            "styles",
+            "stories",
+            "links",
+            "swatches",
+            "preflight",
+            "color",
+            "history",
+            "notes",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect(),
+        hidden: ["navigator", "color", "history", "notes"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect(),
+        width: Some(300.0),
+        heights: [
+            ("pages".into(), 300.0),
+            ("styles".into(), 200.0),
+            ("stories".into(), 160.0),
+            ("links".into(), 120.0),
+            ("swatches".into(), 110.0),
+            ("preflight".into(), 180.0),
+        ]
+        .into(),
+        ..Default::default()
+    }
+}
+
 pub fn starter(index: usize) -> Layout {
+    if index == 3 {
+        return design_starter();
+    }
     let order = match index {
         0 => ["color", "layers", "navigator", "history", "notes"],
         1 => ["navigator", "color", "history", "layers", "notes"],
@@ -129,6 +250,10 @@ pub fn starter(index: usize) -> Layout {
     };
     Layout {
         order: order.into_iter().map(str::to_owned).collect(),
+        photo: PhotoLayout {
+            enabled: index == 1,
+            ..Default::default()
+        },
         hidden: vec!["notes".into()],
         width: Some(if index == 1 { 300.0 } else { 260.0 }),
         heights: [(if index == 0 { "color" } else { "history" }.into(), 240.0)].into(),
@@ -192,6 +317,90 @@ pub fn deserialize_presets<'de, D: serde::Deserializer<'de>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn photo_layout_round_trips_and_other_starters_restore_standard_editor() {
+        let mut view = ViewOptions::default();
+        starter(1).apply(&mut view);
+        assert!(view.photo_layout.enabled);
+        assert_eq!(view.photo_layout.display, PhotoDisplay::Split);
+        for display in [
+            PhotoDisplay::Browser,
+            PhotoDisplay::Split,
+            PhotoDisplay::Viewer,
+        ] {
+            for inspector in [
+                PhotoInspector::Library,
+                PhotoInspector::Info,
+                PhotoInspector::Adjustments,
+            ] {
+                view.photo_layout.display = display;
+                view.photo_layout.inspector = inspector;
+                let snapshot = Layout::capture(&view);
+                let restored: Layout =
+                    serde_json::from_str(&serde_json::to_string(&snapshot).unwrap()).unwrap();
+                let mut fresh = ViewOptions::default();
+                restored.apply(&mut fresh);
+                assert_eq!(fresh.photo_layout, view.photo_layout);
+            }
+        }
+        for layout in [starter(0), starter(2), design_starter(), Layout::default()] {
+            layout.apply(&mut view);
+            assert!(!view.photo_layout.enabled);
+        }
+    }
+
+    #[test]
+    fn legacy_photo_preferences_preserve_existing_layout_and_unknown_views_fall_back() {
+        let mut json = serde_json::to_value(ViewOptions::default()).unwrap();
+        json.as_object_mut().unwrap().remove("photo_layout");
+        json["panel_width"] = 350.into();
+        let legacy: ViewOptions = serde_json::from_value(json).unwrap();
+        assert!(!legacy.photo_layout.enabled);
+        assert_eq!(legacy.panel_width, Some(350.0));
+        let layout: Layout = serde_json::from_value(serde_json::json!({
+            "photo": { "enabled": true, "display": "future", "inspector": "future" }
+        }))
+        .unwrap();
+        assert_eq!(layout.photo.display, PhotoDisplay::Split);
+        assert_eq!(layout.photo.inspector, PhotoInspector::Adjustments);
+        assert!(!serde_json::from_str::<Layout>("{}").unwrap().photo.enabled);
+    }
+
+    #[test]
+    fn every_design_panel_survives_saving_restoring_and_sanitizing_a_workspace() {
+        for (i, panel) in DESIGN_PANELS.into_iter().enumerate() {
+            let mut layout = design_starter();
+            layout.design_dock.active = panel.into();
+            layout.design_dock.collapsed = i % 2 == 0;
+            layout.hidden.push(panel.into());
+            layout.heights.insert(panel.into(), 240.0);
+            let expected = layout.clone().sanitized();
+            assert!(expected.order.iter().any(|key| key == panel));
+            assert!(expected.hidden.iter().any(|key| key == panel));
+            assert_eq!(expected.heights[panel], 240.0);
+            assert_eq!(expected.design_dock.active, panel);
+            let mut view = ViewOptions::default();
+            view.workspaces.save("Design", layout).unwrap();
+            let mut restored: ViewOptions =
+                serde_json::from_slice(&serde_json::to_vec(&view).unwrap()).unwrap();
+            restored.workspaces.saved[0]
+                .layout
+                .clone()
+                .apply(&mut restored);
+            assert_eq!(Layout::capture(&sanitize_view(restored)), expected);
+        }
+    }
+
+    #[test]
+    fn legacy_and_invalid_design_docks_get_a_usable_default() {
+        let mut json = serde_json::to_value(ViewOptions::default()).unwrap();
+        json.as_object_mut().unwrap().remove("design_dock");
+        let legacy: ViewOptions = serde_json::from_value(json).unwrap();
+        assert_eq!(legacy.design_dock, DesignDock::default());
+        let mut layout = design_starter();
+        layout.design_dock.active = "unknown".into();
+        assert_eq!(layout.sanitized().design_dock.active, "pages");
+    }
     #[test]
     fn legacy_preferences_preserve_live_layout_and_unrelated_preferences() {
         let mut old = serde_json::to_value(ViewOptions::default()).unwrap();
