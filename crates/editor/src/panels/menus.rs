@@ -5,7 +5,7 @@ use super::*;
 use schist_i18n::{t, t_in, tf, Locale};
 
 pub(crate) enum MenuEntry {
-    /// A registered plugin command (label + keybind resolved from registry).
+    /// An editor command; Design owns its metadata, Photo uses the registry.
     Cmd(&'static str),
     /// An app-level item handled by the shell.
     App(&'static str, AppItem, Option<&'static str>),
@@ -19,6 +19,22 @@ pub(crate) enum MenuEntry {
     /// of layer comps, for instance.
     Dynamic(String, AppItem),
     Sep,
+}
+
+/// Keep native menus, in-window menus and search on the active editor's
+/// command catalog. A layout command need not exist in the raster registry.
+pub(crate) fn command_presentation(
+    ws: &Workspace,
+    id: &str,
+) -> Option<(&'static str, Option<&'static str>)> {
+    if ws.design_mode() {
+        crate::actions::DesignCommand::from_id(id)
+            .map(|command| (t(command.label_key()), command.keybind()))
+    } else {
+        ws.registry
+            .command(id)
+            .map(|command| (command.title, command.keybind))
+    }
 }
 
 /// A RAW-backed layer uses Camera Raw as a non-destructive development
@@ -99,6 +115,10 @@ fn editor_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
                 ],
             ),
             (
+                t("common.type"),
+                vec![App(t("design.text_variables"), DesignTextVariables, None)],
+            ),
+            (
                 t("menu.view"),
                 vec![
                     Sub(t("workspaces.title"), workspace_entries(ws)),
@@ -139,6 +159,7 @@ fn editor_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
                         App(t("menu.file.export_artboards"), ExportArtboards, None),
                         App(t("menu.file.export_slices"), ExportSlices, None),
                         App(t("animation.export.menu"), ExportAnimation, None),
+                        App(t("menu.file.export_lut"), ExportLut, None),
                     ],
                 ),
                 Sep,
@@ -528,6 +549,8 @@ fn gallery_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
                     None,
                 ),
                 App(t("library.geotag.menu"), GalleryGeotag, None),
+                App(t("slideshow.menu"), GallerySlideshow, None),
+                App(t("smart_album.menu"), GalleryNewSmartAlbum, None),
                 Sep,
                 // The content filter's model downloads live here too, so
                 // turning the filter on never requires leaving the room.
@@ -709,7 +732,14 @@ pub(super) fn layer_comp_entries(ws: &Workspace) -> Vec<MenuEntry> {
 pub(super) fn destructive_adjustment_entries() -> Vec<MenuEntry> {
     schist_adjustments::Params::creatable()
         .iter()
-        .filter(|k| !matches!(k, schist_core::AdjustmentKind::SolidColor))
+        // A fill has nothing to apply to, and a lookup table needs a file
+        // chosen first, which only the layer's dialog offers.
+        .filter(|k| {
+            !matches!(
+                k,
+                schist_core::AdjustmentKind::SolidColor | schist_core::AdjustmentKind::ColorLookup
+            )
+        })
         .map(|&k| {
             MenuEntry::App(
                 crate::ui::adjustment_name(k),

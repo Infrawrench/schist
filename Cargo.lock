@@ -3521,6 +3521,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "hypher"
+version = "0.1.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "45f2b4f6b5da34d400d4c112eadcc14512cc5d04307a8eee182586d9bebd7ce6"
+
+[[package]]
 name = "iana-time-zone"
 version = "0.1.65"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6665,7 +6671,9 @@ dependencies = [
 name = "schist-adjustments"
 version = "0.15.0"
 dependencies = [
+ "base64 0.22.1",
  "log",
+ "miniz_oxide",
  "schist-color",
  "schist-core",
  "schist-fx",
@@ -6941,6 +6949,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "schist-codec-indd"
+version = "0.15.0"
+dependencies = [
+ "anyhow",
+ "log",
+ "schist-codec-idml",
+ "schist-i18n",
+ "schist-layout",
+ "schist-plugin-api",
+]
+
+[[package]]
 name = "schist-codec-psd"
 version = "0.15.0"
 dependencies = [
@@ -7002,6 +7022,7 @@ dependencies = [
  "schist-app-settings",
  "schist-codec-affinity",
  "schist-codec-idml",
+ "schist-codec-indd",
  "schist-codec-psd",
  "schist-codec-raw",
  "schist-color",
@@ -7147,6 +7168,7 @@ version = "0.15.0"
 dependencies = [
  "anyhow",
  "block2",
+ "chrono",
  "crc32fast",
  "flate2",
  "futures",
@@ -7289,6 +7311,7 @@ dependencies = [
 name = "schist-layout"
 version = "0.15.0"
 dependencies = [
+ "hypher",
  "log",
  "schist-color",
  "schist-core",
@@ -7297,6 +7320,10 @@ dependencies = [
  "schist-vector",
  "serde",
  "serde_json",
+ "unicode-normalization",
+ "unicode-properties",
+ "unicode-script",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -9481,7 +9508,7 @@ dependencies = [
  "serde_json",
  "ureq-proto",
  "utf8-zero",
- "webpki-roots 1.0.9",
+ "webpki-roots 1.0.10",
 ]
 
 [[package]]
@@ -10145,14 +10172,14 @@ version = "0.26.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
 dependencies = [
- "webpki-roots 1.0.9",
+ "webpki-roots 1.0.10",
 ]
 
 [[package]]
 name = "webpki-roots"
-version = "1.0.9"
+version = "1.0.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a"
+checksum = "1c1c8e20c8a38fc7d65abfe74eb7280e4aa667e8eec8bc84996d2874810748d9"
 dependencies = [
  "rustls-pki-types",
 ]

@@ -4,7 +4,16 @@
 
 use gpui::actions;
 
+mod design;
 pub mod keymap;
+pub use design::DesignCommand;
+
+/// Run a layout command without depending on the raster plugin registry.
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = schist, no_json)]
+pub struct RunDesignCommand {
+    pub command: DesignCommand,
+}
 
 /// Run a registered plugin command by id (e.g. "edit.undo").
 #[derive(Clone, PartialEq, Debug, serde::Deserialize, gpui::Action)]
@@ -180,6 +189,7 @@ pub enum AppItem {
     DesignImportPages,
     DesignRefreshLinks,
     DesignOutput,
+    DesignTextVariables,
     ToggleSnap,
     ToggleAi,
     ClearGuides,
@@ -231,6 +241,8 @@ pub enum AppItem {
     /// Play or pause the frame animation.
     ToggleAnimationPlayback,
     ExportSlices,
+    /// File ▸ Export ▸ Color Lookup Table: bake the adjustments to `.cube`.
+    ExportLut,
     /// The flattened document into the camera roll (iOS only).
     SaveToPhotos,
     RotateViewCw,
@@ -266,6 +278,12 @@ pub enum AppItem {
     GalleryFindDuplicates,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     GalleryGeotag,
+    /// Play the gallery's selection or view as a slideshow.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    GallerySlideshow,
+    /// Start a new smart album.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    GalleryNewSmartAlbum,
     /// Open the n-th recently opened file. Desktop only — browser paths
     /// are invented per session, so there is nothing to come back to.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -295,6 +313,7 @@ pub fn adjustment_id(kind: schist_core::AdjustmentKind) -> Option<&'static str> 
         GradientMap => "gradient_map",
         SelectiveColor => "selective_color",
         ChannelMixer => "channel_mixer",
+        ColorLookup => "color_lookup",
         // Light is editable on import, but its approximate renderer is
         // not offered as a new adjustment in the creation menu.
         Light => return None,

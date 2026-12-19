@@ -57,6 +57,7 @@ pub use schist_camera_sync::ios as camera_sync_ios;
 mod browser_gpu;
 mod chrome;
 mod clipboard;
+pub(crate) mod color_lookup;
 pub use clipboard::NewFileClipboard;
 pub(crate) mod cloud;
 mod cloud_batch;
@@ -135,6 +136,10 @@ mod library_photos;
 #[cfg(not(target_arch = "wasm32"))]
 mod library_similar;
 #[cfg(not(target_arch = "wasm32"))]
+mod library_slideshow;
+#[cfg(not(target_arch = "wasm32"))]
+mod library_smart;
+#[cfg(not(target_arch = "wasm32"))]
 mod library_tethered;
 #[cfg(target_arch = "wasm32")]
 #[path = "library_tethered_web.rs"]
@@ -178,6 +183,10 @@ pub use workspace_presets::WorkspaceEdit;
 pub(crate) use library_geo::MapSlot;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use library_people_view::person_name_dialog;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use library_slideshow::slideshow_dialog;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use library_smart::smart_album_dialog;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use library_view::map_element;
 #[cfg(not(target_arch = "wasm32"))]
@@ -604,15 +613,17 @@ impl Workspace {
         &mut self,
         bounds: Bounds<Pixels>,
         scale_factor: f32,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> PaintJob {
         if self.design_mode() {
-            let refitting = self.refit_design;
+            let view_changed = self.refit_design || self.canvas_bounds != bounds;
             let job = self.prepare_design_paint(bounds);
-            if refitting {
-                // Ruler elements were laid out before the canvas acquired
-                // its bounds; redraw them with the fitted transform.
-                cx.notify();
+            if view_changed {
+                // Rulers and zoom chrome rendered before these bounds and
+                // the fitted transform were known. GPUI does not schedule a
+                // redraw for an immediate notification during prepaint.
+                cx.defer_in(window, |_, _, cx| cx.notify());
             }
             return job;
         }
@@ -645,9 +656,13 @@ impl Workspace {
         let mut frame = crate::design::paint::PasteboardFrame::new(plan, bounds);
         frame.graphics = self.design.graphics.clone();
         frame.selected = self.design_selection_rects();
+        frame.wraps = self.design_wrap_rects();
         frame.anchors = self.design_anchor_points();
         frame.pen_preview = crate::design::pen::preview(&self.design);
         frame.typing = self.design.typing;
+        if self.design.output_preview {
+            frame.previews = self.design.output_previews(&frame.plan);
+        }
         frame.drawing = self.design.drawing.map(|d| {
             let bounds = d.bounds();
             let mut path = if self.design.tool == crate::design::DesignTool::Line {
@@ -737,6 +752,33 @@ impl Workspace {
     /// A selected object whose page is not in the plan is skipped by the
     /// painter, so a stale selection across a page change draws nothing
     /// rather than a box in the wrong place.
+    /// Box-shaped wrap boundaries of the selection. Contours follow the
+    /// item's own outline, which the selection already shows.
+    fn design_wrap_rects(&self) -> Vec<(usize, schist_layout::Rect)> {
+        use schist_layout::text_wrap::WrapMode;
+        let document = &self.design.document;
+        self.design
+            .selection
+            .iter()
+            .filter_map(|id| {
+                let placed = document.object(*id)?;
+                let wrap = document.styles.object_wrap(placed)?;
+                if matches!(wrap.mode, WrapMode::None | WrapMode::Contour) {
+                    return None;
+                }
+                let rect = document.object_rect(*id)?;
+                let o = wrap.offsets;
+                let rect = schist_layout::Rect::new(
+                    rect.x - o.left,
+                    rect.y - o.top,
+                    rect.width + o.left + o.right,
+                    rect.height + o.top + o.bottom,
+                );
+                Some((placed.page, self.design.view.rect(rect)))
+            })
+            .collect()
+    }
+
     fn design_selection_rects(&self) -> Vec<(usize, schist_layout::Rect)> {
         self.design
             .selection
@@ -764,6 +806,12 @@ impl Workspace {
         {
             self.cloud.show
         }
+    }
+
+    /// Give the canvas keyboard focus, so typing reaches a text cursor that a
+    /// panel control just placed.
+    pub(crate) fn focus_canvas(&self, window: &mut Window) {
+        window.focus(&self.focus);
     }
 
     /// Whether the pasteboard is showing.
@@ -1169,6 +1217,12 @@ pub enum UpdateProgress {
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub enum Modal {
     Support,
+    /// File ▸ Export ▸ Color Lookup Table: lattice size and whether to
+    /// fold in the active RAW layer's Camera Raw colour.
+    ExportLut {
+        size: usize,
+        camera_raw: bool,
+    },
     Workspaces {
         primary: Option<WorkspaceEdit>,
         selected: Option<usize>,
@@ -1422,6 +1476,20 @@ pub enum Modal {
     /// The gallery's offer to install the two Search models, with the
     /// licences to agree to first. Desktop-only, like the gallery.
     SearchModels,
+    /// A smart album's editor: its name and its rules over the indexed
+    /// metadata. `editing` is the bucket being changed; `None` creates one.
+    SmartAlbum {
+        editing: Option<usize>,
+        name: String,
+        rules: schist_gallery::smart::RuleGroup,
+    },
+    /// The slideshow's options before it starts: `photos` are the slides
+    /// in the grid's order, `start` the one to open on.
+    Slideshow {
+        photos: Vec<PathBuf>,
+        start: usize,
+        settings: schist_gallery::slideshow::SlideshowSettings,
+    },
     /// Rename one of the gallery's people (`index` into the people
     /// list); a name somebody else has merges the two.
     VariantName {
@@ -1624,6 +1692,9 @@ pub enum PickerDrag {
     Hue,
     /// The Color panel's spectrum bar.
     Ramp,
+    /// One of Camera Raw's colour grading wheels (shadows, midtones,
+    /// highlights, global).
+    GradeWheel(usize),
 }
 
 #[derive(Default)]

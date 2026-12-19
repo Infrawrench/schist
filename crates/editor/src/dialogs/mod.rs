@@ -27,6 +27,7 @@ mod export_recipes;
 mod file_picker;
 mod filters;
 mod fonts;
+mod grading;
 mod layer_props;
 mod mask_refine;
 mod models;
@@ -122,6 +123,9 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
     ui::reset_default_action();
     let body = match modal {
         Modal::Support => support::dialog(cx).into_any_element(),
+        Modal::ExportLut { size, camera_raw } => {
+            adjust::export_lut_dialog(ws, size, camera_raw, cx).into_any_element()
+        }
         Modal::Workspaces {
             primary,
             selected,
@@ -302,6 +306,20 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
         }
         #[cfg(target_arch = "wasm32")]
         Modal::VariantName { .. } => return None,
+        #[cfg(not(target_arch = "wasm32"))]
+        Modal::SmartAlbum {
+            editing,
+            name,
+            rules,
+        } => crate::workspace::smart_album_dialog(ws, editing, name, rules, cx).into_any_element(),
+        #[cfg(target_arch = "wasm32")]
+        Modal::SmartAlbum { .. } => return None,
+        #[cfg(not(target_arch = "wasm32"))]
+        Modal::Slideshow {
+            photos, settings, ..
+        } => crate::workspace::slideshow_dialog(ws, photos.len(), settings, cx).into_any_element(),
+        #[cfg(target_arch = "wasm32")]
+        Modal::Slideshow { .. } => return None,
         #[cfg(not(target_arch = "wasm32"))]
         Modal::PersonName { index, name } => {
             crate::workspace::person_name_dialog(ws, index, name, cx).into_any_element()
