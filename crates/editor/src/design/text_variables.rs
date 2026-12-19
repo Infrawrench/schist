@@ -813,6 +813,19 @@ impl Render for TextVariables {
                         })))
                         .child(
                             ui::TextInput::edit(("variable-field", index), &draft.fields[index])
+                                .on_change(cx.listener(
+                                    move |editor, change: &schist_ui::TextChange, _, cx| {
+                                        if let Some(draft) = editor
+                                            .draft
+                                            .as_mut()
+                                            .filter(|draft| draft.active == index)
+                                        {
+                                            change.apply(&mut draft.fields[index]);
+                                            editor.marked = None;
+                                            cx.notify();
+                                        }
+                                    },
+                                ))
                                 .flex_1()
                                 .min_w_0()
                                 .on_focus(cx.listener(move |this, press, window, cx| {

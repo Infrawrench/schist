@@ -1,0 +1,151 @@
+//! Focused text controls live in the platform view, alongside GPUI's drawing
+//! surface. Keep one control for the lifetime of the *element*, not the frame.
+//! The system owns its selection, marked text, undo manager and clipboard.
+use super::text_input::{ChangeHandler, TextChange, TextInputColors};
+use futures::channel::mpsc::{unbounded, UnboundedSender};
+use futures::StreamExt as _;
+use gpui::{
+    App, Bounds, IntoElement, Keystroke, Modifiers, Pixels, SharedString, Styled as _, Window,
+};
+use std::ops::Range;
+
+#[cfg(target_os = "macos")]
+#[path = "mac.rs"]
+mod platform;
+#[cfg(target_arch = "wasm32")]
+#[path = "web.rs"]
+mod platform;
+
+pub(super) use platform::supported;
+
+pub(super) struct Field {
+    pub text: SharedString,
+    pub selection: Range<usize>,
+    pub select_on_focus: bool,
+    pub placeholder: Option<SharedString>,
+    pub multiline: bool,
+    /// Return commits instead of inserting a newline. Shift+Return still
+    /// inserts one in a multiline prompt.
+    pub submit: bool,
+    pub arrows: bool,
+    pub align_end: bool,
+    pub colors: TextInputColors,
+}
+
+enum Event {
+    Input(TextChange),
+    Key(&'static str, Modifiers),
+}
+
+type Sender = UnboundedSender<Event>;
+
+/// DOM and AppKit count UTF-16 code units. Rust's field buffers use bytes.
+fn to_native(text: &str, selection: &Range<usize>) -> Range<usize> {
+    let start = text[..selection.start].encode_utf16().count();
+    let length = text[selection.clone()].encode_utf16().count();
+    start..start + length
+}
+
+fn from_native(text: String, selection: Range<usize>) -> TextChange {
+    let byte = |index| {
+        let mut units = 0;
+        for (at, ch) in text.char_indices() {
+            units += ch.len_utf16();
+            if units > index {
+                return at;
+            }
+        }
+        text.len()
+    };
+    let start = byte(selection.start);
+    let end = byte(selection.end).max(start);
+    TextChange {
+        text,
+        selection: start..end,
+    }
+}
+
+struct Mounted {
+    control: platform::Control,
+    // Cancelling the task when the field disappears prevents a queued
+    // Return or input event from reaching the next dialog's field.
+    _events: gpui::Task<()>,
+}
+
+impl Mounted {
+    fn new(window: &mut Window, cx: &mut App, field: &Field, handler: ChangeHandler) -> Self {
+        let (send, mut events) = unbounded();
+        let control = platform::Control::new(window, field, send);
+        let task = window.spawn(cx, async move |cx| {
+            while let Some(event) = events.next().await {
+                // Never re-enter the renderer from a synchronous native
+                // delegate (including during mounting and teardown).
+                if cx
+                    .update(|window, cx| match event {
+                        Event::Input(change) => handler(&change, window, cx),
+                        Event::Key(key, modifiers) => {
+                            window.dispatch_keystroke(
+                                Keystroke {
+                                    key: key.into(),
+                                    key_char: None,
+                                    modifiers,
+                                },
+                                cx,
+                            );
+                        }
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Self {
+            control,
+            _events: task,
+        }
+    }
+}
+
+/// The canvas occupies only the editable portion. Units and the clear
+/// button remain ordinary siblings, never under a native child view.
+pub(super) fn editor(field: Field, handler: ChangeHandler) -> impl IntoElement {
+    gpui::canvas(
+        |_, _, _| (),
+        move |bounds: Bounds<Pixels>, (), window, cx| {
+            let mounted = window.use_keyed_state("native-text-editor", cx, |window, cx| {
+                Mounted::new(window, cx, &field, handler)
+            });
+            let clip = bounds.intersect(&window.content_mask().bounds);
+            let font_size = window.text_style().font_size.to_pixels(window.rem_size());
+            mounted.update(cx, |mounted, _| {
+                mounted
+                    .control
+                    .update(&field, bounds, clip, font_size, window);
+            });
+        },
+    )
+    .absolute()
+    .inset_0()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selectors_use_utf16_even_for_non_latin_input() {
+        let text = "é𝄞日本語👩🏽‍🎨";
+        for (i, _) in text.char_indices().chain([(text.len(), ' ')]) {
+            for (j, _) in text
+                .char_indices()
+                .chain([(text.len(), ' ')])
+                .filter(|(j, _)| *j >= i)
+            {
+                let change = from_native(text.to_owned(), to_native(text, &(i..j)));
+                assert_eq!(change.selection, i..j);
+            }
+        }
+        assert_eq!(from_native("🌻a".into(), 1..99).selection, 0..5);
+    }
+}

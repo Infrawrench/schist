@@ -133,12 +133,10 @@ pub(super) fn field(
         value
     };
     // A cleared input stays empty while focused; the example is only a placeholder.
-    let cursor = if ws.field_buffer.is_empty() {
-        typed.len()
-    } else {
-        ws.field_cursor.min(typed.len())
-    };
+    let cursor = ws.field_cursor.min(typed.len());
     TextInput::new(id, typed.clone())
+        .submit_on_enter()
+        .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .cursor(cursor)
         .selection(ws.field_selection())
         .active(focused)

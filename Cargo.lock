@@ -7667,8 +7667,15 @@ dependencies = [
 name = "schist-ui"
 version = "0.15.0"
 dependencies = [
+ "futures",
  "gpui",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "raw-window-handle",
  "schist-i18n",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]

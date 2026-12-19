@@ -21,6 +21,27 @@ impl Workspace {
         }
     }
 
+    pub(super) fn apply_type_field(&mut self, cx: &mut Context<Self>) {
+        let Some(key) = self.type_field_option() else {
+            return;
+        };
+        let Ok(value) = self.field_buffer.parse::<f32>() else {
+            return;
+        };
+        let Some(OptionKind::Slider { min, max, .. }) = self
+            .registry
+            .tools()
+            .find(|tool| tool.id() == "type")
+            .and_then(|tool| tool.options().into_iter().find(|option| option.key == key))
+            .map(|option| option.kind)
+        else {
+            return;
+        };
+        if value.is_finite() {
+            self.set_tool_option(key, OptionValue::Num(value.clamp(min, max)), cx);
+        }
+    }
+
     pub(super) fn type_field_key(
         &mut self,
         ev: &gpui::KeyDownEvent,

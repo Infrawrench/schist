@@ -649,6 +649,8 @@ fn hex_field(
     ui::field_row(
         "#",
         TextInput::new("cp-hex", shown)
+            .select_on_focus()
+            .on_change(cx.listener(crate::workspace::Workspace::field_changed))
             .active(focused)
             .w(px(86.0))
             .h(px(20.0))

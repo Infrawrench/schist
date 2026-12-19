@@ -12,7 +12,7 @@ pub(super) fn layer_properties(
 ) -> impl IntoElement {
     let focused = state.focused_field == Some("layer-name");
     let committed = name.clone();
-    let shown = if focused && !state.field_buffer.is_empty() {
+    let shown = if focused {
         state.field_buffer.clone()
     } else {
         name.clone()
@@ -20,13 +20,8 @@ pub(super) fn layer_properties(
     let body = ui::field_row(
         t("common.name"),
         TextInput::new("layer-name", shown.clone())
-            // Nothing typed yet: the committed name shows with the
-            // caret at its end, as it always did.
-            .cursor(if state.field_buffer.is_empty() {
-                shown.len()
-            } else {
-                state.field_cursor.min(shown.len())
-            })
+            .on_change(cx.listener(crate::workspace::Workspace::field_changed))
+            .cursor(state.field_cursor.min(shown.len()))
             .selection(state.field_selection.clone())
             .active(focused)
             .caret_on(state.caret_on)

@@ -401,11 +401,18 @@ pub fn search_field<T: GalleryHost>(
     placeholder: SharedString,
     caret_on: bool,
     field: fn(&mut T) -> &mut LineEdit,
+    changed: fn(&mut T, &mut Context<T>),
     focus: impl Fn(&mut T, &mut Context<T>) + 'static,
     clear: impl Fn(&mut T, &mut Context<T>) + 'static,
     cx: &mut Context<T>,
 ) -> impl IntoElement {
     TextInput::edit("gallery-search", edit)
+        .on_change(
+            cx.listener(move |ws, change: &schist_ui::TextChange, _, cx| {
+                change.apply(field(ws));
+                changed(ws, cx);
+            }),
+        )
         .placeholder(placeholder)
         .caret_on(caret_on)
         .colors(text_input_colors())

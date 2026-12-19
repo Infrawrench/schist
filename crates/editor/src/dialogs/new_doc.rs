@@ -165,7 +165,7 @@ pub(super) fn new_document_dialog(
 
     let name_focused = state.focused_field == Some("new-doc-name");
     let committed = name.clone();
-    let shown_name = if name_focused && !state.field_buffer.is_empty() {
+    let shown_name = if name_focused {
         state.field_buffer.clone()
     } else {
         name.clone()
@@ -241,11 +241,8 @@ pub(super) fn new_document_dialog(
         .child(ui::field_row(
             t("common.name"),
             TextInput::new("new-doc-name", shown_name.clone())
-                .cursor(if state.field_buffer.is_empty() {
-                    shown_name.len()
-                } else {
-                    state.field_cursor.min(shown_name.len())
-                })
+                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
+                .cursor(state.field_cursor.min(shown_name.len()))
                 .selection(state.field_selection.clone())
                 .active(name_focused)
                 .caret_on(state.caret_on)

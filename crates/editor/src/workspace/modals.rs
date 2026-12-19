@@ -11,6 +11,42 @@ fn modal_enter_confirms(field: Option<&str>, key: &str, mods: gpui::Modifiers) -
             && !mods.control)
 }
 
+fn textual_field(id: &str) -> bool {
+    id.starts_with("design-prop-")
+        || id == "spot-name"
+        || id == "layer-name"
+        || id == "brush-preset-name"
+        || id == "recorded-action-name"
+        || id == "recorded-action-layer"
+        || id == "workspace-name"
+        || id == "new-doc-name"
+        || id == "bucket-name"
+        || id == "bucket-query"
+        || id == "variant-name"
+        || id == "face-name"
+        || id == "person-name"
+        || id == file_picker::NAME_FIELD
+        || id == palettes::SEARCH_FIELD
+        || id.starts_with("metadata-")
+        || id.starts_with("geotag-")
+        || id.starts_with("smart-")
+        || id.starts_with("recipe-")
+        || id.starts_with("cloud-")
+}
+
+/// A complete replacement from a system editor goes through the same
+/// validation as a typed character. Partial numbers (e.g. "-.") are valid
+/// buffers while the field still owns focus.
+fn accepts_field_text(id: &str, text: &str) -> bool {
+    if textual_field(id) {
+        return true;
+    }
+    if id == "cp-hex" {
+        return text.len() <= 6 && text.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    numeric_accepts("", text)
+}
+
 impl Workspace {
     // ----- modals and numeric fields -----
 
@@ -426,6 +462,25 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn field_changed(
+        &mut self,
+        change: &schist_ui::TextChange,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(id) = self.focused_field else { return };
+        if accepts_field_text(id, &change.text) {
+            self.field_fresh = false;
+            self.with_field_edit(|edit| change.apply(edit));
+            if !id.starts_with("design-prop-") {
+                self.commit_field_value(id);
+            }
+            self.apply_type_field(cx);
+        }
+        // Also redraw rejected edits, restoring the last valid value.
+        cx.notify();
+    }
+
     /// Feed a keystroke to the focused numeric field. Returns true when the
     /// field consumed it.
     ///
@@ -449,25 +504,7 @@ impl Workspace {
         // Design controls validate on commit. Treat their buffers as text so
         // names, Auto leading, feature syntax and section prefixes are editable,
         // with selection and clipboard support also available to numeric values.
-        let textual = id.starts_with("design-prop-")
-            || id == "spot-name"
-            || id == "layer-name"
-            || id == "brush-preset-name"
-            || id == "recorded-action-name"
-            || id == "workspace-name"
-            || id == "new-doc-name"
-            || id == "bucket-name"
-            || id == "bucket-query"
-            || id == "variant-name"
-            || id == "face-name"
-            || id == "person-name"
-            || id == file_picker::NAME_FIELD
-            || id == palettes::SEARCH_FIELD
-            || id.starts_with("metadata-")
-            || id.starts_with("geotag-")
-            || id.starts_with("smart-")
-            || id.starts_with("recipe-")
-            || id.starts_with("cloud-");
+        let textual = textual_field(id);
         let hex = id == "cp-hex";
         // The caret belongs to the textual fields; keep it on the rails
         // in case the buffer changed underneath it.
@@ -1236,5 +1273,30 @@ mod metadata_keyboard_tests {
                 mods
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod native_field_tests {
+    use super::accepts_field_text;
+    #[test]
+    fn replacements_preserve_text_and_validate_entire_numeric_buffers() {
+        for field in [
+            "new-doc-name",
+            "recorded-action-layer",
+            "design-prop-prefix",
+            "metadata-title",
+        ] {
+            assert!(accepts_field_text(field, "写真 🌻"));
+        }
+        for number in ["", "-", "-.", "-12.5", ".25"] {
+            assert!(accepts_field_text("new-doc-w", number));
+        }
+        for invalid in ["1.2.3", "20px", "1-0", "2\n5", "1e6"] {
+            assert!(!accepts_field_text("new-doc-w", invalid));
+        }
+        assert!(accepts_field_text("cp-hex", "Fe09Bc"));
+        assert!(!accepts_field_text("cp-hex", "1234567"));
+        assert!(!accepts_field_text("cp-hex", "z"));
     }
 }

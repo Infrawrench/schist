@@ -907,6 +907,7 @@ fn name_field(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     let cursor = ws.field_cursor.min(typed.len());
     let caret_on = ws.caret_on();
     TextInput::new("face-name", typed)
+        .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .cursor(cursor)
         .selection(ws.field_selection())
         .active(focused)
