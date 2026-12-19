@@ -99,6 +99,20 @@ pub(super) fn new_file_picker(
     ui::modal_frame(t("dialog.new_doc.picker_title"), 520.0, body, actions)
 }
 
+// Preset names used by the dropdown often include the dimensions in
+// parentheses. Cards already have a dedicated dimensions line.
+fn card_title(label: &str) -> &str {
+    if let Some((name, size)) = label.split_once(['(', '（']) {
+        if !name.trim().is_empty()
+            && size.contains(['×', 'x', 'X'])
+            && size.chars().any(char::is_numeric)
+        {
+            return name.trim_end();
+        }
+    }
+    label
+}
+
 /// A preset card: click it and the document exists. `key` is the
 /// preset's catalog key, which also serves as the card's element id.
 fn preset_card(
@@ -135,7 +149,14 @@ fn preset_card(
             );
             cx.notify();
         }))
-        .child(div().text_size(px(12.0)).child(t(key)))
+        .tooltip(ui::tip(t(key), None))
+        .child(
+            div()
+                .truncate()
+                .text_size(px(12.0))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .child(card_title(t(key))),
+        )
         .child(
             div()
                 .text_size(px(10.0))
@@ -467,4 +488,16 @@ pub(super) fn new_document_dialog(
         ));
 
     ui::modal_frame(t("dialog.new_doc.title"), 400.0, body, actions)
+}
+
+#[cfg(test)]
+mod preset_tests {
+    use super::*;
+    #[test]
+    fn compact_titles_keep_the_localized_name_and_print_resolution() {
+        assert_eq!(card_title("4K UHD (3840 × 2160)"), "4K UHD");
+        assert_eq!(card_title("正方形（1080 × 1080）"), "正方形");
+        assert_eq!(card_title("A4, 300 ppi"), "A4, 300 ppi");
+        assert_eq!(card_title("HD (wide)"), "HD (wide)");
+    }
 }

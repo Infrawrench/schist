@@ -47,6 +47,73 @@ fn accepts_field_text(id: &str, text: &str) -> bool {
     numeric_accepts("", text)
 }
 
+/// The multi-field size forms share one buffer. Resolve the destination
+/// from the committed model so linked aspect ratios are reflected on Tab.
+fn adjacent_size_field(
+    modal: &Modal,
+    current: Option<&str>,
+    backwards: bool,
+) -> Option<(&'static str, String)> {
+    fn next<const N: usize>(
+        fields: [(&'static str, String); N],
+        current: Option<&str>,
+        backwards: bool,
+    ) -> Option<(&'static str, String)> {
+        let index = match current {
+            None if backwards => N - 1,
+            None => 0,
+            Some(id) => {
+                let at = fields.iter().position(|(key, _)| *key == id)?;
+                (at + if backwards { N - 1 } else { 1 }) % N
+            }
+        };
+        fields.into_iter().nth(index)
+    }
+    match modal {
+        Modal::NewDocument {
+            name,
+            width,
+            height,
+            resolution,
+            ..
+        } => next(
+            [
+                ("new-doc-name", name.clone()),
+                ("new-doc-w", width.to_string()),
+                ("new-doc-h", height.to_string()),
+                ("new-doc-dpi", resolution.to_string()),
+            ],
+            current,
+            backwards,
+        ),
+        Modal::ImageSize { width, height, .. } => next(
+            [
+                ("image-size-w", width.to_string()),
+                ("image-size-h", height.to_string()),
+            ],
+            current,
+            backwards,
+        ),
+        Modal::CanvasSize { width, height, .. } => next(
+            [
+                ("canvas-size-w", width.to_string()),
+                ("canvas-size-h", height.to_string()),
+            ],
+            current,
+            backwards,
+        ),
+        Modal::ContentAwareScale { width, height } => next(
+            [
+                ("cas-width", width.to_string()),
+                ("cas-height", height.to_string()),
+            ],
+            current,
+            backwards,
+        ),
+        _ => None,
+    }
+}
+
 impl Workspace {
     // ----- modals and numeric fields -----
 
@@ -432,6 +499,22 @@ impl Workspace {
             return false;
         }
         if self.workspace_key(ev, cx) {
+            cx.stop_propagation();
+            return true;
+        }
+        let mods = ev.keystroke.modifiers;
+        if ev.keystroke.key == "tab" && !mods.control && !mods.platform && !mods.alt {
+            let current = self.focused_field;
+            self.commit_focused_field();
+            if let Some((id, value)) = self
+                .modal
+                .as_ref()
+                .and_then(|m| adjacent_size_field(m, current, mods.shift))
+            {
+                self.focus_field(id, value);
+                self.field_anchor = 0;
+            }
+            cx.notify();
             cx.stop_propagation();
             return true;
         }
@@ -1298,5 +1381,42 @@ mod native_field_tests {
         assert!(accepts_field_text("cp-hex", "Fe09Bc"));
         assert!(!accepts_field_text("cp-hex", "1234567"));
         assert!(!accepts_field_text("cp-hex", "z"));
+    }
+}
+
+#[cfg(test)]
+mod size_field_tests {
+    use super::*;
+    #[test]
+    fn tab_cycles_through_the_committed_measurements_in_both_directions() {
+        let modal = Modal::NewDocument {
+            name: "Été".into(),
+            width: 1920,
+            height: 1080,
+            resolution: 144.0,
+            mode: ColorMode::Rgb,
+            depth: Depth::Eight,
+            background: NewDocBackground::White,
+        };
+        let fields = [
+            ("new-doc-name", "Été"),
+            ("new-doc-w", "1920"),
+            ("new-doc-h", "1080"),
+            ("new-doc-dpi", "144"),
+        ];
+        for i in 0..fields.len() {
+            for (backwards, at) in [(false, (i + 1) % 4), (true, (i + 3) % 4)] {
+                let (name, value) = fields[at];
+                assert_eq!(
+                    adjacent_size_field(&modal, Some(fields[i].0), backwards),
+                    Some((name, value.to_string()))
+                );
+            }
+        }
+        assert_eq!(
+            adjacent_size_field(&modal, None, true).unwrap().0,
+            "new-doc-dpi"
+        );
+        assert!(adjacent_size_field(&modal, Some("other"), false).is_none());
     }
 }
