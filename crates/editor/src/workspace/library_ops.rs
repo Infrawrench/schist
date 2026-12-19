@@ -1171,17 +1171,17 @@ fn protected_gallery_output(source: &Path, out: &Path) -> bool {
     let capture_path = absolute(&capture);
     let output = absolute(out);
     let hidden = absolute(&capture.parent().unwrap_or(Path::new(".")).join(".schist"));
-    if output == capture_path || output.starts_with(hidden) {
-        return true;
-    }
+    let protected = output == capture_path || output.starts_with(hidden);
     #[cfg(unix)]
-    if let (Ok(original), Ok(destination)) = (std::fs::metadata(&capture), std::fs::metadata(out)) {
+    let protected = protected || {
         use std::os::unix::fs::MetadataExt;
-        if original.dev() == destination.dev() && original.ino() == destination.ino() {
-            return true;
-        }
-    }
-    false
+        matches!(
+            (std::fs::metadata(&capture), std::fs::metadata(out)),
+            (Ok(original), Ok(destination))
+                if original.dev() == destination.dev() && original.ino() == destination.ino()
+        )
+    };
+    protected
 }
 
 /// Decode a photo (its edit when it has one), flatten it, shrink it by
