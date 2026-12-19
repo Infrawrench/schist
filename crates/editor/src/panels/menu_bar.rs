@@ -15,8 +15,57 @@ pub(super) fn app_item_checked(ws: &Workspace, item: AppItem) -> Option<bool> {
         AppItem::ToggleExtras => ws.view.extras,
         AppItem::ToggleSnap => ws.view.snap,
         AppItem::ProofColors => ws.color.proof.is_some(),
+        AppItem::VisionSimulation(i) => ws.vision_index() == i,
+        AppItem::VisionSeverity(i) => ws.view.vision_severity == i,
+        AppItem::ToggleClipping => ws.overlays.clipping,
+        AppItem::ToggleFocusPeaking => ws.overlays.focus_peaking,
+        AppItem::PeakingColor(i) => ws.view.peaking_color == i,
+        AppItem::PeakingSensitivity(i) => ws.view.peaking_sensitivity == i,
+        AppItem::PasteboardSpread => {
+            ws.design_mode() && ws.design.mode == crate::design::PasteboardMode::Spread
+        }
+        AppItem::PasteboardSinglePage => {
+            ws.design_mode() && ws.design.mode == crate::design::PasteboardMode::SinglePage
+        }
         _ => return None,
     })
+}
+
+/// Shared by dispatch and search; raster-only actions cannot target a hidden photo.
+pub(crate) fn app_item_available_in_design(item: AppItem) -> bool {
+    matches!(
+        item,
+        AppItem::New
+            | AppItem::Close
+            | AppItem::Open
+            | AppItem::OpenRecent(_)
+            | AppItem::Save
+            | AppItem::SaveAs
+            | AppItem::Quit
+            | AppItem::Search
+            | AppItem::ZoomIn
+            | AppItem::ZoomOut
+            | AppItem::ZoomFit
+            | AppItem::ZoomActual
+            | AppItem::DesignPlace
+            | AppItem::DesignImportPages
+            | AppItem::DesignRefreshLinks
+            | AppItem::DesignOutput
+            | AppItem::DesignTextVariables
+            | AppItem::PasteboardSpread
+            | AppItem::PasteboardSinglePage
+            | AppItem::OpenGallery
+            | AppItem::Workspaces
+            | AppItem::WorkspaceSave
+            | AppItem::WorkspaceUpdate
+            | AppItem::WorkspaceRename
+            | AppItem::WorkspaceDelete
+            | AppItem::WorkspaceReset
+            | AppItem::WorkspaceStarter(_)
+            | AppItem::WorkspaceSelect(_)
+            | AppItem::Preferences
+            | AppItem::ScreenModeItem
+    )
 }
 
 pub(crate) fn run_app_item(
@@ -25,6 +74,11 @@ pub(crate) fn run_app_item(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
+    if ws.design_mode() && !app_item_available_in_design(item) {
+        ws.status = t("design.command_unavailable").into();
+        cx.notify();
+        return;
+    }
     if matches!(
         item,
         AppItem::CloudSignIn
@@ -56,7 +110,13 @@ pub(crate) fn run_app_item(
         AppItem::CloudUpload => {
             ws.cloud_upload_document(cx);
         }
-        AppItem::New => ws.open_new_file_picker(cx),
+        AppItem::New => {
+            if ws.design_mode() {
+                ws.request_design_transition(crate::design::lifecycle::Transition::New, cx)
+            } else {
+                ws.open_new_file_picker(cx)
+            }
+        }
         AppItem::Open => crate::keymap::open_file_dialog(ws, window, cx),
         AppItem::Close => ws.request_close_tab(ws.active_tab(), cx),
         AppItem::Save => ws.save_current(window, cx),
@@ -72,9 +132,13 @@ pub(crate) fn run_app_item(
         }
         AppItem::ZoomFit => ws.fit_to_view(),
         AppItem::ZoomActual => {
-            ws.zoom = 1.0;
-            ws.editor.zoom = 1.0;
-            ws.center();
+            if ws.design_mode() {
+                ws.set_zoom(1.0);
+            } else {
+                ws.zoom = 1.0;
+                ws.editor.zoom = 1.0;
+                ws.center();
+            }
         }
         AppItem::ImageSize => {
             if let Some(doc) = ws.doc.as_ref() {
@@ -144,6 +208,12 @@ pub(crate) fn run_app_item(
             let profile = schist_colormgmt::Profile::srgb();
             ws.toggle_proof(profile, cx);
         }
+        AppItem::VisionSimulation(i) => ws.set_vision(i, cx),
+        AppItem::VisionSeverity(i) => ws.set_vision_severity(i, cx),
+        AppItem::ToggleClipping => ws.toggle_clipping(cx),
+        AppItem::ToggleFocusPeaking => ws.toggle_focus_peaking(cx),
+        AppItem::PeakingColor(i) => ws.set_peaking(Some(i), None, cx),
+        AppItem::PeakingSensitivity(i) => ws.set_peaking(None, Some(i), cx),
         AppItem::ToggleRulers => ws.toggle_rulers(cx),
         AppItem::ToggleGrid => ws.toggle_grid(cx),
         AppItem::ToggleGuides => ws.toggle_guides(cx),
@@ -174,6 +244,12 @@ pub(crate) fn run_app_item(
             ws.open_workspace_command(crate::workspace::WorkspaceEdit::Reset, cx)
         }
         AppItem::WorkspaceStarter(index) => {
+            // The Design starter is not just a dock layout: it is the mode
+            // itself, so applying it has to switch bodies or the user
+            // would get a Pages panel in a photo editor.
+            if index == 3 {
+                ws.set_mode(crate::design::WorkspaceMode::Design, cx);
+            }
             ws.apply_workspace(schist_app_settings::workspaces::starter(index), cx)
         }
         AppItem::WorkspaceSelect(index) => {
@@ -181,6 +257,22 @@ pub(crate) fn run_app_item(
                 ws.apply_workspace(preset.layout.clone(), cx);
             }
         }
+        AppItem::PasteboardSpread => {
+            ws.set_pasteboard_mode(crate::design::PasteboardMode::Spread, cx)
+        }
+        AppItem::PasteboardSinglePage => {
+            ws.set_pasteboard_mode(crate::design::PasteboardMode::SinglePage, cx)
+        }
+        AppItem::DesignPlace => ws.pick_design_graphic(
+            crate::workspace::design_graphics::Destination::Page(ws.design.current_page()),
+            cx,
+        ),
+        AppItem::DesignImportPages => {
+            ws.pick_design_graphic(crate::workspace::design_graphics::Destination::Pages, cx)
+        }
+        AppItem::DesignRefreshLinks => ws.refresh_design_graphics(cx),
+        AppItem::DesignOutput => ws.open_design_output(cx),
+        AppItem::DesignTextVariables => ws.open_text_variables(cx),
         AppItem::ToggleExtras => ws.toggle_extras(cx),
         AppItem::ToggleSnap => ws.toggle_snap(cx),
         AppItem::ClearGuides => ws.clear_guides(cx),
@@ -241,6 +333,7 @@ pub(crate) fn run_app_item(
         AppItem::DeleteLayerComp(i) => ws.delete_layer_comp(i, cx),
         AppItem::ExportArtboards => ws.export_regions(false, window, cx),
         AppItem::ExportSlices => ws.export_regions(true, window, cx),
+        AppItem::ExportLut => ws.open_export_lut(cx),
         #[cfg(target_os = "ios")]
         AppItem::SaveToPhotos => ws.save_to_photos(cx),
         #[cfg(not(target_os = "ios"))]
@@ -292,6 +385,17 @@ pub(crate) fn run_app_item(
         #[cfg(not(target_arch = "wasm32"))]
         AppItem::GalleryMapFilter => ws.open_map_filter(cx),
         #[cfg(not(target_arch = "wasm32"))]
+        AppItem::GalleryFindDuplicates => ws.open_duplicate_finder(cx),
+        #[cfg(not(target_arch = "wasm32"))]
+        AppItem::GalleryGeotag => {
+            let photos = ws.library.selected.clone();
+            ws.open_geotag(photos, cx);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        AppItem::GallerySlideshow => ws.gallery_slideshow(cx),
+        #[cfg(not(target_arch = "wasm32"))]
+        AppItem::GalleryNewSmartAlbum => ws.gallery_new_smart_album(cx),
+        #[cfg(not(target_arch = "wasm32"))]
         AppItem::OpenRecent(i) => {
             if let Some(path) = ws.library.recents.get(i).cloned() {
                 ws.load_file(path, cx);
@@ -304,6 +408,10 @@ pub(crate) fn run_app_item(
         | AppItem::GalleryRefresh
         | AppItem::GalleryEditSelected
         | AppItem::GalleryMapFilter
+        | AppItem::GalleryFindDuplicates
+        | AppItem::GalleryGeotag
+        | AppItem::GallerySlideshow
+        | AppItem::GalleryNewSmartAlbum
         | AppItem::OpenRecent(_) => {}
         AppItem::PathFill => ws.use_active_path(crate::workspace::PathOp::Fill, cx),
         AppItem::PathStroke => ws.use_active_path(crate::workspace::PathOp::Stroke, cx),
@@ -542,10 +650,8 @@ pub(super) fn menu_entry_row(
     match entry {
         MenuEntry::Sep => menu_separator().into_any_element(),
         MenuEntry::Cmd(id) => {
-            let (label, hint) = ws
-                .registry
-                .command(id)
-                .map(|c| (c.title.to_string(), keybind_hint(c.keybind)))
+            let (label, hint) = command_presentation(ws, id)
+                .map(|(title, binding)| (title.to_string(), keybind_hint(binding)))
                 .unwrap_or_else(|| (id.to_string(), String::new()));
             menu_row(
                 label,

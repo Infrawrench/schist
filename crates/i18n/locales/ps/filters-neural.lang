@@ -21,6 +21,25 @@ filter.camera_raw.param.vibrance = د رنګ ځلا
 filter.camera_raw.param.sharpening = تېزول
 filter.camera_raw.param.noise = شور کمول
 filter.camera_raw.param.vignette = څنډه‌تیاروالی
+filter.camera_raw.grading_title = رنګ درجه‌بندي
+filter.camera_raw.grading_shadows = سیوري
+filter.camera_raw.grading_midtones = منځنۍ رنګینې
+filter.camera_raw.grading_highlights = روښانه برخې
+filter.camera_raw.grading_global = عمومي
+filter.camera_raw.param.grade_shadows_hue = سیوري رنګ
+filter.camera_raw.param.grade_shadows_sat = سیوري مړښت
+filter.camera_raw.param.grade_shadows_lum = سیوري روښنایی
+filter.camera_raw.param.grade_midtones_hue = منځنۍ رنګینې رنګ
+filter.camera_raw.param.grade_midtones_sat = منځنۍ رنګینې مړښت
+filter.camera_raw.param.grade_midtones_lum = منځنۍ رنګینې روښنایی
+filter.camera_raw.param.grade_highlights_hue = روښانه برخې رنګ
+filter.camera_raw.param.grade_highlights_sat = روښانه برخې مړښت
+filter.camera_raw.param.grade_highlights_lum = روښانه برخې روښنایی
+filter.camera_raw.param.grade_global_hue = عمومي رنګ
+filter.camera_raw.param.grade_global_sat = عمومي مړښت
+filter.camera_raw.param.grade_global_lum = عمومي روښنایی
+filter.camera_raw.param.grade_blending = ګډون
+filter.camera_raw.param.grade_balance = انډول
 
 filter.lens_correction.name = د عدسیې سمون
 filter.lens_correction.param.distortion = کږوالی لرې کول
@@ -137,3 +156,7 @@ filter.neural.sketch_to_portrait.name = رسم په انځور بدلول
 filter.neural.sketch_to_portrait.param.detail = کرښې ساتل
 filter.neural.sketch_to_portrait.msg.with_face = د همدې اپ د «انځور په رسم بدلول» پایلې ډکولو لپاره روزل شوی. پر موندل شوي مخ کار کوي.
 filter.neural.sketch_to_portrait.msg.no_face = د همدې اپ د «انځور په رسم بدلول» پایلې ډکولو لپاره روزل شوی. Faces (Skin Smoothing) ولګوئ، څو د ټولې ټاکنې پر ځای پر مخ کار وکړي.
+
+# User-trained Anti-Smudge model (feature name).
+filter.neural.anti_smudge.name = Anti-Smudge
+filter.neural.anti_smudge.msg.no_model = {model} نه دی لګول شوی، نو دا څه نه کوي.

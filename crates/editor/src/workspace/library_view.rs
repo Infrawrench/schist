@@ -29,8 +29,13 @@ impl Workspace {
         &mut self,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement {
+    ) -> gpui::AnyElement {
         let cloud = self.cloud.show;
+        // A slideshow takes the whole window: no strip, no sidebar, no
+        // tray. It keeps the gallery's focus and keys.
+        if !cloud && self.slideshow_active() {
+            return super::library_slideshow::render(self, window, cx);
+        }
         let compact = crate::ui::compact(window);
         self.gallery_compact = compact;
         #[cfg(not(target_arch = "wasm32"))]
@@ -210,7 +215,7 @@ impl Workspace {
             self.maybe_offer_heif(cx);
             self.gallery_reveal_tick(cx);
         }
-        root
+        root.into_any_element()
     }
 }
 
@@ -754,6 +759,13 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
             },
             cx,
         ))
+        .child(sidebar_caption(t("smart_album.section")))
+        .children(smart_album_rows(ws, cx))
+        .child(chrome::sidebar_menu_link(
+            t("smart_album.new"),
+            |ws, _at, _window, cx| ws.gallery_new_smart_album(cx),
+            cx,
+        ))
         .child(sidebar_caption(t("library.sidebar.buckets")))
         .children({
             let buckets: Vec<(usize, String, usize, bool)> = ws
@@ -761,6 +773,7 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
                 .buckets
                 .iter()
                 .enumerate()
+                .filter(|(_, b)| !b.is_album())
                 .map(|(i, b)| {
                     let count = b
                         .contents(|p| ws.library.is_flagged(p))
@@ -806,6 +819,41 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
         ))
         .children(super::library_people_view::people_rows(ws, cx))
         .children(super::cloud_people::rows(ws, false, cx))
+}
+
+/// The SMART ALBUMS rows: the buckets defined by metadata rules, with
+/// the same click, drop and menu as any bucket.
+fn smart_album_rows(ws: &Workspace, cx: &mut Context<Workspace>) -> Vec<gpui::AnyElement> {
+    let viewing = if ws.cloud.show {
+        None
+    } else {
+        ws.library.bucket_filter
+    };
+    let albums: Vec<(usize, String, usize)> = ws
+        .library
+        .buckets
+        .iter()
+        .enumerate()
+        .filter(|(_, b)| b.is_album())
+        .map(|(i, b)| {
+            let count = b
+                .contents(|p| ws.library.is_flagged(p))
+                .iter()
+                .filter(|p| {
+                    ws.library.entry_of(p).is_some()
+                        && ws.library.passes_map(p)
+                        && !(ws.view.gallery_hide_nsfw && ws.library.is_flagged(p))
+                })
+                .count();
+            (i, b.name.clone(), count)
+        })
+        .collect();
+    albums
+        .into_iter()
+        .map(|(i, name, count)| {
+            bucket_row(i, name, count, true, viewing == Some(i), cx).into_any_element()
+        })
+        .collect()
 }
 
 /// One bucket in the sidebar: a drop target, a view of its contents on
@@ -2222,6 +2270,7 @@ pub(crate) fn map_element(
             super::library_geo::MapSlot::Gallery => "gallery-map",
             super::library_geo::MapSlot::World => "world-map",
             super::library_geo::MapSlot::Info => "info-map",
+            super::library_geo::MapSlot::Geotag => "geotag-map",
         })
         .relative()
         .w_full()
@@ -2244,8 +2293,11 @@ pub(crate) fn map_element(
             cx.listener(move |ws, ev: &MouseDownEvent, _w, cx| {
                 let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
                 let map = ws.map_mut(slot);
-                let drawing = slot != super::library_geo::MapSlot::World
-                    && (ev.modifiers.shift || map.draw_mode);
+                // The world view and the geotag preview have no boundary.
+                let drawing = !matches!(
+                    slot,
+                    super::library_geo::MapSlot::World | super::library_geo::MapSlot::Geotag
+                ) && (ev.modifiers.shift || map.draw_mode);
                 map.begin_drag(pos, drawing);
                 cx.notify();
             }),
@@ -2358,8 +2410,26 @@ pub(crate) fn map_element(
                             gpui::BorderStyle::Solid,
                         ));
                     }
+                    // A GPS track: a white casing under a blue line, so it
+                    // reads over both streets and parks.
+                    for (width, color) in
+                        [(5.0, gpui::rgba(0xFFFFFFD0)), (2.5, gpui::rgba(0x1D63D8FF))]
+                    {
+                        for line in &paint.tracks {
+                            let mut builder = gpui::PathBuilder::stroke(px(width));
+                            builder.move_to(line[0]);
+                            for at in &line[1..] {
+                                builder.line_to(*at);
+                            }
+                            if let Ok(path) = builder.build() {
+                                window.paint_path(path, color);
+                            }
+                        }
+                    }
                     // The blip: a white-ringed red dot, the way every
-                    // map marks "you are here".
+                    // map marks "you are here". Many photos (a geotag
+                    // preview) get smaller dots.
+                    let many = paint.markers.len() > 1;
                     for at in paint.markers {
                         let dot = |r: f32, color: gpui::Rgba| {
                             let mut quad = gpui::fill(
@@ -2372,8 +2442,9 @@ pub(crate) fn map_element(
                             quad.corner_radii = gpui::Corners::all(px(r));
                             quad
                         };
-                        window.paint_quad(dot(9.0, gpui::rgba(0xFFFFFFE0)));
-                        window.paint_quad(dot(6.5, gpui::rgb(0xE0362B)));
+                        let scale = if many { 0.6 } else { 1.0 };
+                        window.paint_quad(dot(9.0 * scale, gpui::rgba(0xFFFFFFE0)));
+                        window.paint_quad(dot(6.5 * scale, gpui::rgb(0xE0362B)));
                     }
                     for marker in &mut markers {
                         marker.paint(window, cx);
@@ -2983,6 +3054,13 @@ fn gallery_context_menu(
                     cx,
                     std::rc::Rc::new(move |ws, _w, cx| ws.open_metadata_editor(photos.clone(), cx)),
                 );
+                let photos = acting.clone();
+                row(
+                    t("library.geotag.menu").into(),
+                    &mut rows,
+                    cx,
+                    std::rc::Rc::new(move |ws, _w, cx| ws.open_geotag(photos.clone(), cx)),
+                );
             }
 
             if n == 1 && !schist_gallery::is_video(&path) {
@@ -3071,6 +3149,29 @@ fn gallery_context_menu(
                     cx,
                     std::rc::Rc::new(move |ws, _w, cx| {
                         ws.open_viewer(view.clone(), cx);
+                    }),
+                );
+            }
+            {
+                // Several selected: just those. One: everything on show,
+                // starting here.
+                let from = path.clone();
+                row(
+                    if n > 1 {
+                        tn("slideshow.play_selected", n as u64)
+                    } else {
+                        t("slideshow.play_from_here").into()
+                    },
+                    &mut rows,
+                    cx,
+                    std::rc::Rc::new(move |ws, _w, cx| {
+                        let (photos, start) = ws.slideshow_sources();
+                        let start = if photos.len() > 1 && ws.library.selected.len() > 1 {
+                            start
+                        } else {
+                            photos.iter().position(|p| *p == from).unwrap_or(start)
+                        };
+                        ws.open_slideshow_dialog(photos, start, cx);
                     }),
                 );
             }
@@ -3303,7 +3404,7 @@ fn gallery_context_menu(
         GalleryContext::Bucket(index) => {
             // The group actions act on everything the bucket holds:
             // the hand-picked photos and the smart rule's matches.
-            let (photos, name, smart) = ws
+            let (photos, name, smart, album) = ws
                 .library
                 .buckets
                 .get(index)
@@ -3312,17 +3413,49 @@ fn gallery_context_menu(
                         b.contents(|p| ws.library.is_flagged(p)),
                         b.name.clone(),
                         b.is_smart(),
+                        b.is_album(),
                     )
                 })
                 .unwrap_or_default();
-            row(
-                t("library.menu.edit_bucket").into(),
-                &mut rows,
-                cx,
-                std::rc::Rc::new(move |ws, _w, cx| {
-                    ws.gallery_edit_bucket(index, cx);
-                }),
-            );
+            if album {
+                row(
+                    t("smart_album.edit").into(),
+                    &mut rows,
+                    cx,
+                    std::rc::Rc::new(move |ws, _w, cx| {
+                        ws.gallery_edit_smart_album(index, cx);
+                    }),
+                );
+            } else {
+                row(
+                    t("library.menu.edit_bucket").into(),
+                    &mut rows,
+                    cx,
+                    std::rc::Rc::new(move |ws, _w, cx| {
+                        ws.gallery_edit_bucket(index, cx);
+                    }),
+                );
+            }
+            // The slides are what the bucket holds and the gallery knows.
+            let slides: Vec<PathBuf> = photos
+                .iter()
+                .filter(|p| {
+                    ws.library.entry_of(p).is_some()
+                        && ws.library.passes_map(p)
+                        && !(ws.view.gallery_hide_nsfw && ws.library.is_flagged(p))
+                })
+                .cloned()
+                .collect();
+            if !slides.is_empty() {
+                row(
+                    t("slideshow.play_bucket").into(),
+                    &mut rows,
+                    cx,
+                    std::rc::Rc::new(move |ws, _w, cx| {
+                        ws.open_slideshow_dialog(slides.clone(), 0, cx);
+                    }),
+                );
+            }
             if !photos.is_empty() {
                 // Into the grid's selection, where the keyboard and
                 // the photo menu can take it from here.

@@ -22,6 +22,25 @@ filter.camera_raw.param.vibrance = Vibrantia
 filter.camera_raw.param.sharpening = Accentuation del nettitate
 filter.camera_raw.param.noise = Reduction de ruito
 filter.camera_raw.param.vignette = Vignetto
+filter.camera_raw.grading_title = Gradation de colores
+filter.camera_raw.grading_shadows = Umbras
+filter.camera_raw.grading_midtones = Medie tonos
+filter.camera_raw.grading_highlights = Lumines intense
+filter.camera_raw.grading_global = Global
+filter.camera_raw.param.grade_shadows_hue = Tinta de umbras
+filter.camera_raw.param.grade_shadows_sat = Saturation de umbras
+filter.camera_raw.param.grade_shadows_lum = Luminositate de umbras
+filter.camera_raw.param.grade_midtones_hue = Tinta de medie tonos
+filter.camera_raw.param.grade_midtones_sat = Saturation de medie tonos
+filter.camera_raw.param.grade_midtones_lum = Luminositate de medie tonos
+filter.camera_raw.param.grade_highlights_hue = Tinta de lumines intense
+filter.camera_raw.param.grade_highlights_sat = Saturation de lumines intense
+filter.camera_raw.param.grade_highlights_lum = Luminositate de lumines intense
+filter.camera_raw.param.grade_global_hue = Tinta global
+filter.camera_raw.param.grade_global_sat = Saturation global
+filter.camera_raw.param.grade_global_lum = Luminositate global
+filter.camera_raw.param.grade_blending = Fusion
+filter.camera_raw.param.grade_balance = Equilibrio
 
 filter.lens_correction.name = Correction de lente
 filter.lens_correction.param.distortion = Remover distortion
@@ -143,3 +162,7 @@ filter.neural.sketch_to_portrait.name = Schizzo a portrait
 filter.neural.sketch_to_portrait.param.detail = Conservar lineas
 filter.neural.sketch_to_portrait.msg.with_face = Trainate pro completar le proprie Photo a schizzo de iste application. Labora sur le facie que illo trova.
 filter.neural.sketch_to_portrait.msg.no_face = Trainate pro completar le proprie Photo a schizzo de iste application. Installa Faces (Skin Smoothing) e illo laborara sur le facie in vice del selection integre.
+
+# User-trained Anti-Smudge model (feature name).
+filter.neural.anti_smudge.name = Anti-Smudge
+filter.neural.anti_smudge.msg.no_model = {model} non es installate, dunque isto non face nihil.

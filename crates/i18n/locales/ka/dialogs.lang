@@ -9,7 +9,25 @@ dialog.layer_props.title = ფენის თვისებები
 dialog.export.format = ფორმატი
 dialog.export.dither = დიზერინგი
 dialog.export.dither_note = 8 ბიტამდე შემცირებისას დიზერინგი
+dialog.export.effort = ძალისხმევა
 dialog.export.export_ellipsis = ექსპორტი…
+dialog.export.exr_samples = ნიმუშები
+dialog.export.exr_half = ნახევარი float (16-ბიტიანი)
+dialog.export.exr_float = Float (32-ბიტიანი)
+dialog.export.exr_compression = შეკუმშვა
+dialog.export.exr_compression.none = არცერთი
+dialog.export.exr_compression.rle = RLE
+dialog.export.exr_compression.zips = ZIP, ერთი სკანხაზი
+dialog.export.exr_compression.zip = ZIP, 16 სკანხაზი
+dialog.export.exr_compression.piz = PIZ (ვეივლეტი)
+dialog.export.exr_compression.pxr24 = PXR24 (დანაკარგით float-ისთვის)
+dialog.export.exr_compression.b44 = B44 (დანაკარგით)
+dialog.export.exr_compression.b44a = B44A (დანაკარგით)
+dialog.export.exr_layers = ფენები
+dialog.export.exr_layers_note = ყოველი ხილული ფენა ჩაიწერეთ ასევე EXR ფენად
+dialog.export.exr_alpha = ალფა
+dialog.export.exr_alpha_note = ალფა არხის ჩაწერა
+dialog.export.exr_linear_note = EXR ინახავს წრფივ სინათლეს. ეს 8- ან 16-ბიტიანი დოკუმენტი ექსპორტისას ფერის პროფილის მეშვეობით გარდაიქმნება წრფივ float-ად.
 
 dialog.batch.title = ფოტოების დამუშავება
 dialog.batch.note_edit.one = {n} ფოტო — შეინახება გალერეის ცვლილებად; დედანს არაფერი შეეხება.
@@ -52,6 +70,25 @@ dialog.filter.camera_raw_development = Camera Raw-ის დამუშავ�
 dialog.filter.reset_as_shot = გადაღების პარამეტრებზე დაბრუნება
 dialog.filter.raw_note = აქტიურ ფენას საწყისი სენსორის მონაცემებიდან ხელახლა ამუშავებს.
 dialog.filter.note = გამოიყენება აქტიურ ფენაზე, მონიშნული არის ფარგლებში.
+
+# Camera Raw-ის ლოკალური კორექციები
+dialog.raw_masks.title = ნიღბები
+dialog.raw_masks.new_mask = ახალი ნიღაბი:
+dialog.raw_masks.add_to_mask = ნიღბზე დამატება:
+dialog.raw_masks.linear = წრფივი გრადიენტი
+dialog.raw_masks.subject = ობიექტის არჩევა
+dialog.raw_masks.sky = ცის არჩევა
+dialog.raw_masks.background = ფონის არჩევა
+dialog.raw_masks.mask_n = ნიღაბი {n}
+dialog.raw_masks.invert_mask = ნიღბის ინვერსია
+dialog.raw_masks.overlay = ნიღბის გადაფარვის ჩვენება
+dialog.raw_masks.erase = საშლელი
+dialog.raw_masks.local = ამ ნიღბის კორექციები
+dialog.raw_masks.delete_mask = ნიღბის წაშლა
+dialog.raw_masks.detecting = ამოცნობა…
+dialog.raw_masks.hint_empty = დაამატეთ ნიღაბი სურათის ნაწილის დასარეგულირებლად. თითოეულ ნიღაბს საკუთარი სლაიდერები აქვს.
+dialog.raw_masks.hint_brush = ფუნჯზე დასამატებლად დახატეთ ტილოზე; მოსაშორებლად ჩართეთ „საშლელი“.
+dialog.raw_masks.hint_gradient = გრადიენტის გადასაადგილებლად გადაათრიეთ სახელურები, ან გადაათრიეთ ტილოზე ახლის დასახატად.
 
 dialog.fonts.title = ნაკლული შრიფტები
 dialog.fonts.install_named = {name}-ის დაყენება
@@ -236,3 +273,19 @@ dialog.new_doc.from_image_url = სურათის URL-დან
 # Backers
 dialog.support.title = მხარი დაუჭირეთ Schist-ს
 dialog.support.thanks = მადლობა ადამიანებსა და ბრენდებს, რომლებიც მხარს უჭერენ Schist-ს.
+
+# Color Lookup adjustment layers, and File ▸ Export ▸ Color Lookup Table
+dialog.color_lookup.table = ცხრილი
+dialog.color_lookup.load = LUT-ის ჩატვირთვა…
+dialog.color_lookup.none = ცხრილი ჩატვირთული არ არის
+dialog.color_lookup.input = შეყვანა
+dialog.color_lookup.input_document = დოკუმენტის მნიშვნელობები
+dialog.color_lookup.input_linear = წრფივი სინათლე
+dialog.color_lookup.note = კითხულობს .cube (1D ან 3D) და .3dl ფაილებს. ცხრილი ინახება დოკუმენტის შიგნით, ამიტომ ფაილი მეორედ აღარ დაგჭირდებათ.
+dialog.color_lookup.invalid = {name} არ არის .cube ან .3dl ცხრილი, რომლის წაკითხვაც Schist-ს შეუძლია.
+dialog.export_lut.title = ფერის მოძიების ცხრილის ექსპორტი
+dialog.export_lut.size = ბადის ზომა
+dialog.export_lut.camera_raw = აქტიური ფენის Camera Raw-ის ფერის პარამეტრების ჩართვა
+dialog.export_lut.note = LUT-ს შეუძლია შეინახოს მხოლოდ ისეთი ფერის ცვლილებები, რომლებიც ყველა პიქსელისთვის ერთნაირია. ფენის ნიღბები, მოჭრილი კორექციები, იზოლირებული ჯგუფები, პიქსელური ფენები, სიცხადე, გამკვეთრება, ვინეტირება და სხვა სივრცითი ეფექტები არ შედის.
+dialog.export_lut.saved = ექსპორტირებულია {name}
+dialog.export_lut.saved_skipped = ექსპორტირებულია {name}. გამოტოვებული სივრცითი კორექციის ფენები: {count}

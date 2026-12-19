@@ -72,6 +72,9 @@ impl Workspace {
             .tool_mut(tool_id)
             .map(|t| t.overlays(doc, &self.editor))
             .unwrap_or_default();
+        // What queued and running removals painted stays up until their
+        // results land, whichever tool is active by then.
+        overlays.splice(0..0, self.tool_jobs.overlays().cloned());
         self.tool_has_overlay = !overlays.is_empty();
         if self.editor.seamless_painting {
             // Mark the actual export area while neighbouring repeats remain paintable.
@@ -166,7 +169,7 @@ impl Workspace {
             // Zooming out or panning can expose ground the stale image
             // never covered; fill it with the surround so those edges
             // don't flash stale pixels or bare window.
-            let surround = crate::ui::palette().canvas_bg;
+            let surround = self.canvas_surround();
             job.backdrop = Some((bounds, gpui::rgb(surround).into()));
             job.tiles.push(quad);
             // Re-aim the prefetch queue at wherever the view is right
@@ -181,7 +184,7 @@ impl Workspace {
         } else if let Some(quad) = self.assemble_viewport(bounds, scale_factor, cx) {
             // A pending browser frame keeps the old texture at the current
             // transform. Its edges can expose surround after zooming out.
-            job.backdrop = Some((bounds, gpui::rgb(crate::ui::palette().canvas_bg).into()));
+            job.backdrop = Some((bounds, gpui::rgb(self.canvas_surround()).into()));
             job.tiles.push(quad);
         }
 
@@ -341,6 +344,13 @@ impl Workspace {
                         size: size(px(d), px(d)),
                     });
                 }
+                Overlay::Stroke { dabs } => {
+                    job.strokes.push(
+                        dabs.iter()
+                            .map(|&(x, y, r)| (to_screen(x, y), px(r * zoom)))
+                            .collect(),
+                    );
+                }
                 Overlay::NoteMarker {
                     x,
                     y,
@@ -372,6 +382,20 @@ impl Workspace {
     /// click will do before it happens.
     pub(super) fn canvas_cursor(&self) -> gpui::CursorStyle {
         use gpui::CursorStyle;
+        if self.design_mode() {
+            use crate::design::DesignTool;
+            if self.design.pan.is_some() {
+                return CursorStyle::ClosedHand;
+            }
+            if self.space_held || self.design.tool == DesignTool::Hand {
+                return CursorStyle::OpenHand;
+            }
+            return match self.design.tool {
+                DesignTool::Select | DesignTool::DirectSelect => CursorStyle::Arrow,
+                DesignTool::TextFrame => CursorStyle::IBeam,
+                _ => CursorStyle::Crosshair,
+            };
+        }
         // Space-to-pan overrides whatever tool is active, and a pan in
         // progress grabs.
         if self.space_held || self.pan_last.is_some() {
@@ -403,7 +427,7 @@ impl Workspace {
             .flex_grow()
             .size_full()
             .overflow_hidden()
-            .bg(gpui::rgb(crate::ui::palette().canvas_bg))
+            .bg(gpui::rgb(self.canvas_surround()))
             // The pointer never changed shape anywhere in the app: the
             // canvas showed an arrow whether the active tool was the
             // hand, the zoom, the eyedropper, a brush or the crop.
@@ -469,6 +493,15 @@ impl Workspace {
                     cx.stop_propagation();
                     return;
                 }
+                // Design Mode claims its own keys -- tool shortcuts and
+                // typing into a frame -- before the raster tools, which
+                // have no meaning here and would eat the keystrokes.
+                if ws.design_mode() {
+                    if ws.design_key_down(ev, cx) {
+                        cx.stop_propagation();
+                    }
+                    return;
+                }
                 if ws.tool_key(ev) {
                     ws.after_change(cx);
                     cx.stop_propagation();
@@ -493,16 +526,19 @@ impl Workspace {
                     move |bounds, window, cx| {
                         let scale = window.scale_factor();
                         entity.update(cx, |ws, cx| {
-                            let job = ws.prepare_paint(bounds, scale, cx);
-                            // Idle prefetch rides the paint cycle:
-                            // whatever this frame left unrendered starts
-                            // warming in the background.
-                            ws.kick_prefetch(cx);
-                            job
+                            ws.prepare_canvas_paint(bounds, scale, window, cx)
                         })
                     },
                     move |_bounds, job: PaintJob, window, cx| {
-                        capture.update(cx, |ws, cx| ws.capture_filter_canvas(window, cx));
+                        // Design Mode has no filtered canvas to capture,
+                        // and asking for one would rasterise a page.
+                        if job.design.is_none() {
+                            capture.update(cx, |ws, cx| ws.capture_filter_canvas(window, cx));
+                        }
+                        if let Some(frame) = &job.design {
+                            crate::design::paint_pasteboard(frame, window);
+                            return;
+                        }
                         if let Some((bounds, color)) = job.backdrop {
                             window.paint_quad(gpui::fill(bounds, color));
                         }
@@ -522,6 +558,15 @@ impl Workspace {
                         }
                         for bounds in job.highlights {
                             window.paint_quad(gpui::fill(bounds, gpui::rgba(0x3399FF66)));
+                        }
+                        // Strokes waiting to be removed, in Photoshop's
+                        // translucent pink. One non-zero path per stroke,
+                        // so where its discs and joins overlap the tint
+                        // does not double up.
+                        for dabs in job.strokes {
+                            if let Ok(path) = stroke_path(&dabs).build() {
+                                window.paint_path(path, gpui::rgba(0xFF3D8A70));
+                            }
                         }
                         for (bounds, color) in job.outlines {
                             window.paint_quad(gpui::outline(
@@ -621,6 +666,67 @@ impl Workspace {
     }
 }
 
+/// A painted stroke as one filled outline: a disc at every sample and a
+/// tapered quad joining each pair. Filled non-zero with every piece
+/// wound the same way, so overlaps add to one coverage instead of
+/// cancelling out as they would even-odd.
+fn stroke_path(dabs: &[(Point<Pixels>, Pixels)]) -> PathBuilder {
+    let mut pb =
+        PathBuilder::fill().with_style(gpui::PathStyle::Fill(gpui::FillOptions::non_zero()));
+    let mut polygon = |mut pts: Vec<(f32, f32)>| {
+        let area: f32 = pts
+            .iter()
+            .zip(pts.iter().cycle().skip(1))
+            .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+            .sum();
+        if area.abs() < 1e-3 {
+            return;
+        }
+        if area < 0.0 {
+            pts.reverse();
+        }
+        pb.move_to(point(px(pts[0].0), px(pts[0].1)));
+        for &(x, y) in &pts[1..] {
+            pb.line_to(point(px(x), px(y)));
+        }
+        pb.close();
+    };
+    for &(c, r) in dabs {
+        let (cx, cy, r) = (f32::from(c.x), f32::from(c.y), f32::from(r).max(0.5));
+        let n = (r * 0.5).clamp(12.0, 64.0) as usize;
+        polygon(
+            (0..n)
+                .map(|i| {
+                    let a = i as f32 / n as f32 * std::f32::consts::TAU;
+                    (cx + r * a.cos(), cy + r * a.sin())
+                })
+                .collect(),
+        );
+    }
+    for pair in dabs.windows(2) {
+        let ((a, ra), (b, rb)) = (pair[0], pair[1]);
+        let (ax, ay, bx, by) = (
+            f32::from(a.x),
+            f32::from(a.y),
+            f32::from(b.x),
+            f32::from(b.y),
+        );
+        let len = (bx - ax).hypot(by - ay);
+        if len < 1e-3 {
+            continue;
+        }
+        let (nx, ny) = (-(by - ay) / len, (bx - ax) / len);
+        let (ra, rb) = (f32::from(ra), f32::from(rb));
+        polygon(vec![
+            (ax + nx * ra, ay + ny * ra),
+            (bx + nx * rb, by + ny * rb),
+            (bx - nx * rb, by - ny * rb),
+            (ax - nx * ra, ay - ny * ra),
+        ]);
+    }
+    pb
+}
+
 impl Focusable for Workspace {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus.clone()
@@ -663,6 +769,11 @@ impl Render for Workspace {
         if self.modal.is_some() {
             self.dismiss_spotlight(window, cx);
         }
+        // Auto-sized frames follow whatever the last action did to their
+        // text before anything is drawn or hit.
+        if self.design_mode() {
+            self.design.settle();
+        }
         // Three mutually exclusive input states. A single "is something
         // capturing keys" flag was not enough: the document commands were
         // bound against plain "Workspace", which matches in every state, so
@@ -671,6 +782,12 @@ impl Render for Workspace {
             "Workspace spotlight text_entry"
         } else if self.modal.is_some() {
             "Workspace modal"
+        } else if self.design_mode()
+            && (self.focused_field.is_some() || self.design.typing.is_some())
+        {
+            "Workspace design text_entry"
+        } else if self.design_mode() {
+            "Workspace design"
         } else if self.tool_captures_keys()
             || self.type_field_option().is_some()
             || self.focused_field == Some(palettes::SEARCH_FIELD)
@@ -707,7 +824,15 @@ impl Render for Workspace {
         crate::native_menu::sync(self, cx);
         // On macOS the menus live in the system bar, and iPadOS has a
         // system bar of its own; the phone has neither.
-        let in_window_menus = chrome && !cfg!(target_os = "macos") && !crate::ui::ipad();
+        // A slideshow that took the window fullscreen gives it back.
+        #[cfg(not(target_arch = "wasm32"))]
+        if std::mem::take(&mut self.library.fullscreen_restore) && window.is_fullscreen() {
+            window.toggle_fullscreen();
+        }
+        let in_window_menus = chrome
+            && !cfg!(target_os = "macos")
+            && !crate::ui::ipad()
+            && !self.slideshow_on_screen();
         let modal = crate::dialogs::render(self, cx);
         // The software keyboard's way in, while a field has the caret.
         #[cfg(any(target_os = "ios", target_os = "android"))]
@@ -719,6 +844,13 @@ impl Render for Workspace {
         // overlay): the gallery when it is open, otherwise the editor.
         let gallery = self.gallery_open();
         let editor_chrome = !gallery && chrome;
+        let photo = self.photo_workspace();
+        // Browser-only mode has no canvas paint job to release retired images.
+        if photo && !gallery {
+            for image in std::mem::take(&mut self.retired_images) {
+                let _ = window.drop_image(image);
+            }
+        }
         let body: gpui::AnyElement = if gallery {
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -733,6 +865,8 @@ impl Render for Workspace {
                     super::cloud_view::browser_gallery(self, cx)
                 }
             }
+        } else if photo && chrome {
+            panels::photo::workspace(self, window, cx)
         } else {
             // The panel column sits beside the canvas, except on a
             // phone-width touch window, where there is no room for both:
@@ -800,6 +934,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|ws, action: &RunCommand, _w, cx| {
                 ws.run_command(&action.id.clone(), cx);
             }))
+            .on_action(cx.listener(|ws, action: &RunDesignCommand, _w, cx| {
+                ws.run_layout_command(action.command, cx);
+            }))
             .on_action(cx.listener(|ws, action: &ActivateTool, _w, cx| {
                 ws.activate_tool(&action.id.clone(), cx);
             }))
@@ -810,6 +947,9 @@ impl Render for Workspace {
                 ws.toggle_side_panels(window, cx);
             }))
             .on_action(cx.listener(|ws, action: &OpenFilter, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 // The dialog holds the filter's id for the life of the
                 // modal, so it needs the registry's 'static one.
                 let id = ws
@@ -822,6 +962,9 @@ impl Render for Workspace {
                 }
             }))
             .on_action(cx.listener(|ws, action: &CycleToolGroup, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 // The group ids are 'static strings from the registry; find
                 // the matching one rather than leaking a new allocation.
                 let group = ws
@@ -834,11 +977,18 @@ impl Render for Workspace {
                 }
             }))
             .on_action(cx.listener(|ws, action: &SetToolOpacity, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 ws.editor.tool_opacity = action.percent as f32 / 100.0;
                 ws.status = tf!("workspace.canvas.opacity_percent", n = action.percent).into();
                 cx.notify();
             }))
             .on_action(cx.listener(|ws, _: &NewFile, _w, cx| {
+                if ws.design_mode() {
+                    ws.request_design_transition(crate::design::lifecycle::Transition::New, cx);
+                    return;
+                }
                 ws.open_new_file_picker(cx);
             }))
             .on_action(cx.listener(|ws, _: &OpenFile, window, cx| {
@@ -868,24 +1018,40 @@ impl Render for Workspace {
                 cx.notify();
             }))
             .on_action(cx.listener(|ws, _: &ZoomActual, _w, cx| {
-                ws.zoom = 1.0;
-                ws.editor.zoom = 1.0;
-                ws.center();
+                if ws.design_mode() {
+                    ws.set_zoom(1.0);
+                } else {
+                    ws.zoom = 1.0;
+                    ws.editor.zoom = 1.0;
+                    ws.center();
+                }
                 cx.notify();
             }))
             .on_action(cx.listener(|ws, _: &BrushSmaller, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 ws.editor.brush_size = (ws.editor.brush_size / 1.25).max(1.0);
                 cx.notify();
             }))
             .on_action(cx.listener(|ws, _: &BrushLarger, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 ws.editor.brush_size = (ws.editor.brush_size * 1.25).min(500.0);
                 cx.notify();
             }))
             .on_action(cx.listener(|ws, _: &SwapColors, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 std::mem::swap(&mut ws.editor.foreground, &mut ws.editor.background);
                 cx.notify();
             }))
             .on_action(cx.listener(|ws, _: &DefaultColors, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 ws.editor.foreground = schist_color::Rgba::BLACK;
                 ws.editor.background = schist_color::Rgba::WHITE;
                 cx.notify();
@@ -910,6 +1076,9 @@ impl Render for Workspace {
                 ws.commit_gesture(cx);
             }))
             .on_action(cx.listener(|ws, _: &ShowImageSize, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 if let Some(doc) = ws.doc.as_ref() {
                     let modal = Modal::ImageSize {
                         width: doc.width,
@@ -921,12 +1090,18 @@ impl Render for Workspace {
                 }
             }))
             .on_action(cx.listener(|ws, action: &AddAdjustment, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 match adjustment_from_id(&action.kind) {
                     Some(kind) => ws.add_adjustment(kind, cx),
                     None => log::warn!("unknown adjustment {}", action.kind),
                 }
             }))
             .on_action(cx.listener(|ws, _: &ToggleRulers, _w, cx| ws.toggle_rulers(cx)))
+            .on_action(cx.listener(|ws, action: &ViewOverlay, window, cx| {
+                ws.run_view_overlay(&action.id.clone(), window, cx);
+            }))
             .on_action(cx.listener(|ws, _: &ToggleGrid, _w, cx| ws.toggle_grid(cx)))
             .on_action(cx.listener(|ws, _: &ToggleGuides, _w, cx| ws.toggle_guides(cx)))
             .on_action(cx.listener(|ws, _: &ToggleNotes, _w, cx| ws.toggle_notes(cx)))
@@ -941,6 +1116,9 @@ impl Render for Workspace {
                 _ws.toggle_gallery(_cx);
             }))
             .on_action(cx.listener(|ws, _: &ShowLayerStyle, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 if let Some(id) = ws.doc.as_ref().and_then(|d| d.active_layer) {
                     ws.show_layer_style(id, cx);
                 }
@@ -950,6 +1128,9 @@ impl Render for Workspace {
                 ws.open_modal(Modal::Preferences, cx);
             }))
             .on_action(cx.listener(|ws, _: &ShowCanvasSize, _w, cx| {
+                if ws.design_mode() {
+                    return;
+                }
                 if let Some(doc) = ws.doc.as_ref() {
                     let modal = Modal::CanvasSize {
                         width: doc.width,
@@ -969,8 +1150,15 @@ impl Render for Workspace {
             // Other platforms retain their native window decorations.
             .children((chrome && cfg!(target_os = "macos")).then(|| panels::title_bar(self)))
             .children(in_window_menus.then(|| panels::menu_bar(self, window, cx)))
-            .children(editor_chrome.then(|| panels::tool_options_bar(self, window, cx)))
-            .children(editor_chrome.then(|| panels::tab_bar(self, cx)))
+            .children(
+                (editor_chrome
+                    && (!photo
+                        || (self.photo_view.tool_options
+                            && self.view.photo_layout.display
+                                != schist_app_settings::workspaces::PhotoDisplay::Browser)))
+                    .then(|| panels::tool_options_bar(self, window, cx)),
+            )
+            .children((editor_chrome && !photo).then(|| panels::tab_bar(self, cx)))
             .child(body)
             .children(editor_chrome.then(|| panels::status_bar(self, cx)))
             .children(tool_flyout)

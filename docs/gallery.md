@@ -635,7 +635,8 @@ person's photos by name.
 ## What is persisted
 
 `~/.config/schist/library.json`: the watched folders, the recent-files
-list the start screen shows, the thumbnail size, the buckets, and the
+list the start screen shows, the thumbnail size, the buckets (smart
+albums' rules included), the slideshow's options, and the
 people — every named face (hand-made or automatic), every detected
 face waved away, and every "not them". Thumbnail caches
 live under the state directory (`~/.local/state/schist/thumbs`) and can
@@ -698,10 +699,102 @@ comparing every image pair. No model download or network service is required.
 Unreadable images count as failures; capture bursts may still include their
 metadata, in which case the review displays “no preview”.
 
-Validation: `make test-similar-photos`, `make check-similar-photos`, and
+Validation: `make test-gpx-duplicates` covers the duplicate finder and GPX
+geotagging below. `make test-similar-photos`, `make check-similar-photos`, and
 `make check-i18n` cover image similarity, anchored groups, burst boundaries,
 cache invalidation, cancellation, decision safety, editor compilation and all
 shipped translations/font coverage.
+
+## Finding duplicates
+
+**Gallery ▸ Find Duplicates…** opens the same review panel over every watched
+folder, ignoring the current folder, bucket, search, map and culling filters.
+Virtual copies are not scanned (they are not files of their own). The scan runs
+in the background with progress and **Cancel**, like Similar photos.
+
+**Identical files** are found by size first; only files that share a size with
+another are read, through a streamed SHA-256 (1 MiB reads, so file size does
+not decide memory use). A file rewritten while it is being read is skipped.
+Each hash is stored in the gallery's index snapshot (`index.v1`) with the file's
+length and nanosecond modification time, so a rescan only reads new or changed
+files. Videos take part in this pass; empty files do not.
+
+**Near duplicates** reuse the Similar photos signatures and cache (difference
+hash plus an 8×8 colour check): resized, re-encoded and very slightly cropped
+copies of one picture. The threshold buttons apply. Identical copies take part
+through one representative, so a pair of identical files is not also listed as
+a visual match. Near-duplicate matching covers the first 10,000 stills of a
+scan (the signature cache's limit) and says so when a library is larger;
+identical-file detection has no such limit. Crops beyond a few percent, rotations
+and different exposures are not matched.
+
+Each group starts with a **Suggested keep**, chosen in this order: a camera raw
+over any rendered copy; then the most pixels; then the format most likely to be
+the capture (JPEG/HEIC before TIFF/PNG before WebP/GIF/BMP); then the member
+with a Schist edit or an XMP sidecar; then the earliest capture (or file) time;
+then the larger file. **Keep This One** on the right-hand photo overrides it.
+Raw dimensions are not read, which is why raws are ranked first rather than by
+size.
+
+Group actions:
+
+- **Compare** opens the synchronized two-photo comparison of the keeper and the
+  candidate; closing it returns to the review.
+- **Keep All** records every member as kept (in `similar-review.json`, bound
+  to each file's size and modification time) and removes the group; it stays
+  hidden on later scans until one of its files changes.
+- **Reject Others** sets the culling Reject flag on every member but the
+  keeper, as the X key does. Nothing moves.
+- **Move N Others to Trash** asks for a second click, then moves every member
+  but the keeper to the platform trash (the freedesktop trash on Linux, the
+  Trash via NSFileManager on macOS, the Recycle Bin on Windows). Schist never
+  deletes outright: where there is no trash, nothing happens and the failure is
+  reported. Immediately before each move it checks that the keeper and the
+  duplicate are different files and both unchanged since the scan, and for
+  identical groups re-hashes both. A duplicate with a Schist edit, virtual
+  copies or an XMP sidecar is refused (flag it instead), so no edit or metadata
+  is orphaned. Restoring from the trash brings a file back unchanged.
+
+## Geotagging from GPX tracks
+
+Select photos and choose **Geotag from GPX Track…** (right-click, or the
+Gallery menu), then pick one or more GPX files. GPX 1.0 and 1.1 are read; timed
+track points (`trk/trkseg/trkpt`) are used, with timed route points and then
+timed waypoints as fallbacks for files without them. Elevation (`ele`) is kept.
+Points with invalid coordinates or unreadable times are skipped; a file that is
+not well-formed GPX fails the whole load rather than giving a silently partial
+preview. **Add GPX Files…** merges more tracks, such as one per day.
+
+Each photo's capture time is matched in UTC:
+
+- An XMP capture time wins (including an explicitly cleared one, which means
+  "no time"); otherwise EXIF DateTimeOriginal (or DateTime) with
+  SubSecTimeOriginal. When the camera recorded OffsetTimeOriginal (or an XMP
+  time carries an offset), the time is absolute.
+- Times without an offset are camera-local. **Photo time zone** says which UTC
+  offset they were in; it defaults to this computer's offset on the photos'
+  date, summer time included. It never changes times that carry an offset.
+- **Camera clock correction**, in seconds or `±h:mm:ss`, is added to every
+  capture time — for a camera clock that ran slow or fast.
+
+A position is linearly interpolated between the two logged points around the
+capture time, the short way across the antimeridian, along with elevation when
+both points have one. Segments are never joined: across a `trkseg` boundary, or
+between two points further apart than **Maximum gap**, a photo is not tagged. A
+photo up to the maximum gap before or after a segment takes that segment's end
+point. Photos that already have a location are skipped unless **Skip photos
+that already have a location** is cleared. Photos without a capture time are
+never guessed from the file clock.
+
+The dialog's map draws the tracks and a dot where each photo would land, with
+counts of photos that will be tagged and of each reason for skipping; changing
+a field updates them. **Write Locations** writes `exif:GPSLatitude`,
+`exif:GPSLongitude` and, when the track has elevation, `exif:GPSAltitude` /
+`GPSAltitudeRef` through the same XMP sidecar path as [Photo
+metadata](photo-metadata.md): originals are untouched, each previous packet is
+kept under `.schist/metadata/`, and a partial failure lists the failed photos.
+Undo is the same as for any metadata edit: restore the kept packet, or clear
+GPS in Photo metadata.
 
 ## Photo culling and comparison
 
@@ -749,6 +842,121 @@ relative to each pane's fitted image, from 1× to 32×; the panes share normaliz
 position, so differently sized photos stay comparable. Decode failures are
 shown in the affected pane. The two decodes run off the UI thread, sequentially
 to bound temporary memory, and closing comparison releases its image handles.
+
+**View ▸ Clipping Warnings** (⌥J) and **View ▸ Focus Peaking** (⌥⇧J) draw over
+the photo in the viewer, both comparison panes and the Similar photos review,
+as they do on the editor canvas. Each overlay is computed from the decoded
+preview at about the displayed size and cached per image. See
+[viewer overlays](viewer-overlays.md).
+
+## Smart albums
+
+A smart album is a saved search that stays live: a bucket whose contents
+come from rules over metadata the gallery has already indexed. They have
+their own **SMART ALBUMS** section in the sidebar, above the buckets, and
+**+ New smart album…** (or Gallery ▸ New Smart Album…) opens the editor:
+a name, whether to match **all**, **any** or **none** of the rules, and the
+rules themselves —
+
+| Rule | Reads |
+| --- | --- |
+| Rating | the culling stars: at least, at most or exactly 0–5 |
+| Flag, Colour label | Pick / Reject / none, and the five colours or none |
+| Keyword | the XMP sidecar's keywords (part of a keyword matches) |
+| Date taken | `YYYY-MM-DD` from/to, either end open; `2024` or `2024-07` work as whole years or months |
+| Camera, Lens | make and model, and lens model, from the EXIF |
+| File type | JPEG, PNG, HEIF, AVIF, JPEG XL, WebP, TIFF, camera raw, layered documents, video, other |
+| Has location, Place | an EXIF/XMP position, and the gazetteer city the photo groups under |
+| Person | a name from People |
+| Folder | a watched folder or any folder inside one |
+| Edited, Has earlier versions | a `.schist` edit sidecar, and kept saves under `versions/` |
+
+**Add group** nests one more level, with its own all/any/none, so "five
+stars and (picked or raw)" is two rows and a group. Text matches ignore
+case and match part of a value; a rule left blank (no text, no folder
+chosen) is ignored rather than emptying the album, and an album with no
+usable rule holds nothing. An album holds at most 16 rules.
+
+Albums are evaluated by the same background pass that keeps the query and
+area buckets current, so they follow the library: a rescan, an import, an
+XMP edit, a rating, flag or label (from the grid, the viewer or a slideshow),
+a People name — each re-runs the pass, and the album gains or loses photos
+without being opened. It never decodes a photo: every rule reads facts
+already in memory, and only an album that asks about earlier versions lists
+each folder's `.schist/versions` once per pass. Albums are buckets
+underneath, so everything a bucket offers works — clicking one shows it,
+right-click has **Edit smart album…** (name and rules), Select all, ZIP,
+Process all, Move, **Play slideshow** and Delete, photos dragged onto one are
+kept as hand-added extras, and a search made while one is on show stays
+inside it.
+
+Camera and lens come from the EXIF pass the gallery already makes, cached
+beside the thumbnail as a two-line `.cam` file. A library indexed before
+smart albums existed reads each photo's EXIF once more on the next
+metadata refresh to fill that cache; until then, camera and lens rules
+match nothing for those photos. Canon CR3 files carry no camera here, as
+they have no capture time (see Cameras). Album rules persist in
+`library.json` under the bucket's `filter` key; files written before smart
+albums simply have none, and older builds ignore the key.
+
+Smart albums are local only. Schist Cloud syncs brushes, actions and export
+recipes through account libraries, but those are portable while an album's
+rules name local folders and local People, and the provider has no album
+kind; cloud buckets keep their own query rule. The AI panel's `gallery_state` lists each album's rules; the headless
+`schist-mcp` server reports which buckets are albums but, as with smart
+buckets, lists only their hand-added photos.
+
+## Slideshow
+
+**Slideshow** in the tray (or Gallery ▸ Slideshow…) plays what the grid is
+showing — a folder, the date or place groups, a bucket or smart album, a
+person, a search result, with the culling and map filters applied — from the
+selected photo onwards; with several photos selected it plays just those.
+A photo's right-click menu offers **Slideshow from here**, a bucket's
+**Play slideshow**. A dialog asks first, and remembers the answers in
+`library.json`:
+
+* **Each photo** stays up 2–60 seconds.
+* **Transition**: **Cut**, **Crossfade** (0.8 s, never more than a third of
+  the slide), or **Ken Burns pan and zoom** — each photo starts fitted and
+  glides 20% closer (or back out, alternating) towards the faces People
+  found in it, weighted by size, or towards its centre when there are none.
+  The camera never pulls a band of background into view along an axis the
+  photo fills, and a portrait on a landscape screen pans only vertically.
+* **Shuffle** (the chosen photo still opens the show) and **Loop** (a
+  shuffled loop reshuffles each round, never opening on the photo it just
+  ended with).
+* **Videos**: skipped, or played silently through as their own slide.
+* **Captions**: the photo's name, XMP caption, capture date, place and its
+  stars, flag and colour.
+
+The window goes fullscreen while the show runs (and comes back out at the
+end if it was not fullscreen before), and the menu bar, sidebar and tray
+step aside. Space pauses and resumes, ←/→ step, I toggles the caption, Esc
+ends — leaving the grid selected on the last photo shown. The culling keys
+work on the photo on screen and save exactly as they do in the grid (0–5
+rate, P/X/U flag, 6–9/M/L label), so a show doubles as a culling pass; with
+the caption off, a short note says what was set. Moving the pointer brings
+up the controls (position, Previous, Pause/Play, Next, Info, End slideshow),
+which fade after a few seconds; on touch screens they stay up. A show that
+does not loop stops on its last photo, and Play starts it again.
+
+Only the current slide, the next two and the previous one are decoded, at
+the screen's own size in device pixels (640–4096 px on the long edge), never
+at the original's resolution; slides leaving that window are released. A
+slide's time starts when it is on screen, so a slow decode never shortens
+it, and an unreadable photo says so for its time and the show moves on.
+Edited photos show their edit, as the grid does.
+
+The slideshow is part of the local gallery, so it runs wherever that does:
+macOS, Windows and Linux, and in the same view on iOS and Android (where
+fullscreen is the app's own and the touch controls stay visible; there is
+no swipe gesture yet — use the buttons). The browser build has no local
+gallery and the Schist Cloud gallery does not offer a slideshow: its photos
+would have to be downloaded at full size to decode, which the cloud
+viewers do not do today. Video slides use the same decoders as the video
+viewer, so they need the same platform support (GStreamer on Linux); a clip
+that cannot be decoded is skipped.
 
 ## Tethered capture
 

@@ -12,7 +12,11 @@
 //! one owner.
 
 pub mod culling;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod duplicates;
 pub mod geo;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod gpx;
 // The headless gallery searches with the text tower, which the neural
 // crate does not build for the web — and no web build serves the
 // gallery anyway.
@@ -33,6 +37,8 @@ pub use video::{is_video, VIDEO_EXTENSIONS};
 pub mod scores;
 pub mod search;
 pub mod similar;
+pub mod slideshow;
+pub mod smart;
 
 pub use geo::*;
 pub use index::*;

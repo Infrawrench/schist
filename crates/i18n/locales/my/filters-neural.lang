@@ -21,6 +21,25 @@ filter.camera_raw.param.vibrance = အရောင်တောက်ပမှု
 filter.camera_raw.param.sharpening = ပြတ်သားစေမှု
 filter.camera_raw.param.noise = အစက်အပြောက် လျှော့ချမှု
 filter.camera_raw.param.vignette = ထောင့်မှောင်မှု
+filter.camera_raw.grading_title = အရောင်ချိန်ညှိမှု
+filter.camera_raw.grading_shadows = အရိပ်များ
+filter.camera_raw.grading_midtones = အလယ်အလတ်အဆင့်များ
+filter.camera_raw.grading_highlights = အလင်းတောက်ဧရိယာများ
+filter.camera_raw.grading_global = ခြုံငုံ
+filter.camera_raw.param.grade_shadows_hue = အရိပ်များ၏ အရောင်သွေး
+filter.camera_raw.param.grade_shadows_sat = အရိပ်များ၏ အရောင်ရင့်အား
+filter.camera_raw.param.grade_shadows_lum = အရိပ်များ၏ တောက်ပမှု
+filter.camera_raw.param.grade_midtones_hue = အလယ်အလတ်အဆင့်များ၏ အရောင်သွေး
+filter.camera_raw.param.grade_midtones_sat = အလယ်အလတ်အဆင့်များ၏ အရောင်ရင့်အား
+filter.camera_raw.param.grade_midtones_lum = အလယ်အလတ်အဆင့်များ၏ တောက်ပမှု
+filter.camera_raw.param.grade_highlights_hue = အလင်းတောက်ဧရိယာများ၏ အရောင်သွေး
+filter.camera_raw.param.grade_highlights_sat = အလင်းတောက်ဧရိယာများ၏ အရောင်ရင့်အား
+filter.camera_raw.param.grade_highlights_lum = အလင်းတောက်ဧရိယာများ၏ တောက်ပမှု
+filter.camera_raw.param.grade_global_hue = ခြုံငုံ အရောင်သွေး
+filter.camera_raw.param.grade_global_sat = ခြုံငုံ အရောင်ရင့်အား
+filter.camera_raw.param.grade_global_lum = ခြုံငုံ တောက်ပမှု
+filter.camera_raw.param.grade_blending = ရောစပ်မှု
+filter.camera_raw.param.grade_balance = ညီမျှမှု
 
 filter.lens_correction.name = မှန်ဘီလူး ပြင်ဆင်မှု
 filter.lens_correction.param.distortion = ပုံပျက်မှု ဖယ်ရှားရန်
@@ -137,3 +156,7 @@ filter.neural.sketch_to_portrait.name = ပုံကြမ်းမှ ပုံ
 filter.neural.sketch_to_portrait.param.detail = မျဉ်းများ ထိန်းထားရန်
 filter.neural.sketch_to_portrait.msg.with_face = ဤအက်ပ်၏ ဓာတ်ပုံမှ ပုံကြမ်းသို့ လုပ်ဆောင်ချက်ကို ပြန်ဖြည့်ရန် လေ့ကျင့်ထားသည်။ ရှာတွေ့သော မျက်နှာပေါ်တွင် လုပ်ဆောင်သည်။
 filter.neural.sketch_to_portrait.msg.no_face = ဤအက်ပ်၏ ဓာတ်ပုံမှ ပုံကြမ်းသို့ လုပ်ဆောင်ချက်ကို ပြန်ဖြည့်ရန် လေ့ကျင့်ထားသည်။ Faces (Skin Smoothing) ကို ထည့်သွင်းလျှင် ရွေးချယ်မှုတစ်ခုလုံးအစား မျက်နှာပေါ်တွင် လုပ်ဆောင်မည်။
+
+# User-trained Anti-Smudge model (feature name).
+filter.neural.anti_smudge.name = Anti-Smudge
+filter.neural.anti_smudge.msg.no_model = {model} ကို မထည့်သွင်းရသေးသဖြင့် ဘာမျှမလုပ်ပါ။

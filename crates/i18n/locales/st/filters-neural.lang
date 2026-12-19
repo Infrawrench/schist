@@ -21,6 +21,25 @@ filter.camera_raw.param.vibrance = Phatsimo ea Mebala
 filter.camera_raw.param.sharpening = Ho Chorisa
 filter.camera_raw.param.noise = Ho Fokotsa Lerata
 filter.camera_raw.param.vignette = Ho Fifala ha Mathoko
+filter.camera_raw.grading_title = Phetoho ea 'Mala
+filter.camera_raw.grading_shadows = Meriti
+filter.camera_raw.grading_midtones = Bohareng
+filter.camera_raw.grading_highlights = Libaka tse Khanyang
+filter.camera_raw.grading_global = Kakaretso
+filter.camera_raw.param.grade_shadows_hue = Meriti: Mofuta oa 'Mala
+filter.camera_raw.param.grade_shadows_sat = Meriti: Botebo ba 'Mala
+filter.camera_raw.param.grade_shadows_lum = Meriti: Khanya
+filter.camera_raw.param.grade_midtones_hue = Bohareng: Mofuta oa 'Mala
+filter.camera_raw.param.grade_midtones_sat = Bohareng: Botebo ba 'Mala
+filter.camera_raw.param.grade_midtones_lum = Bohareng: Khanya
+filter.camera_raw.param.grade_highlights_hue = Libaka tse Khanyang: Mofuta oa 'Mala
+filter.camera_raw.param.grade_highlights_sat = Libaka tse Khanyang: Botebo ba 'Mala
+filter.camera_raw.param.grade_highlights_lum = Libaka tse Khanyang: Khanya
+filter.camera_raw.param.grade_global_hue = Kakaretso: Mofuta oa 'Mala
+filter.camera_raw.param.grade_global_sat = Kakaretso: Botebo ba 'Mala
+filter.camera_raw.param.grade_global_lum = Kakaretso: Khanya
+filter.camera_raw.param.grade_blending = Kopanyo
+filter.camera_raw.param.grade_balance = Tekanyetso
 
 filter.lens_correction.name = Tokiso ea Lense
 filter.lens_correction.param.distortion = Tlosa ho Khopama
@@ -137,3 +156,7 @@ filter.neural.sketch_to_portrait.name = Motako ho ea ho Potreite
 filter.neural.sketch_to_portrait.param.detail = Boloka Mela
 filter.neural.sketch_to_portrait.msg.with_face = E koetliselitsoe ho tlatsa se hlahisoang ke Foto ho ea ho Motako ea app ena. E sebetsa sefahlehong seo e se fumanang.
 filter.neural.sketch_to_portrait.msg.no_face = E koetliselitsoe ho tlatsa se hlahisoang ke Foto ho ea ho Motako ea app ena. Kenya Faces (Skin Smoothing), 'me e tla sebetsa sefahlehong ho e-na le khethong eohle.
+
+# User-trained Anti-Smudge model (feature name).
+filter.neural.anti_smudge.name = Anti-Smudge
+filter.neural.anti_smudge.msg.no_model = {model} ha ea kengoa, kahoo sena ha se etse letho.

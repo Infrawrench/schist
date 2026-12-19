@@ -22,6 +22,25 @@ filter.camera_raw.param.vibrance = Bywiogrwydd
 filter.camera_raw.param.sharpening = Miniogi
 filter.camera_raw.param.noise = Lleihau Sŵn
 filter.camera_raw.param.vignette = Amlinell Dywyll
+filter.camera_raw.grading_title = Graddio Lliw
+filter.camera_raw.grading_shadows = Cysgodion
+filter.camera_raw.grading_midtones = Canoltonau
+filter.camera_raw.grading_highlights = Rhannau Golau
+filter.camera_raw.grading_global = Cyffredinol
+filter.camera_raw.param.grade_shadows_hue = Arlliw y Cysgodion
+filter.camera_raw.param.grade_shadows_sat = Dirlawnder y Cysgodion
+filter.camera_raw.param.grade_shadows_lum = Goleuedd y Cysgodion
+filter.camera_raw.param.grade_midtones_hue = Arlliw y Canoltonau
+filter.camera_raw.param.grade_midtones_sat = Dirlawnder y Canoltonau
+filter.camera_raw.param.grade_midtones_lum = Goleuedd y Canoltonau
+filter.camera_raw.param.grade_highlights_hue = Arlliw y Rhannau Golau
+filter.camera_raw.param.grade_highlights_sat = Dirlawnder y Rhannau Golau
+filter.camera_raw.param.grade_highlights_lum = Goleuedd y Rhannau Golau
+filter.camera_raw.param.grade_global_hue = Arlliw Cyffredinol
+filter.camera_raw.param.grade_global_sat = Dirlawnder Cyffredinol
+filter.camera_raw.param.grade_global_lum = Goleuedd Cyffredinol
+filter.camera_raw.param.grade_blending = Cyfuno
+filter.camera_raw.param.grade_balance = Cydbwysedd
 
 filter.lens_correction.name = Cywiro Lens
 filter.lens_correction.param.distortion = Tynnu Ystumiad
@@ -138,3 +157,7 @@ filter.neural.sketch_to_portrait.name = Braslun yn Bortread
 filter.neural.sketch_to_portrait.param.detail = Cadw Llinellau
 filter.neural.sketch_to_portrait.msg.with_face = Wedi'i hyfforddi i lenwi Ffotograff yn Fraslun y rhaglen hon ei hun. Mae'n gweithio ar yr wyneb y mae'n ei ganfod.
 filter.neural.sketch_to_portrait.msg.no_face = Wedi'i hyfforddi i lenwi Ffotograff yn Fraslun y rhaglen hon ei hun. Gosodwch Faces (Skin Smoothing) ac fe weithia ar yr wyneb yn hytrach nag ar y detholiad cyfan.
+
+# User-trained Anti-Smudge model (feature name).
+filter.neural.anti_smudge.name = Anti-Smudge
+filter.neural.anti_smudge.msg.no_model = Nid yw {model} wedi'i osod, felly nid yw hyn yn gwneud dim.

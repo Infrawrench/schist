@@ -21,6 +21,25 @@ filter.camera_raw.param.vibrance = Ukugqama Kombala
 filter.camera_raw.param.sharpening = Ukulola
 filter.camera_raw.param.noise = Ukunciphisa Amachatha
 filter.camera_raw.param.vignette = Ukufiphala Kwemiphetho
+filter.camera_raw.grading_title = Ukulinganisa Umbala
+filter.camera_raw.grading_shadows = Izithunzi
+filter.camera_raw.grading_midtones = Imibala Ephakathi
+filter.camera_raw.grading_highlights = Okukhanya Kakhulu
+filter.camera_raw.grading_global = Konke
+filter.camera_raw.param.grade_shadows_hue = Izithunzi Uhlobo Lombala
+filter.camera_raw.param.grade_shadows_sat = Izithunzi Ukugcwala Kombala
+filter.camera_raw.param.grade_shadows_lum = Izithunzi Ukukhazimula
+filter.camera_raw.param.grade_midtones_hue = Imibala Ephakathi Uhlobo Lombala
+filter.camera_raw.param.grade_midtones_sat = Imibala Ephakathi Ukugcwala Kombala
+filter.camera_raw.param.grade_midtones_lum = Imibala Ephakathi Ukukhazimula
+filter.camera_raw.param.grade_highlights_hue = Okukhanya Kakhulu Uhlobo Lombala
+filter.camera_raw.param.grade_highlights_sat = Okukhanya Kakhulu Ukugcwala Kombala
+filter.camera_raw.param.grade_highlights_lum = Okukhanya Kakhulu Ukukhazimula
+filter.camera_raw.param.grade_global_hue = Konke Uhlobo Lombala
+filter.camera_raw.param.grade_global_sat = Konke Ukugcwala Kombala
+filter.camera_raw.param.grade_global_lum = Konke Ukukhazimula
+filter.camera_raw.param.grade_blending = Ukuxuba
+filter.camera_raw.param.grade_balance = Ukulingana
 
 filter.lens_correction.name = Ukulungisa Ilensi
 filter.lens_correction.param.distortion = Susa Ukutshileka
@@ -151,3 +170,7 @@ filter.neural.sketch_to_portrait.name = Umdwebo Ube Yisithombe Somuntu
 filter.neural.sketch_to_portrait.param.detail = Gcina Imigqa
 filter.neural.sketch_to_portrait.msg.with_face = Yaqeqetshwa ukugcwalisa okwalolu hlelo okuthi Ifotho Ibe Ngumdwebo. Isebenza ebusweni ebutholayo.
 filter.neural.sketch_to_portrait.msg.no_face = Yaqeqetshwa ukugcwalisa okwalolu hlelo okuthi Ifotho Ibe Ngumdwebo. Faka i-Faces (Skin Smoothing), ibisisebenza ebusweni esikhundleni sokukhethiweyo konke.
+
+# User-trained Anti-Smudge model (feature name).
+filter.neural.anti_smudge.name = Anti-Smudge
+filter.neural.anti_smudge.msg.no_model = U-{model} akafakwanga, ngakho lokhu akwenzi lutho.

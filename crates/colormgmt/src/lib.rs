@@ -10,12 +10,21 @@
 //!   numbers, converting rewrites the pixels to preserve appearance. They
 //!   are different operations and the UI keeps them separate.
 //! * **Soft proof** — preview how the document will look on some other
-//!   device by routing document→proof→display.
+//!   device by routing document→proof→display, and how it looks to
+//!   someone with a colour vision deficiency (`vision`).
 //!
 //! Profiles are parsed by `moxcms` (pure Rust, no C toolchain).
 
 mod gpu;
 mod gpu_lut;
+mod linear;
+mod vision;
+
+pub use linear::{
+    linear_profile, profile_chromaticities, to_scene_linear, tone_map_linear_to_srgb,
+    Chromaticities,
+};
+pub use vision::{VisionDeficiency, VisionSimulation};
 
 use anyhow::{anyhow, Result};
 use moxcms::{
@@ -310,6 +319,9 @@ pub struct ColorSettings {
     pub intent: Intent,
     /// When set, preview through this device before hitting the display.
     pub proof: Option<Profile>,
+    /// When set, simulate this colour vision after the display hop.
+    /// Display-only, like `proof`.
+    pub vision: Option<VisionSimulation>,
 }
 
 impl Default for ColorSettings {
@@ -319,6 +331,7 @@ impl Default for ColorSettings {
             display: Profile::srgb(),
             intent: Intent::Perceptual,
             proof: None,
+            vision: None,
         }
     }
 }
@@ -382,8 +395,6 @@ impl ColorSettings {
 /// the SDR rendition cameras bake for HDR captures.
 pub fn bake_hdr_to_srgb(pixels: &mut [f32], primaries: u8, transfer: u8) -> Result<()> {
     const REF_WHITE_NITS: f32 = 203.0;
-    /// Where the shoulder starts, in diffuse-white-relative linear light.
-    const KNEE: f32 = 0.9;
 
     let signal_to_nits: fn(f32) -> f32 = match transfer {
         16 => |v: f32| pq_eotf(v) * 10_000.0,
@@ -408,15 +419,24 @@ pub fn bake_hdr_to_srgb(pixels: &mut [f32], primaries: u8, transfer: u8) -> Resu
     for px in pixels.as_chunks_mut::<4>().0 {
         for c in px.iter_mut().take(3) {
             let s = signal_to_nits(c.clamp(0.0, 1.0)) / REF_WHITE_NITS;
-            *c = if s <= KNEE {
-                s
-            } else {
-                KNEE + (1.0 - KNEE) * (1.0 - (-(s - KNEE) / (1.0 - KNEE)).exp())
-            };
+            *c = highlight_shoulder(s);
         }
     }
     ColorTransform::new(&source, &Profile::srgb(), Intent::RelativeColorimetric)?.apply(pixels);
     Ok(())
+}
+
+/// Roll diffuse-white-relative linear light above a knee off towards
+/// 1.0 through an exponential shoulder, so highlights compress instead of
+/// clipping. Values at or below the knee pass through.
+pub fn highlight_shoulder(s: f32) -> f32 {
+    /// Where the shoulder starts, in diffuse-white-relative linear light.
+    const KNEE: f32 = 0.9;
+    if s <= KNEE {
+        s
+    } else {
+        KNEE + (1.0 - KNEE) * (1.0 - (-(s - KNEE) / (1.0 - KNEE)).exp())
+    }
 }
 
 /// BT.2100 PQ EOTF: signal 0..1 to display light as a fraction of the
@@ -751,6 +771,7 @@ mod tests {
             display: Profile::display_p3(),
             intent: Intent::Perceptual,
             proof: Some(Profile::display_p3()),
+            vision: None,
         };
         proofing.proof_transform(None).unwrap().apply(&mut proofed);
         proofing.transform_for(None).apply(&mut proofed);
@@ -790,6 +811,7 @@ mod tests {
             display: Profile::display_p3(),
             intent: Intent::Perceptual,
             proof: None,
+            vision: None,
         };
         let mut pixels = [0.8f32, 0.2, 0.1, 1.0];
         settings.transform_for(None).apply(&mut pixels);
@@ -811,6 +833,29 @@ pub struct NativeColorTransform {
 }
 
 impl NativeColorTransform {
+    /// Checked CPU conversion for print output. Unlike the interactive
+    /// native conversion helper, this never silently falls back to a naive
+    /// CMYK build when an ICC conversion is unavailable or fails.
+    pub fn rgb_to_cmyk_checked(&self, rgb: &[[f32; 3]]) -> Result<Vec<[f32; 4]>> {
+        if self.mode != schist_color::ColorMode::Cmyk
+            || rgb.iter().flatten().any(|v| !v.is_finite())
+        {
+            return Err(anyhow!("CMYK transform and finite RGB samples required"));
+        }
+        let from = self
+            .from_rgb
+            .as_ref()
+            .ok_or_else(|| anyhow!("ICC profile has no RGB to CMYK transform"))?;
+        let input: Vec<_> = rgb.iter().flatten().copied().collect();
+        let mut output = vec![0.0; rgb.len() * 4];
+        from.transform(&input, &mut output)
+            .map_err(|error| anyhow!("ICC output conversion failed: {error:?}"))?;
+        if output.iter().any(|v| !v.is_finite()) {
+            return Err(anyhow!("ICC output conversion produced non-finite samples"));
+        }
+        Ok(output.as_chunks::<4>().0.to_vec())
+    }
+
     /// Input is packed native channels; output is three sRGB channels per pixel.
     pub fn to_rgb_program(&self, count: usize) -> Option<schist_fx::ComputeProgram> {
         Some(

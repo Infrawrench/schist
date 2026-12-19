@@ -22,6 +22,25 @@ filter.camera_raw.param.vibrance = Kulɛri manamaya
 filter.camera_raw.param.sharpening = Ɲɛnamayali
 filter.camera_raw.param.noise = Ja mankan dɔgɔyali
 filter.camera_raw.param.vignette = Viɲɛti
+filter.camera_raw.grading_title = Kulɛri labɛn
+filter.camera_raw.grading_shadows = Dibiw
+filter.camera_raw.grading_midtones = Cɛmancɛ yɔrɔw
+filter.camera_raw.grading_highlights = Yelen yɔrɔw
+filter.camera_raw.grading_global = Bɛɛ
+filter.camera_raw.param.grade_shadows_hue = dibiw Kulɛri sugu
+filter.camera_raw.param.grade_shadows_sat = dibiw Kulɛri faalenya
+filter.camera_raw.param.grade_shadows_lum = dibiw Jɛya
+filter.camera_raw.param.grade_midtones_hue = cɛmancɛ yɔrɔw Kulɛri sugu
+filter.camera_raw.param.grade_midtones_sat = cɛmancɛ yɔrɔw Kulɛri faalenya
+filter.camera_raw.param.grade_midtones_lum = cɛmancɛ yɔrɔw Jɛya
+filter.camera_raw.param.grade_highlights_hue = yelen yɔrɔw Kulɛri sugu
+filter.camera_raw.param.grade_highlights_sat = yelen yɔrɔw Kulɛri faalenya
+filter.camera_raw.param.grade_highlights_lum = yelen yɔrɔw Jɛya
+filter.camera_raw.param.grade_global_hue = Kulɛri sugu bɛɛ
+filter.camera_raw.param.grade_global_sat = Kulɛri faalenya bɛɛ
+filter.camera_raw.param.grade_global_lum = Jɛya bɛɛ
+filter.camera_raw.param.grade_blending = Ɲagaminen
+filter.camera_raw.param.grade_balance = Ɲɔgɔnya
 
 filter.lens_correction.name = Lantiyɛri labɛnni
 filter.lens_correction.param.distortion = Siyali fili bɔ
@@ -152,3 +171,7 @@ filter.neural.sketch_to_portrait.name = Desɛni kɛ porɛtiri ye
 filter.neural.sketch_to_portrait.param.detail = Siraw mara
 filter.neural.sketch_to_portrait.msg.with_face = A kalanɛna ka nin porogaramu yɛrɛ ka Foto kɛ desɛni ye o fa. A bɛ baara kɛ ɲɛda min sɔrɔla o kan.
 filter.neural.sketch_to_portrait.msg.no_face = A kalanɛna ka nin porogaramu yɛrɛ ka Foto kɛ desɛni ye o fa. Faces (Skin Smoothing) sigindi, a bɛ baara kɛ ɲɛda kan sugandili bɛɛ nɔ na.
+
+# User-trained Anti-Smudge model (feature name).
+filter.neural.anti_smudge.name = Anti-Smudge
+filter.neural.anti_smudge.msg.no_model = {model} ma sigindi, o la nin tɛ foyi kɛ.

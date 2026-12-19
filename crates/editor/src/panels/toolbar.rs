@@ -20,6 +20,9 @@ pub fn tool_options_bar(
     window: &Window,
     cx: &mut Context<Workspace>,
 ) -> impl IntoElement {
+    if ws.design_mode() {
+        return super::design_controls::control_bar(ws, cx);
+    }
     let tool_id = ws.editor.active_tool;
     if tool_id == "type" {
         return super::typography::type_options_bar(ws, cx).into_any_element();
@@ -92,15 +95,29 @@ pub fn tool_options_bar(
     if tool_id == "note" {
         bar = bar.child(note_options(ws, cx));
     }
-    bar = bar.child(option_slider(
-        &mut bar_sliders,
-        "opt-opacity",
-        t("common.opacity"),
-        format!("{:.0}%", ws.editor.tool_opacity * 100.0),
-        SliderTarget::ToolOpacity,
-        ws,
-        cx,
-    ));
+    // The Remove tool paints with the shared brush size (so `[` and `]`
+    // work as they do for the brush), but a removal has no opacity.
+    if tool_id == "remove" {
+        bar = bar.child(option_slider(
+            &mut bar_sliders,
+            "opt-size",
+            t("common.size"),
+            format!("{:.0}px", ws.editor.brush_size),
+            SliderTarget::BrushSize,
+            ws,
+            cx,
+        ));
+    } else {
+        bar = bar.child(option_slider(
+            &mut bar_sliders,
+            "opt-opacity",
+            t("common.opacity"),
+            format!("{:.0}%", ws.editor.tool_opacity * 100.0),
+            SliderTarget::ToolOpacity,
+            ws,
+            cx,
+        ));
+    }
     // Whatever else the active tool asked for.
     for opt in ws
         .registry
@@ -117,6 +134,25 @@ pub fn tool_options_bar(
             opt,
             cx,
         )));
+    }
+    // Accumulating strokes for one removal: Enter applies them, and so
+    // does this, for a pen with no keyboard to hand.
+    let accumulating = tool_id == "remove"
+        && ws
+            .registry
+            .tools()
+            .find(|t| t.id() == tool_id)
+            .is_some_and(|t| {
+                t.options()
+                    .iter()
+                    .any(|o| o.key == "remove-each-stroke" && !o.value.bool())
+            });
+    if accumulating {
+        bar = bar.child(
+            schist_ui::Button::new("remove-apply", t("common.apply"))
+                .primary()
+                .on_click(cx.listener(|ws, _, _, cx| ws.commit_gesture(cx))),
+        );
     }
     if ui::touch() {
         bar = bar
@@ -328,6 +364,9 @@ fn tool_option_control(
 }
 
 pub fn toolbar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
+    if ws.design_mode() {
+        return design_toolbar(ws, cx);
+    }
     let active = ws.editor.active_tool;
     // One slot per group, showing whichever tool that group last used —
     // Photoshop's nested tools, so twenty tools take eleven slots.
@@ -444,6 +483,150 @@ pub fn toolbar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElem
             },
         ))
         .child(color_wells(ws, cx))
+}
+
+fn design_toolbar(ws: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gpui::Div> {
+    use crate::design::DesignTool;
+    let tools = [
+        (DesignTool::Select, "path-select", "design.select_tool"),
+        (
+            DesignTool::DirectSelect,
+            "direct-select",
+            "tool.direct_select.name",
+        ),
+        (DesignTool::TextFrame, "type", "design.text_frame"),
+        (DesignTool::Pen, "pen", "tool.pen.name"),
+        (DesignTool::Rectangle, "shape-rect", "tool.shape.rect.name"),
+        (
+            DesignTool::Ellipse,
+            "shape-ellipse",
+            "tool.shape.ellipse.name",
+        ),
+        (DesignTool::Line, "shape-line", "tool.shape.line.name"),
+        (
+            DesignTool::Polygon,
+            "shape-polygon",
+            "tool.shape.polygon.name",
+        ),
+        (DesignTool::Delete, "trash", "common.delete"),
+        (DesignTool::Hand, "hand", "tool.hand.name"),
+        (DesignTool::Zoom, "zoom", "tool.zoom.name"),
+        (DesignTool::Eyedropper, "eyedropper", "tool.eyedropper.name"),
+    ];
+    let m = ui::metrics();
+    div()
+        .id("design-toolbar")
+        .flex()
+        .flex_col()
+        .w(px(m.toolbar_w))
+        .flex_none()
+        .min_h(px(0.0))
+        .overflow_y_scroll()
+        .items_center()
+        .bg(gpui::rgb(palette().panel_bg))
+        .border_r_1()
+        .border_color(gpui::rgb(palette().panel_edge))
+        .pt_1()
+        .children(tools.into_iter().map(|(tool, icon_name, label)| {
+            let selected = ws.design.tool == tool;
+            div()
+                .id(tool.as_str())
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(m.tool_slot))
+                .rounded_sm()
+                .cursor_pointer()
+                .tooltip(ui::tip(t(label), None))
+                .when(selected, |row| row.bg(gpui::rgb(palette().selection_bg)))
+                .hover(|row| row.bg(gpui::rgb(palette().hover)))
+                .child(icon(icon_name, m.tool_icon, palette().text))
+                .on_click(cx.listener(move |ws, _, _, cx| {
+                    ws.commit_focused_field();
+                    ws.design.cancel_gesture();
+                    ws.design.tool = tool;
+                    cx.notify();
+                }))
+        }))
+        .child(
+            div()
+                .id("design-guides-toggle")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(m.tool_slot))
+                .cursor_pointer()
+                .tooltip(ui::tip(t("design.guides"), None))
+                .bg(gpui::rgb(if ws.design.show_guides {
+                    palette().selection_bg
+                } else {
+                    palette().panel_bg
+                }))
+                .child(icon("artboard", m.tool_icon, palette().text))
+                .on_click(cx.listener(|ws, _, _, cx| {
+                    ws.design.show_guides = !ws.design.show_guides;
+                    cx.notify();
+                })),
+        )
+        .child(
+            div()
+                .id("design-output-preview-toggle")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(m.tool_slot))
+                .cursor_pointer()
+                .tooltip(ui::tip(t("design.canvas_output_preview"), None))
+                .bg(gpui::rgb(if ws.design.output_preview {
+                    palette().selection_bg
+                } else {
+                    palette().panel_bg
+                }))
+                .child(icon("output-preview", m.tool_icon, palette().text))
+                .on_click(cx.listener(|ws, _, _, cx| {
+                    ws.design.output_preview = !ws.design.output_preview;
+                    cx.notify();
+                })),
+        )
+        .child(
+            div()
+                .id("design-snap-toggle")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(m.tool_slot))
+                .cursor_pointer()
+                .tooltip(ui::tip(t("design.snap_guides"), None))
+                .bg(gpui::rgb(if ws.design.snap_guides {
+                    palette().selection_bg
+                } else {
+                    palette().panel_bg
+                }))
+                .child(icon("marquee-rect", m.tool_icon, palette().text))
+                .on_click(cx.listener(|ws, _, _, cx| {
+                    ws.design.snap_guides = !ws.design.snap_guides;
+                    cx.notify();
+                })),
+        )
+        .child(
+            div()
+                .id("design-place-tool")
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(px(m.tool_slot))
+                .cursor_pointer()
+                .tooltip(ui::tip(t("design.place_graphic"), None))
+                .child(icon("folder", m.tool_icon, palette().text))
+                .on_click(cx.listener(|ws, _, _, cx| {
+                    ws.pick_design_graphic(
+                        crate::workspace::design_graphics::Destination::Page(
+                            ws.design.current_page(),
+                        ),
+                        cx,
+                    )
+                })),
+        )
 }
 
 /// The flyout listing a group's tools, opened by holding or right-clicking
