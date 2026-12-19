@@ -103,8 +103,8 @@ fn fit(samples: &[Sample], sigma: Option<f64>) -> Option<Fit> {
         error = 0.0;
         for ((p, f), weight) in samples.iter().zip(&features).zip(&mut weights) {
             let mut square = 0.0;
-            for c in 0..3 {
-                let residual = p.rgb[c] - predict(&beta, f, c);
+            for (c, &sample) in p.rgb.iter().enumerate() {
+                let residual = sample - predict(&beta, f, c);
                 square += residual * residual;
                 error += residual.abs().min(0.08);
             }

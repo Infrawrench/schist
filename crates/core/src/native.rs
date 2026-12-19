@@ -47,8 +47,8 @@ impl NativeTile {
             NativeSamples::F32(b) => b[offset + i],
         };
         let mut px = NativePixel::transparent(self.mode);
-        for i in 0..n {
-            px.color[i] = sample(i);
+        for (i, channel) in px.color[..n].iter_mut().enumerate() {
+            *channel = sample(i);
         }
         px.alpha = sample(n);
         px
