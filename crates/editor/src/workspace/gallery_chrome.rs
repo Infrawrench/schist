@@ -1,5 +1,6 @@
 //! Bind gallery controls to local/cloud navigation in the editor.
 use super::*;
+use gpui::prelude::FluentBuilder as _;
 pub use schist_gallery_ui::*;
 use schist_i18n::{t, tn};
 #[cfg(not(target_arch = "wasm32"))]
@@ -197,57 +198,56 @@ pub fn top_strip(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyEl
         .into_any_element()
 }
 
-/// The strip on a phone-width touch window: one row, so it keeps the
-/// drawer button, Import (the thing the gallery is for) and the search
-/// box, and folds every other button into a "⋯" menu at the right end.
-/// The buttons themselves are the desktop's; only their home changes.
-/// A wide touch window (an iPad) shows the desktop's full row.
+/// Keep search on the main row on phones. The active map filter and
+/// download progress appear below it so neither can crowd out the field.
 #[cfg(not(target_arch = "wasm32"))]
 fn touch_strip(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyElement {
     let m = crate::ui::metrics();
     let cloud = ws.cloud.show;
+    let search = div().flex().flex_1().min_w_0().justify_center();
+    let (search, filter, activity) = if cloud {
+        (
+            search.child(super::cloud_view::search_box(ws, cx)),
+            super::cloud_view::filter_chip(ws, cx),
+            super::cloud_gallery::batch_cancel_button(ws, cx),
+        )
+    } else {
+        (
+            search.child(super::library_view::search_box(ws, cx)),
+            super::library_view::filter_chip(ws, cx),
+            super::library_view::search_progress(ws),
+        )
+    };
     let strip = div()
         .flex()
         .flex_row()
         .items_center()
-        .gap_2()
-        .min_h(px(m.options_bar_h))
-        .flex_none()
-        .px_2()
-        .py_1()
-        .bg(gpui::rgb(pal().chrome_bg))
-        .border_b_1()
-        .border_color(gpui::rgb(pal().chrome_edge))
-        .children(ws.gallery_compact.then(|| {
+        .gap_1()
+        .w_full()
+        .child(
             IconButton::new("gallery-drawer", "folder")
-                .size(m.icon_button)
+                .size(42.)
                 .icon_size(m.icon_button_icon)
                 .active(ws.gallery_drawer_open)
                 .on_click(cx.listener(|ws, _e, _w, cx| {
                     ws.gallery_drawer_open = !ws.gallery_drawer_open;
                     cx.notify();
-                }))
-        }))
-        .child(gallery_button(
+                })),
+        )
+        .child(toolbar_tool(
+            "gallery-import",
+            "photo-save",
             t("library.strip.import"),
-            true,
+            false,
             strip_actions::import,
             cx,
         ))
         .children(
             (!cloud && ws.library.video.is_none())
                 .then(|| super::library_culling::toolbar_button(ws, cx)),
-        );
-    let strip = strip.children(cloud.then(|| super::cloud_gallery::toolbar(ws, cx)));
-    let strip = if cloud {
-        strip
-            .children(super::cloud_view::filter_chip(ws, cx))
-            .child(super::cloud_view::search_box(ws, cx))
-    } else {
-        super::library_view::touch_strip_search(strip, ws, cx)
-    };
-    strip
-        .child(div().flex_grow())
+        )
+        .children(cloud.then(|| super::cloud_gallery::toolbar(ws, cx)))
+        .child(search)
         .child(
             Button::new("gallery-more", "\u{22ef}")
                 .colors(ButtonColors {
@@ -256,6 +256,9 @@ fn touch_strip(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyElem
                     text: pal().text,
                     border: Some(pal().chrome_edge),
                 })
+                .size(px(42.))
+                .px_0()
+                .text_size(px(20.))
                 .rounded_md()
                 .on_click(cx.listener(|ws, ev: &gpui::ClickEvent, _w, cx| {
                     ws.gallery_more = if ws.gallery_more.is_some() {
@@ -265,7 +268,23 @@ fn touch_strip(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyElem
                     };
                     cx.notify();
                 })),
-        )
+        );
+    div()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_1()
+        .min_h(px(m.options_bar_h))
+        .flex_none()
+        .px_2()
+        .py_1()
+        .bg(ws.backdrop.tint(pal().chrome_bg))
+        .border_b_1()
+        .border_color(gpui::rgb(pal().chrome_edge))
+        .child(strip)
+        .children(filter)
+        .children(activity)
         .into_any_element()
 }
 
@@ -395,6 +414,9 @@ pub fn tray(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement
         .items_center()
         .gap_3()
         .h(px(40.0))
+        .when(ws.gallery_compact, |tray| {
+            tray.flex_wrap().h_auto().min_h(px(40.)).gap_1().py_1()
+        })
         .flex_none()
         .px_2()
         .bg(ws.backdrop.tint(pal().tray_bg))
@@ -408,7 +430,7 @@ pub fn tray(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement
                     text: 0xffffff,
                     border: None,
                 })
-                .h(px(27.))
+                .h(px(if crate::ui::touch() { 36. } else { 27. }))
                 .min_w(px(76.))
                 .gap(px(6.))
                 .rounded(px(7.))

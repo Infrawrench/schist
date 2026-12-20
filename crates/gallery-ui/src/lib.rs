@@ -461,8 +461,11 @@ pub fn filter_chip<T: 'static>(
     clear: impl Fn(&mut T, &mut Context<T>) + 'static,
     cx: &mut Context<T>,
 ) -> impl IntoElement {
-    Chip::new("filter-chip", label)
+    Chip::new("filter-chip", "")
         .selected(true)
+        .max_w(px(220.))
+        .tooltip(label.clone(), None)
+        .child(div().min_w_0().truncate().child(label))
         .colors(chip_colors(pal().select_border, 0xFFFFFF))
         .h(px(24.0))
         .text_size(px(12.0))

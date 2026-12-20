@@ -500,10 +500,11 @@ Catalog validation checks keys, placeholders, locale aliases, and font coverage.
 
 ## Search
 
-On desktop, type in **Search photos** to find a filename, variant name,
+Type in **Search photos** to find a filename, variant name,
 caption, keyword, person or place. You can combine words from the filename
 and caption. Filename search works as soon as the folder scan finishes,
-even while Schist is still reading photo metadata.
+even while Schist is still reading photo metadata. On a phone, the map
+filter and download progress appear below the field so you can keep typing.
 
 For visual search, click the sparkles beside the field. On a phone, choose
 **⋯** → **Enable Photo Search…**. The dialog lists both

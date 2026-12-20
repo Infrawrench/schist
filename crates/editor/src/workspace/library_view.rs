@@ -297,43 +297,24 @@ pub(super) fn local_strip_search(
     cx: &mut Context<Workspace>,
 ) -> gpui::Div {
     strip
-        .children(ws.library.map_filter_label().map(|label| {
-            chrome::filter_chip(
-                tf!("library.strip.map_filter_chip", name = label),
-                |ws, cx| ws.open_map_filter(cx),
-                |ws, cx| ws.clear_map_filter(cx),
-                cx,
-            )
-        }))
+        .children(filter_chip(ws, cx))
         .child(search_slot(ws, cx))
 }
 
-/// The touch strip's middle: the search box once it can run and the
-/// download's progress while it is on its way. The offer to install
-/// the models is a row of the strip's "⋯" menu instead, so the strip
-/// stays one row.
-pub(super) fn touch_strip_search(
-    strip: gpui::Div,
-    ws: &mut Workspace,
-    cx: &mut Context<Workspace>,
-) -> gpui::Div {
-    let middle = if schist_neural::embed::ready() || !ws.library.people.is_empty() {
-        Some(search_box(ws, cx).into_any_element())
-    } else if search_models_downloading(ws) {
-        Some(search_download_progress(ws).into_any_element())
-    } else {
-        None
-    };
-    strip
-        .children(ws.library.map_filter_label().map(|label| {
-            chrome::filter_chip(
-                tf!("library.strip.map_filter_chip", name = label),
-                |ws, cx| ws.open_map_filter(cx),
-                |ws, cx| ws.clear_map_filter(cx),
-                cx,
-            )
-        }))
-        .children(middle)
+pub(super) fn filter_chip(ws: &Workspace, cx: &mut Context<Workspace>) -> Option<gpui::AnyElement> {
+    ws.library.map_filter_label().map(|label| {
+        chrome::filter_chip(
+            tf!("library.strip.map_filter_chip", name = label),
+            |ws, cx| ws.open_map_filter(cx),
+            |ws, cx| ws.clear_map_filter(cx),
+            cx,
+        )
+        .into_any_element()
+    })
+}
+
+pub(super) fn search_progress(ws: &Workspace) -> Option<gpui::AnyElement> {
+    search_models_downloading(ws).then(|| search_download_progress(ws).into_any_element())
 }
 
 /// Whether photo search still needs its models, and no download of
@@ -346,7 +327,6 @@ pub(super) fn search_offer_needed(ws: &Workspace) -> bool {
 /// search is an optional addition, so keep the field in place throughout.
 fn search_slot(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyElement {
     let offer = search_offer_needed(ws);
-    let downloading = search_models_downloading(ws);
     div()
         .flex()
         .items_center()
@@ -360,7 +340,7 @@ fn search_slot(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyElem
                 .tooltip(t("library.strip.enable_search"), None)
                 .on_click(cx.listener(|ws, _, _, cx| ws.open_modal(Modal::SearchModels, cx)))
         }))
-        .children(downloading.then(|| search_download_progress(ws)))
+        .children(search_progress(ws))
         .into_any_element()
 }
 
@@ -397,9 +377,11 @@ fn search_download_progress(ws: &Workspace) -> impl IntoElement {
         .justify_center()
         .gap_1()
         .w(px(260.0))
+        .max_w(gpui::relative(1.0))
         .h(px(24.0))
         .child(
             div()
+                .truncate()
                 .text_size(px(10.0))
                 .text_color(gpui::rgb(pal().text_dim))
                 .child(SharedString::from(tf!(
@@ -411,7 +393,7 @@ fn search_download_progress(ws: &Workspace) -> impl IntoElement {
         .child(ProgressBar::new(ratio).colors(chrome::track_colors()))
 }
 
-fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
+pub(super) fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     let (indexed, total) = ws.library.index_progress();
     let placeholder: SharedString = if schist_neural::embed::ready() && indexed < total {
         tf!(

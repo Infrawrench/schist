@@ -1013,19 +1013,28 @@ pub(super) fn badge(asset: &Asset) -> Option<gpui::AnyElement> {
 
 const CULLING_POPUP: Popup = Popup::Field("cloud-gallery-culling");
 
+pub(super) fn batch_cancel_button(
+    ws: &Workspace,
+    cx: &mut Context<Workspace>,
+) -> Option<gpui::AnyElement> {
+    ws.cloud.batch_cancel.as_ref()?;
+    Some(
+        Button::new("cloud-batch-cancel", t("common.cancel"))
+            .h(px(if ws.gallery_compact { 36. } else { 24. }))
+            .on_click(cx.listener(|ws, _, _, cx| {
+                if let Some(cancel) = &ws.cloud.batch_cancel {
+                    cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                cx.notify();
+            }))
+            .into_any_element(),
+    )
+}
+
 pub(super) fn toolbar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyElement {
     let mut bar = div().flex().items_center().gap_2();
-    if ws.cloud.batch_cancel.is_some() {
-        bar = bar.child(
-            Button::new("cloud-batch-cancel", t("common.cancel")).on_click(cx.listener(
-                |ws, _, _, cx| {
-                    if let Some(cancel) = &ws.cloud.batch_cancel {
-                        cancel.store(true, std::sync::atomic::Ordering::Relaxed);
-                    }
-                    cx.notify();
-                },
-            )),
-        );
+    if !ws.gallery_compact {
+        bar = bar.children(batch_cancel_button(ws, cx));
     }
     if !feature(ws, "culling") {
         return bar.into_any_element();
