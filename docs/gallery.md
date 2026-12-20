@@ -440,9 +440,14 @@ does not join the local gallery. See [cloud.md](cloud.md#gallery-and-documents).
 
 ## Editing and versions
 
-Double-clicking a photo (or Edit in the tray) opens it in the editor.
-The original file is never written again. Instead the document's save
-path is a hidden sidecar beside the photo:
+Double-click a photo or choose **Edit** in the tray to open
+[Photo Development](workspaces.md#photo-development). The filmstrip follows
+the current gallery view. For a geotagged image, the map at the bottom of
+the sidebar expands to the location of the shot.
+
+Right-click a photo and choose **Open in Editor** to go directly to the full
+editor. Both routes reuse an open edit, including unsaved changes. Saving a
+local gallery photo writes a hidden sidecar beside the original file.
 
 ```
 photos/trip/sunset.jpg

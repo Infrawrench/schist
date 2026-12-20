@@ -7,28 +7,47 @@ The submenu also offers Save As, Update, Rename, Delete and Reset commands;
 each opens the manager with that operation as its Enter action, so its target
 and effect can be reviewed first.
 Painting emphasizes color, and Retouching emphasizes layers and history.
-Photo Development uses an Aperture-inspired layout: a left inspector with
-Photos, Info and Adjustments tabs, a charcoal viewer, and a bottom filmstrip
-of open documents. Grid, Photos + Preview and Preview buttons switch between
-the browser, split view and viewer layouts.
-Click a thumbnail to edit that document; double-click a browser thumbnail to
-return to the split view. Middle-click closes it through the normal save prompt.
-The inspector provides an RGB thumbnail histogram, adjustment-layer commands,
-the existing layers/history controls, and photo metadata. Adjustments open
-the existing parameter dialogs. The tool-options bar starts hidden in Photo
-Development. Choosing an editing tool reveals its controls; Hand and Zoom
-hide them again, and Grid keeps them hidden.
+
+## Photo Development
+
+Double-click a gallery photo or press **Enter** to start in a split view with
+the inspector on the left and a filmstrip below the viewer. The filmstrip
+follows the gallery's current filters and order. A photo opened through
+**File → Open** keeps your chosen workspace. If you have saved a Photo
+Development layout, Schist respects its display and inspector settings.
+
+- Click a thumbnail or use **←** and **→** with the Hand tool to browse.
+  **Grid**, **Photos + Preview**, and **Preview** switch views.
+  Double-click a grid thumbnail to return to the split view.
+- Right-click a photo in the gallery or filmstrip and choose **Open in Editor**
+  to work with the full tool palette. The same action appears in the viewer's
+  toolbar. It applies to the current document and keeps its edits and history.
+- In **Adjustments**, drag a slider to preview the result. Release to record
+  one undoable edit. Click a value to type it, then press **Enter** to commit
+  or **Tab** to move to the next field. The reset button restores one group.
+  **More** opens additional adjustment controls.
+- For a geotagged photo, scroll to the end of any inspector tab. Drag the
+  map to pan or scroll over it to zoom. Click the place name or the diagonal
+  arrows to open a larger map centered on the shot. Use the pin to recenter
+  and **Esc** to return to the previous sidebar view. Schist loads visible
+  map tiles from OpenStreetMap and draws the pin locally.
+
+The inspector also shows an RGB histogram, photo metadata, layers, and
+history. Choosing an editing tool reveals its controls. Hand, Zoom, and Grid
+hide them again.
 
 In Photos, **Buckets** lists the gallery's existing local and Schist Cloud
 buckets. Smart buckets keep their rules and star marker. Clicking a bucket
 opens that bucket in the gallery, where its membership and rules are managed;
 opening a photo for editing returns to the photo workspace.
-**Open Documents** lists the same open editor tabs as the filmstrip, in the
-same order. Each entry is one editable document with its own layers, history
-and unsaved state. Opening a bucket does not open all its photos as documents.
-Closing a document does not remove its photo from a bucket. Gallery photos
-retain their original-file association and save edits to their existing
-sidecar; ordinary opened files retain the normal save behavior.
+**Open Documents** lists the actual editor tabs. When working outside a
+gallery, the filmstrip shows those tabs too. Schist can release an untouched
+filmstrip preview when another photo finishes loading. Photos you explicitly
+opened, edited, or undid stay available with their history. Middle-click an
+open thumbnail to close its tab through the usual save prompt. A local gallery
+photo saves its edits to a [layered sidecar](gallery.md#editing-and-versions).
+
+## Managing layouts
 
 The Design starter is listed only when the `design-mode` feature is on, and
 choosing it switches the mode as well as the dock, because a layout with a
