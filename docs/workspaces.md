@@ -8,10 +8,12 @@ each opens the manager with that operation as its Enter action, so its target
 and effect can be reviewed first.
 Painting emphasizes color, and Retouching emphasizes layers and history.
 
-On macOS the title bar, toolbars and sidebars use the system's translucent
-background. The canvas and photo backgrounds stay solid for color work.
-Full screen, **Reduce transparency** and **Increase contrast** use solid
-window backgrounds throughout.
+On macOS a subtle blur shows through the title bar, toolbars, sidebars and
+the space between gallery thumbnails. The thumbnails, photo previews and
+editing canvas stay on solid backgrounds for color work. Adjust
+**Preferences → Background** to preview the effect. Set opacity to **100%**
+for a solid window. Full screen, **Reduce transparency** and **Increase
+contrast** also use solid backgrounds.
 
 ## Photo Development
 

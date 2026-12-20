@@ -678,7 +678,8 @@ pub fn empty_note(text: impl Into<SharedString>) -> impl IntoElement {
         .child(text.into())
 }
 
-/// The scrolling column the grid's rows go in. It records the viewport
+/// The scrolling column inherits its background from the gallery so the
+/// window material shows between cells. It records the viewport
 /// rectangle, so keyboard navigation can work out columns per row, the
 /// reveal logic can keep the selection on screen, and the cells'
 /// visibility probes know what "on screen" means; and it takes ⌘-wheel
@@ -699,7 +700,6 @@ pub fn grid_column<T: GalleryHost>(
         .min_h(px(0.0))
         .overflow_y_scroll()
         .track_scroll(&scroll.handle)
-        .bg(gpui::rgb(pal().grid_bg))
         .p_2()
         // The canvas sits inside the scrolled content, so its bounds
         // scroll along with it — subtract the scroll offset to get

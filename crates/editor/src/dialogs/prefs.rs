@@ -58,6 +58,34 @@ pub(super) fn preferences(
             cx,
         ),
     ));
+    #[cfg(target_os = "macos")]
+    let body = {
+        let min = schist_app_settings::ViewOptions::MIN_WINDOW_OPACITY;
+        let opacity = view.window_opacity();
+        let span = f32::from(100 - min);
+        body.child(ui::field_row(
+            t("common.background"),
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    schist_ui::Slider::new("pref-window-opacity", f32::from(opacity - min) / span)
+                        .fine()
+                        .w(px(120.))
+                        .on_change(cx.listener(move |ws, ratio: &f32, _, cx| {
+                            ws.view.window_opacity = min + (ratio * span).round() as u8;
+                            cx.notify();
+                        })),
+                )
+                .child(
+                    div()
+                        .w(px(94.))
+                        .text_size(px(11.))
+                        .child(tf!("workspace.canvas.opacity_percent", n = opacity)),
+                ),
+        ))
+    };
     let body = body
         .child(ui::num_field_row(
             t("dialog.prefs.grid_spacing"),
@@ -230,7 +258,12 @@ pub(super) fn preferences(
             },
             cx,
         ));
-    ui::modal_frame(t("dialog.prefs.title"), 400.0, body, actions)
+    // A dimmed backdrop would hide the window opacity preview.
+    #[cfg(not(target_os = "macos"))]
+    use ui::modal_frame as frame;
+    #[cfg(target_os = "macos")]
+    use ui::preview_modal_frame as frame;
+    frame(t("dialog.prefs.title"), 400.0, body, actions)
 }
 
 /// The camera-roll backup, on the phones: its switch, and the way back to

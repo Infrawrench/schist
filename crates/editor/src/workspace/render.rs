@@ -785,8 +785,11 @@ impl Render for Workspace {
         };
         crate::ui::set_light(light);
         let chrome = self.screen_mode == ScreenMode::Standard;
-        self.backdrop
-            .sync(window, chrome && !self.slideshow_on_screen());
+        self.backdrop.sync(
+            window,
+            chrome && !self.slideshow_on_screen(),
+            self.view.window_opacity(),
+        );
         // Whichever dropdown renders open this frame registers itself.
         crate::ui::reset_open_dropdown();
         if !self.focused_once {

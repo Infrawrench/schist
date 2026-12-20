@@ -86,6 +86,11 @@ pub struct ViewOptions {
     #[cfg(not(any(target_os = "ios", target_os = "android")))]
     #[serde(default)]
     pub theme: Theme,
+    /// Opacity of the macOS window background, in percent. Never applied
+    /// to the artwork or the canvas behind it.
+    #[cfg(target_os = "macos")]
+    #[serde(default = "default_window_opacity")]
+    pub window_opacity: u8,
     /// Scroll zooms instead of panning (Photoshop's "Zoom with Scroll
     /// Wheel"). Useful on touchpads, where pinch gestures never arrive —
     /// GPUI doesn't surface them on any platform.
@@ -236,6 +241,22 @@ fn default_one() -> u8 {
     1
 }
 
+#[cfg(target_os = "macos")]
+fn default_window_opacity() -> u8 {
+    82
+}
+
+impl ViewOptions {
+    pub const MIN_WINDOW_OPACITY: u8 = 75;
+
+    pub fn window_opacity(&self) -> u8 {
+        #[cfg(target_os = "macos")]
+        return self.window_opacity.clamp(Self::MIN_WINDOW_OPACITY, 100);
+        #[cfg(not(target_os = "macos"))]
+        100
+    }
+}
+
 fn default_true() -> bool {
     true
 }
@@ -255,6 +276,8 @@ impl Default for ViewOptions {
             grid_spacing: 64.0,
             #[cfg(not(any(target_os = "ios", target_os = "android")))]
             theme: Theme::default(),
+            #[cfg(target_os = "macos")]
+            window_opacity: default_window_opacity(),
             zoom_with_scroll: false,
             crash_reports: false,
             crash_upload: false,
@@ -308,4 +331,19 @@ pub fn try_save_view_options(view: &ViewOptions) -> Result<(), String> {
         let path = prefs_path().ok_or_else(error)?;
         workspaces::atomic_write(&path, json.as_bytes()).map_err(|_| error())
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn backdrop_opacity_defaults_for_old_preferences_and_respects_solid_windows() {
+    let mut saved = serde_json::to_value(ViewOptions::default()).unwrap();
+    saved.as_object_mut().unwrap().remove("window_opacity");
+    let mut options: ViewOptions = serde_json::from_value(saved).unwrap();
+    assert_eq!(options.window_opacity(), 82);
+    options.window_opacity = 0;
+    assert_eq!(options.window_opacity(), ViewOptions::MIN_WINDOW_OPACITY);
+    options.window_opacity = 100;
+    let json = serde_json::to_string(&options).unwrap();
+    let restored: ViewOptions = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored.window_opacity(), 100);
 }

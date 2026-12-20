@@ -57,22 +57,25 @@ impl Workspace {
         } else if self.library.folders.is_empty() && self.cloud.account.is_none() {
             gallery_empty_state(cx).into_any_element()
         } else {
-            let content = if !cloud && self.library.comparison.is_some() {
-                super::library_culling::comparison(self, cx)
+            // The grid and the space between its sections share the window
+            // blur. Give maps and large previews a neutral, solid surround.
+            let (content, browsing) = if !cloud && self.library.comparison.is_some() {
+                (super::library_culling::comparison(self, cx), false)
             } else if self.library.map_view {
-                world_map(self, cx).into_any_element()
+                (world_map(self, cx).into_any_element(), false)
             } else if cloud {
-                super::cloud_view::grid(self, cx)
+                (
+                    super::cloud_view::grid(self, cx),
+                    self.cloud.gallery.view.is_none(),
+                )
             } else if self.library.viewer.is_some() {
-                super::library_people_view::viewer(self, cx)
+                (super::library_people_view::viewer(self, cx), false)
             } else if self.library.similar.open {
-                super::library_similar::render(self, cx)
+                (super::library_similar::render(self, cx), false)
             } else {
-                grid(self, cx).into_any_element()
+                (grid(self, cx).into_any_element(), true)
             };
-            // Preserve a neutral, opaque backing for every gallery view,
-            // including a partially filled grid and a map still loading.
-            let content = if self.backdrop.active() {
+            let content = if self.backdrop.active() && !browsing {
                 div()
                     .flex()
                     .flex_1()
@@ -168,7 +171,7 @@ impl Workspace {
             .flex_col()
             .flex_grow()
             .min_h(px(0.0))
-            .bg(self.backdrop.base(pal().grid_bg))
+            .bg(self.backdrop.tint(pal().grid_bg))
             .text_color(gpui::rgb(pal().text))
             // The focus handle has to stay in the tree for keybindings
             // (⌘K preferences, ⌘⇧G back to the editor, ⌘O open) to
@@ -562,7 +565,6 @@ fn gallery_empty_state(cx: &mut Context<Workspace>) -> impl IntoElement {
         // Its own id scope: the buttons here share labels (and so
         // element ids) with the top strip's.
         .id("gallery-empty-state")
-        .bg(gpui::rgb(pal().grid_bg))
         .flex()
         .flex_col()
         .flex_grow()

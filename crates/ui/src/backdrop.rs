@@ -1,124 +1,76 @@
-//! A single background material underneath the workspace. Only the window
-//! frame and explicitly tinted controls reveal it. Documents, colour previews,
-//! the neutral canvas surround and the photo browser keep their solid fills.
+//! One native blur behind the window. The frame and photo browser share a
+//! theme wash. Artwork, thumbnail pixels and colour previews have their own
+//! solid backing so the desktop cannot change the colour of a photograph.
 use gpui::{rgb, Rgba, Window};
 
 #[derive(Default)]
 pub struct WindowBackdrop {
-    #[cfg(target_os = "macos")]
-    material: Option<mac::Material>,
+    /// Fraction of the blurred desktop visible through the tinted grid.
+    transmission: f32,
 }
+
+const TINT: f32 = 0.20;
 
 impl WindowBackdrop {
     /// Call before laying out the workspace, after resolving the theme.
-    pub fn sync(&mut self, _window: &Window, _show_chrome: bool) {
+    pub fn sync(&mut self, _window: &Window, _show_chrome: bool, _opacity: u8) {
         #[cfg(target_os = "macos")]
-        mac::sync(&mut self.material, _window, _show_chrome);
+        {
+            use gpui::WindowBackgroundAppearance;
+            use objc2_app_kit::NSWorkspace;
+            let system = NSWorkspace::sharedWorkspace();
+            let active = _opacity < 100
+                && _show_chrome
+                && !_window.is_fullscreen()
+                && !system.accessibilityDisplayShouldReduceTransparency()
+                && !system.accessibilityDisplayShouldIncreaseContrast()
+                && host_view(_window).is_some_and(|view| view.window().is_some());
+            if self.active() != active {
+                // GPUI manages the native visual effect view as well as the
+                // opacity of the Metal surface. A second material on top
+                // would obscure the blur and make the window look solid.
+                _window.set_background_appearance(if active {
+                    WindowBackgroundAppearance::Blurred
+                } else {
+                    WindowBackgroundAppearance::Opaque
+                });
+            }
+            self.transmission = if active {
+                f32::from(100 - _opacity) / 100.
+            } else {
+                0.
+            };
+        }
     }
 
     pub fn active(&self) -> bool {
-        #[cfg(target_os = "macos")]
-        return self.material.is_some();
-        #[cfg(not(target_os = "macos"))]
-        false
+        self.transmission > 0.
     }
 
-    /// Background under the window's controls, or the solid theme colour
-    /// when there's no native effect behind the drawing surface.
+    /// Draw once at the window root. Limit the brightest and darkest
+    /// possible backdrops to preserve contrast for secondary text.
     pub fn base(&self, color: u32) -> Rgba {
-        if self.active() {
-            gpui::rgba(0)
-        } else {
-            rgb(color)
-        }
-    }
-
-    pub fn tint(&self, color: u32) -> Rgba {
         let mut fill = rgb(color);
         if self.active() {
-            fill.a = 0.36;
+            // Shift the base towards black or white as transparency rises,
+            // keeping text readable even against the opposite theme.
+            let mut neutral = rgb(if fill.r > 0.5 { 0xffffff } else { 0 });
+            neutral.a = (4. * self.transmission).min(1.);
+            fill = fill.blend(neutral);
+            // Compensate for the tint drawn above this layer so the slider
+            // expresses the opacity of the finished background.
+            fill.a = 1. - self.transmission / (1. - TINT);
         }
         fill
     }
-}
 
-#[cfg(target_os = "macos")]
-mod mac {
-    use super::*;
-    use gpui::WindowBackgroundAppearance;
-    use objc2::{rc::Retained, MainThreadOnly};
-    use objc2_app_kit::{
-        NSAppearance, NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua,
-        NSAutoresizingMaskOptions, NSVisualEffectBlendingMode, NSVisualEffectMaterial,
-        NSVisualEffectView, NSWindowOrderingMode, NSWorkspace,
-    };
-
-    pub(super) struct Material {
-        view: Retained<NSVisualEffectView>,
-        light: bool,
-    }
-
-    impl Drop for Material {
-        fn drop(&mut self) {
-            self.view.removeFromSuperview();
+    /// Gently distinguish regions without covering up the blurred desktop.
+    pub fn tint(&self, color: u32) -> Rgba {
+        let mut fill = rgb(color);
+        if self.active() {
+            fill.a = TINT;
         }
-    }
-
-    pub(super) fn sync(material: &mut Option<Material>, window: &Window, chrome: bool) {
-        let system = NSWorkspace::sharedWorkspace();
-        if !chrome
-            || window.is_fullscreen()
-            || system.accessibilityDisplayShouldReduceTransparency()
-            || system.accessibilityDisplayShouldIncreaseContrast()
-        {
-            if material.take().is_some() {
-                window.set_background_appearance(WindowBackgroundAppearance::Opaque);
-            }
-            return;
-        }
-
-        let light = crate::is_light();
-        let effect = match material {
-            Some(effect) if effect.light == light => return,
-            Some(effect) => effect,
-            None => {
-                let Some(host) = super::host_view(window) else {
-                    return;
-                };
-                let Some(content) = host.window().and_then(|w| w.contentView()) else {
-                    return;
-                };
-                let view = NSVisualEffectView::initWithFrame(
-                    NSVisualEffectView::alloc(host.mtm()),
-                    content.bounds(),
-                );
-                view.setMaterial(NSVisualEffectMaterial::Sidebar);
-                view.setBlendingMode(NSVisualEffectBlendingMode::BehindWindow);
-                view.setAutoresizingMask(
-                    NSAutoresizingMaskOptions::ViewWidthSizable
-                        | NSAutoresizingMaskOptions::ViewHeightSizable,
-                );
-                // Below GPUI's Metal surface, so the effect can never tint
-                // artwork or intercept a press on a native text field.
-                content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, None);
-                window.set_background_appearance(WindowBackgroundAppearance::Transparent);
-                material.insert(Material { view, light })
-            }
-        };
-        // Apply the app's theme to the material alone. Changing the whole
-        // window's appearance would interfere with following the system.
-        // SAFETY: these are immutable AppKit constants on the main thread.
-        let name = unsafe {
-            if light {
-                NSAppearanceNameAqua
-            } else {
-                NSAppearanceNameDarkAqua
-            }
-        };
-        effect
-            .view
-            .setAppearance(NSAppearance::appearanceNamed(name).as_deref());
-        effect.light = light;
+        fill
     }
 }
 
@@ -147,6 +99,29 @@ mod tests {
         for color in [0x1e1e1e, 0xe8e8e8, 0x2b2b2b] {
             assert_eq!(frame.base(color), rgb(color));
             assert_eq!(frame.tint(color), rgb(color));
+        }
+    }
+
+    #[test]
+    fn grid_keeps_desktop_colour_and_bounds_its_contrast() {
+        let frame = WindowBackdrop { transmission: 0.18 };
+        for (theme, grid) in [
+            (&crate::theme::LIGHT, 0xffffff),
+            (&crate::theme::DARK, 0x232323),
+        ] {
+            let composite = |desktop: u32| {
+                rgb(desktop)
+                    .blend(frame.base(theme.window_bg))
+                    .blend(frame.tint(grid))
+            };
+            let on_black = composite(0);
+            let on_white = composite(0xffffff);
+            assert!((on_white.r - on_black.r - 0.18).abs() < 0.001);
+            if grid == 0xffffff {
+                assert!(on_black.r >= 0.80);
+            } else {
+                assert!(on_white.r <= 0.27);
+            }
         }
     }
 }
