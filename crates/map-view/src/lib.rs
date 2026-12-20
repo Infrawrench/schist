@@ -3,14 +3,14 @@
 //! geometry behind "was this photo taken inside it".
 //!
 //! The map is genuine OpenStreetMap: standard raster tiles fetched on
-//! demand from tile.openstreetmap.org with an identifying User-Agent
-//! (their tile policy's one requirement), cached on disk beside the
+//! demand from tile.openstreetmap.org with an identifying User-Agent,
+//! cached on disk beside the
 //! thumbnails, attributed in the dialog. It paints the way the document
 //! canvas does — a gpui `canvas` element placing one quad per visible
 //! tile — so panning is a repaint, not a re-render of a stitched image.
 
 use gpui::{point, px, size, Bounds, Context, Pixels, Point, RenderImage};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::{io::Read as _, path::PathBuf};
@@ -62,11 +62,11 @@ const MIN_ZOOM: i32 = 0;
 const MAX_ZOOM: i32 = 19;
 /// Wheel travel per zoom step, so touchpads don't fly through levels.
 const WHEEL_STEP: f32 = 40.0;
-/// Tiles fetched per background batch.
-const TILE_BATCH: usize = 6;
-/// In-memory tiles kept before the cache is dumped (the disk cache
-/// makes refetching cheap).
-const TILE_KEEP: usize = 600;
+/// Keep a small batch so a slow request does not block the next photo.
+const TILE_BATCH: usize = 2;
+/// Each tile is roughly 256 KiB before the renderer's copy. The sidebar,
+/// expanded map and gallery each have their own cache.
+const TILE_KEEP: usize = 128;
 
 /// Web-Mercator: latitude/longitude to fractional tile coordinates.
 pub fn tile_coords(lat: f64, lon: f64, zoom: i32) -> (f64, f64) {
@@ -148,7 +148,15 @@ fn fetch_tile(zoom: i32, x: i64, y: i64) -> Option<image::RgbaImage> {
         }
     }
     let url = format!("https://tile.openstreetmap.org/{zoom}/{x}/{y}.png");
-    let mut response = ureq::get(&url)
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    let agent = AGENT.get_or_init(|| {
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(std::time::Duration::from_secs(10)))
+            .build();
+        ureq::Agent::new_with_config(config)
+    });
+    let mut response = agent
+        .get(&url)
         // OSM's tile usage policy asks for a User-Agent that identifies
         // the application, not a browser masquerade.
         .header(
@@ -506,12 +514,21 @@ impl MapState {
     pub fn show_photo(&mut self, fix: Option<(f64, f64)>, zoom: i32) {
         self.end_drag();
         self.clear_selection();
+        self.cancel_queued_tiles();
         self.markers.clear();
         self.tiles
             .retain(|_, tile| !matches!(tile, MapTile::Failed));
         if let Some((lat, lon)) = fix.filter(|(lat, lon)| valid_position(*lat, *lon)) {
             self.markers.push((lat, lon));
             self.look_at(lat, lon, zoom);
+        }
+    }
+
+    /// A batch already downloading can finish and populate the cache.
+    /// Remove just the waiting requests, including their pending markers.
+    pub fn cancel_queued_tiles(&mut self) {
+        for key in self.queue.drain(..) {
+            self.tiles.remove(&key);
         }
     }
 
@@ -604,6 +621,8 @@ pub fn cluster_markers(points: &[(usize, f32, f32)]) -> Vec<Vec<(usize, f32, f32
 #[derive(Default)]
 pub struct MapPaint {
     pub tiles: Vec<(Bounds<Pixels>, Arc<RenderImage>)>,
+    /// Release evicted textures from the window's atlas as well as RAM.
+    pub retired: Vec<Arc<RenderImage>>,
     /// Tiles not here yet: painted as flat sea-grey.
     pub missing: Vec<Bounds<Pixels>>,
     /// The boundary in window space, if one is set.
@@ -639,13 +658,8 @@ impl MapState {
         let right = ((cx + w / 2.0) / tw).floor() as i64;
         let top = ((cy - h / 2.0) / th).floor() as i64;
         let bottom = ((cy + h / 2.0) / th).floor() as i64;
-        let mut paint = MapPaint {
-            tiles: Vec::new(),
-            missing: Vec::new(),
-            selection: None,
-            markers: Vec::new(),
-            tracks: Vec::new(),
-        };
+        let mut paint = MapPaint::default();
+        let mut visible = FxHashSet::default();
         let zoom = map.zoom;
         let (ox, oy) = map.view_offset();
         let columns = if map.wrap_world {
@@ -667,6 +681,7 @@ impl MapState {
                     size: size(px(x1 - x0), px(y1 - y0)),
                 };
                 let key = (zoom, tx.rem_euclid(n), ty);
+                visible.insert(key);
                 match map.tiles.get(&key) {
                     Some(MapTile::Ready(img)) => paint.tiles.push((rect, img.clone())),
                     Some(_) => paint.missing.push(rect),
@@ -677,6 +692,27 @@ impl MapState {
                     }
                 }
             }
+        }
+        // Zooming or panning can invalidate an entire queue while a batch
+        // is loading. Keep the in-flight keys pending to avoid duplicates.
+        map.queue.retain(|key| {
+            if visible.contains(key) {
+                true
+            } else {
+                map.tiles.remove(key);
+                false
+            }
+        });
+        if map.tiles.len() > TILE_KEEP {
+            map.tiles.retain(|key, tile| {
+                if visible.contains(key) || matches!(tile, MapTile::Pending) {
+                    return true;
+                }
+                if let MapTile::Ready(image) = tile {
+                    paint.retired.push(image.clone());
+                }
+                false
+            });
         }
         if let Some(sel) = map.selection {
             let (x0, y0) = map.window_at(sel.north, sel.west);
@@ -708,11 +744,6 @@ impl MapState {
         cx: &mut Context<T>,
     ) {
         let map = self;
-        // The disk cache makes refetching cheap; dumping the lot beats
-        // bookkeeping an LRU for a dialog.
-        if map.tiles.len() > TILE_KEEP && map.drag.is_none() {
-            map.tiles.clear();
-        }
         if map.queue.is_empty() || map.ticker {
             return;
         }
@@ -782,6 +813,49 @@ fn rgba_to_render_image(width: u32, height: u32, mut rgba: Vec<u8>) -> Option<Ar
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn moving_the_map_replaces_the_queue_without_repeating_a_download() {
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(640.), px(480.)));
+        let mut map = MapState::default();
+        map.show_photo(Some((48.85, 2.29)), 15);
+        map.prepare_paint(bounds, 2.);
+        let downloading = map.queue.pop().unwrap();
+        let old_queue = map.queue.clone();
+        assert!(!old_queue.is_empty());
+        map.prepare_paint(bounds, 2.);
+        assert_eq!(map.queue, old_queue);
+        map.zoom_center(1);
+        map.prepare_paint(bounds, 2.);
+        assert!(map.queue.iter().all(|key| key.0 == 16));
+        assert!(old_queue.iter().all(|key| !map.tiles.contains_key(key)));
+        map.show_photo(None, 14);
+        assert!(map.queue.is_empty());
+        assert_eq!(map.tiles.len(), 1);
+        assert!(matches!(
+            map.tiles.get(&downloading),
+            Some(MapTile::Pending)
+        ));
+    }
+
+    #[test]
+    fn trimming_tile_textures_keeps_the_visible_map() {
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(220.), px(140.)));
+        let mut map = MapState::default();
+        map.show_photo(Some((48.85, 2.29)), 15);
+        map.prepare_paint(bounds, 1.);
+        let current = map.queue.pop().unwrap();
+        let image = rgba_to_render_image(1, 1, vec![255; 4]).unwrap();
+        map.tiles.insert(current, MapTile::Ready(image.clone()));
+        for x in 0..TILE_KEEP as i64 {
+            map.tiles.insert((13, x, 0), MapTile::Ready(image.clone()));
+        }
+        let paint = map.prepare_paint(bounds, 1.);
+        assert_eq!(paint.retired.len(), TILE_KEEP);
+        assert_eq!(paint.tiles.len(), 1);
+        assert!(map.tiles.contains_key(&current));
+        assert!(map.prepare_paint(bounds, 1.).retired.is_empty());
+    }
 
     #[test]
     fn expanding_a_photo_map_recentres_on_the_fix_and_preserves_the_sidebar() {

@@ -125,6 +125,7 @@ pub(crate) fn map_element(
                     // fetch tiles for a map that has never been visible.
                     let visible = bounds.intersect(&window.content_mask().bounds);
                     if visible.size.height <= px(0.) || visible.size.width <= px(0.) {
+                        entity.update(cx, |ws, _| ws.map_mut(slot).cancel_queued_tiles());
                         return (MapPaint::default(), Vec::new());
                     }
                     let scale = window.scale_factor();
@@ -166,6 +167,9 @@ pub(crate) fn map_element(
                       (paint, mut markers): (MapPaint, Vec<gpui::AnyElement>),
                       window,
                       cx| {
+                    for image in paint.retired {
+                        let _ = window.drop_image(image);
+                    }
                     if slot == MapSlot::World {
                         window.paint_quad(gpui::fill(bounds, gpui::rgb(0xF2EFE9)));
                     }

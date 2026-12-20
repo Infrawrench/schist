@@ -264,6 +264,9 @@ impl Workspace {
     }
 
     pub fn close_modal(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.modal, Some(Modal::PhotoLocation)) {
+            self.photo_view.detail_map.cancel_queued_tiles();
+        }
         if matches!(self.modal, Some(Modal::ConfirmCloseDesign)) {
             self.design.lifecycle.cancel();
             self.cancel_quit();

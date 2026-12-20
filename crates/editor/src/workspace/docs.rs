@@ -866,6 +866,8 @@ impl Workspace {
         let Some(doc) = self.doc.as_ref() else {
             if self.exif.is_some() {
                 self.exif = None;
+                self.info_map.show_photo(None, 14);
+                self.photo_view.place = None;
                 self.side_tab = None;
             }
             return;
