@@ -15,6 +15,18 @@ pub(super) fn adjustments(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gp
             .child(div().p_3().child(t("common.no_document_open")))
             .into_any_element();
     }
+    if ws.is_raw_redevelopment("filter.camera_raw") {
+        body = body.child(
+            div().p_2().child(
+                Button::new("photo-camera-raw", t("menu.filter.camera_raw_development"))
+                    .w_full()
+                    .on_click(cx.listener(|ws, _, _, cx| {
+                        ws.commit_focused_field();
+                        ws.open_filter_dialog("filter.camera_raw", cx);
+                    })),
+            ),
+        );
+    }
     for kind in GROUPS {
         let id = group_id(kind);
         let params = ws.photo_params(kind);

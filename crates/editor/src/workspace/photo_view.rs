@@ -14,6 +14,29 @@ pub enum GalleryTarget {
     Preview,
 }
 
+impl GalleryTarget {
+    /// Reuse the first decode or download. An explicit open promotes a
+    /// preview, but moving through the strip cannot demote an explicit open.
+    pub(super) fn start_open<K>(
+        self,
+        entry: std::collections::hash_map::Entry<'_, K, Self>,
+    ) -> bool {
+        use std::collections::hash_map::Entry;
+        match entry {
+            Entry::Vacant(entry) => {
+                entry.insert(self);
+                true
+            }
+            Entry::Occupied(mut entry) => {
+                if self != Self::Preview {
+                    entry.insert(self);
+                }
+                false
+            }
+        }
+    }
+}
+
 /// Keep the capture and destination attached to a possible HEIF retry.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GalleryOpen {
@@ -36,7 +59,7 @@ pub(crate) struct PhotoView {
     full_docs: FxHashSet<DocumentId>,
     /// Only one clean, implicitly opened photo needs to stay decoded.
     preview: Option<DocumentId>,
-    requested: Option<PhotoSource>,
+    pub(super) requested: Option<PhotoSource>,
     layout: PhotoLayout,
     pub(super) hide_inspector: bool,
     pub(super) rulers: bool,
@@ -264,6 +287,7 @@ impl Workspace {
     }
 
     pub(super) fn photo_tab_changed(&mut self, cx: &mut Context<Self>) {
+        self.photo_view.requested = None;
         if !self.photo_workspace() {
             return;
         }
@@ -640,6 +664,21 @@ mod tests {
         assert!(photo.forget(id).is_none());
         assert!(!photo.automatic(Some(id), false));
         assert!(photo.order.is_empty());
+    }
+
+    #[test]
+    fn an_explicit_editor_request_survives_a_later_preview_of_the_same_photo() {
+        use GalleryTarget::{Editor, Photo, Preview};
+        let mut pending = FxHashMap::default();
+        assert!(Preview.start_open(pending.entry("a")));
+        assert!(!Editor.start_open(pending.entry("a")));
+        assert!(!Preview.start_open(pending.entry("a")));
+        assert_eq!(pending["a"], Editor);
+        assert!(Photo.start_open(pending.entry("b")));
+        assert!(!Preview.start_open(pending.entry("b")));
+        assert_eq!(pending["b"], Photo);
+        assert!(!Editor.start_open(pending.entry("b")));
+        assert_eq!(pending["b"], Editor);
     }
 
     #[test]

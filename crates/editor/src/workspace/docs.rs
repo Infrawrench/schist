@@ -495,14 +495,11 @@ impl Workspace {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(original) = &original {
-            // A later explicit request can promote a pending filmstrip
-            // preview to a full edit without starting another decode.
-            if self
+            let entry = self
                 .library
                 .pending_backing
-                .insert(original.original.clone(), original.target)
-                .is_some()
-            {
+                .entry(original.original.clone());
+            if !original.target.start_open(entry) {
                 return;
             }
         }
@@ -703,16 +700,17 @@ impl Workspace {
         };
         match result {
             Ok(doc) => {
-                // A capture opens into its development workflow. A PSD/PSB
-                // that happens to contain a RAW-backed layer does not: it is
-                // already an edited document and should reopen undisturbed.
-                let raw_capture = path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .map(str::to_ascii_lowercase)
-                    .is_some_and(|ext| {
-                        schist_codecs_common::raw::RAW_EXTENSIONS.contains(&ext.as_str())
-                    })
+                // File > Open starts development for a new capture. In the
+                // gallery, the inspector exposes development without putting
+                // a modal in the way of browsing from one RAW to the next.
+                let raw_capture = original.is_none()
+                    && path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .map(str::to_ascii_lowercase)
+                        .is_some_and(|ext| {
+                            schist_codecs_common::raw::RAW_EXTENSIONS.contains(&ext.as_str())
+                        })
                     && doc
                         .active_layer
                         .and_then(|id| doc.tree.find(id))
@@ -772,6 +770,15 @@ impl Workspace {
             return;
         };
         self.heif_download = true;
+        // The first decode consumed the preview request. Keep the retry
+        // subject to the same navigation checks throughout the download.
+        let preview = original.as_ref().and_then(|request| {
+            (request.target == GalleryTarget::Preview)
+                .then(|| photo_view::PhotoSource::Local(request.original.clone()))
+        });
+        if let Some(source) = &preview {
+            self.photo_view.requested = Some(source.clone());
+        }
         self.status = tf!("workspace.docs.heic_downloading", version = managed.version).into();
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -794,6 +801,15 @@ impl Workspace {
                 .await;
             this.update(cx, |ws, cx| {
                 ws.heif_download = false;
+                if let Some(source) = preview {
+                    if ws.photo_view.requested.as_ref() != Some(&source) {
+                        cx.notify();
+                        return;
+                    }
+                    if installed.is_err() {
+                        ws.photo_view.requested = None;
+                    }
+                }
                 match (installed, original) {
                     (Ok(()), Some(request)) => {
                         ws.open_gallery_photo(request.original, request.target, cx)

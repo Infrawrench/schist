@@ -26,6 +26,9 @@ Development layout, Schist respects its display and inspector settings.
   one undoable edit. Click a value to type it, then press **Enter** to commit
   or **Tab** to move to the next field. The reset button restores one group.
   **More** opens additional adjustment controls.
+- With a RAW capture layer selected, **Camera Raw Development** opens its
+  original development settings. You can browse RAW photos in the filmstrip
+  without opening the dialog for each shot.
 - For a geotagged photo, scroll to the end of any inspector tab. Drag the
   map to pan or scroll over it to zoom. Click the place name or the diagonal
   arrows to open a larger map centered on the shot. Use the pin to recenter
@@ -37,9 +40,9 @@ history. Choosing an editing tool reveals its controls. Hand, Zoom, and Grid
 hide them again.
 
 In Photos, **Buckets** lists the gallery's existing local and Schist Cloud
-buckets. Smart buckets keep their rules and star marker. Clicking a bucket
-opens that bucket in the gallery, where its membership and rules are managed;
-opening a photo for editing returns to the photo workspace.
+buckets. Smart buckets keep their rules and star marker. Click a bucket
+to manage its membership and rules in the gallery. Opening a photo for
+editing returns to the photo workspace.
 **Open Documents** lists the actual editor tabs. When working outside a
 gallery, the filmstrip shows those tabs too. Schist can release an untouched
 filmstrip preview when another photo finishes loading. Photos you explicitly

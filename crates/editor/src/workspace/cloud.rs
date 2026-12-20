@@ -1743,12 +1743,7 @@ impl Workspace {
         let handle = c.handle.clone();
         let sender = self.cloud.sender.clone();
         let epoch = self.cloud.epoch;
-        if self
-            .cloud
-            .opening
-            .insert(asset.id.clone(), target)
-            .is_some()
-        {
+        if !target.start_open(self.cloud.opening.entry(asset.id.clone())) {
             return;
         }
         self.cloud.message = tf!("cloud.status.opening", name = asset.name);
