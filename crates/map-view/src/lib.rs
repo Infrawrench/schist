@@ -792,7 +792,10 @@ mod tests {
             Bounds::new(point(px(16.), px(25.)), size(px(240.), px(140.))),
             2.,
         );
-        assert_eq!(sidebar.window_at(fix.0, fix.1), (136., 95.));
+        let (x, y) = sidebar.window_at(fix.0, fix.1);
+        // The tile origin snaps to a physical pixel to prevent visible seams.
+        let tolerance = 0.5 / sidebar.scale;
+        assert!((x - 136.).abs() <= tolerance && (y - 95.).abs() <= tolerance);
         assert!(sidebar.wheel(300., (136., 95.)));
         let zoom = sidebar.zoom;
         sidebar.begin_drag((137., 94.), false);
