@@ -12,8 +12,8 @@ pub fn support_link(cx: &mut Context<Workspace>) -> impl IntoElement {
         .flex_none()
         .cursor_pointer()
         .text_size(px(ui::metrics().small_text))
-        .text_color(gpui::rgb(palette().accent))
-        .hover(|style| style.text_color(gpui::rgb(palette().accent_hover)))
+        .text_color(gpui::rgb(palette().link))
+        .hover(|style| style.underline())
         // The browser fonts do not contain emoji. Draw the purple heart
         // as an icon so the support control looks the same on every target.
         .child(schist_ui::icon("heart", 14.0, 0xA855F7))

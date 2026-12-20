@@ -66,17 +66,17 @@ const GALLERY_LIGHT: GalleryPalette = GalleryPalette {
     chrome_edge: 0xC9C9C0,
     tray_bg: 0xE3E3DC,
     sidebar_selected: 0xCFE0F2,
-    header: 0x2A5DB0,
+    header: 0x245697,
     text: 0x2B2B2B,
-    text_dim: 0x7A7A72,
+    text_dim: 0x585855,
     cell_edge: 0xDDDDDD,
     cell_hover: 0xB9CBE0,
     select_border: 0x4A90D9,
     select_fill: 0xE8F0FB,
     button_bg: 0xF7F7F2,
     button_hover: 0xFFFFFF,
-    green: 0x5C9E31,
-    green_hover: 0x6DB33F,
+    green: 0x387624,
+    green_hover: 0x418426,
 };
 
 /// The same room with the lights down — Lightroom's greys.
@@ -86,17 +86,17 @@ const GALLERY_DARK: GalleryPalette = GalleryPalette {
     chrome_edge: 0x1C1C1C,
     tray_bg: 0x282828,
     sidebar_selected: 0x3A4A5C,
-    header: 0x7FB0E8,
+    header: 0x8AC5FF,
     text: 0xD8D8D8,
-    text_dim: 0x8F8F8A,
+    text_dim: 0xB9B9B6,
     cell_edge: 0x3A3A3A,
     cell_hover: 0x55708C,
     select_border: 0x4A90D9,
     select_fill: 0x2C3A4A,
     button_bg: 0x383838,
     button_hover: 0x444444,
-    green: 0x5C9E31,
-    green_hover: 0x6DB33F,
+    green: 0x387624,
+    green_hover: 0x418426,
 };
 
 pub fn pal() -> &'static GalleryPalette {

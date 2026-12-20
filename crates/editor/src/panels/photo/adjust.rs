@@ -183,8 +183,8 @@ fn row(
     };
     let light = schist_ui::is_light();
     let colors = TrackColors {
-        track: if light { 0xc4c4c4 } else { 0x494949 },
-        fill: if light { 0x767676 } else { 0xa0a0a0 },
+        track: if light { 0xb4b4b4 } else { 0x626262 },
+        fill: if light { 0x686868 } else { 0xbababa },
     };
     let track = Slider::new(
         SharedString::from(format!("track-{id}")),
