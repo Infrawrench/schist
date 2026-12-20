@@ -4,7 +4,7 @@ use anyhow::{ensure, Result};
 use schist_cloud::{
     self as remote,
     gallery::Workflow,
-    workflows::{merge, Libraries},
+    workflows::{merge, same_data, same_libraries, Libraries},
 };
 use schist_i18n::{t, tf};
 use serde::{Deserialize, Serialize};
@@ -129,10 +129,10 @@ impl Workspace {
                     base.insert(workflow.kind.clone(), workflow.data);
                     applied.insert(workflow.kind, value);
                 }
-                if applied != local {
+                if !same_libraries(&applied, &local) {
                     self.apply_workflows(&applied)?;
                 }
-                if applied != base {
+                if !same_libraries(&applied, &base) {
                     self.cloud_workflows_changed();
                 }
                 if let Some(key) = &self.cloud.workflows.key {
@@ -225,7 +225,7 @@ async fn sync(
                 revision: existing.map_or(0, |w| w.revision),
                 data,
             };
-            if existing.is_some_and(|w| w.data == workflow.data) {
+            if existing.is_some_and(|w| same_data(&w.data, &workflow.data)) {
                 saved.push(workflow);
                 continue;
             }
