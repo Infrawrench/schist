@@ -41,7 +41,7 @@ objc2-ui-kit = { version = "0.3", default-features = false, features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std", "NSAccessibility", "NSWorkspace",
-    "NSAccessibilityProtocols", "NSCell", "NSColor", "NSControl", "NSEvent", "NSFont", "NSResponder",
+    "NSAccessibilityProtocols", "NSCell", "NSColor", "NSControl", "NSEvent", "NSFont", "NSGraphics", "NSResponder",
     "NSText", "NSTextField", "NSTextInputClient", "NSTextView", "NSView", "NSWindow",
 ] }
 

@@ -8,8 +8,8 @@ use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSAccessibility, NSColor, NSControl, NSControlTextEditingDelegate, NSEvent,
-    NSEventModifierFlags, NSFont, NSText, NSTextAlignment, NSTextDelegate, NSTextField,
-    NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSView,
+    NSEventModifierFlags, NSFocusRingType, NSFont, NSText, NSTextAlignment, NSTextDelegate,
+    NSTextField, NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSView,
 };
 use objc2_foundation::{
     NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize, NSString,
@@ -213,6 +213,9 @@ impl Control {
             unsafe { view.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
             Editor::Line(view)
         };
+        // The outer field already shows focus, including its search
+        // icon and clear button. Avoid a second ring around just the text.
+        editor.view().setFocusRingType(NSFocusRingType::None);
         if let Some(label) = &field.label {
             editor
                 .view()

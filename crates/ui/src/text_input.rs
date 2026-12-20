@@ -121,6 +121,7 @@ pub struct TextInput {
     multiline: bool,
     label: Option<SharedString>,
     placeholder: Option<SharedString>,
+    leading_icon: Option<&'static str>,
     suffix: Option<SharedString>,
     align_end: bool,
     colors: Option<TextInputColors>,
@@ -148,6 +149,7 @@ impl TextInput {
             multiline: false,
             label: None,
             placeholder: None,
+            leading_icon: None,
             suffix: None,
             align_end: false,
             colors: None,
@@ -232,6 +234,12 @@ impl TextInput {
     /// The localized name a screen reader should announce when editing.
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
+        self
+    }
+
+    /// A symbol inside the field, outside the editable text and selection.
+    pub fn leading_icon(mut self, name: &'static str) -> Self {
+        self.leading_icon = Some(name);
         self
     }
 
@@ -474,6 +482,9 @@ impl RenderOnce for TextInput {
         }
         if self.active && self.caret_on && !native {
             content = content.child(caret(layout, cursor, colors.text, self.align_end));
+        }
+        if let Some(name) = self.leading_icon {
+            el = el.child(crate::icon(name, m.text + 4., colors.placeholder));
         }
         el = el.child(content);
         if let Some(suffix) = self.suffix {
