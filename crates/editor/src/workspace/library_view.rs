@@ -1,6 +1,6 @@
 //! The gallery view, laid out the way Picasa laid out its library: a
 //! folder list on the left, a grid of thumbnails grouped under blue
-//! folder headers, and a tray along the bottom with the green action
+//! folder headers, and a tray along the bottom with the blue Edit
 //! button and the thumbnail-size slider.
 //!
 //! The chrome — palette, strip, tray, sidebar rows, grid frame, cells —
@@ -342,41 +342,25 @@ pub(super) fn search_offer_needed(ws: &Workspace) -> bool {
     !schist_neural::embed::ready() && !search_models_downloading(ws)
 }
 
-/// The search box: type a description, photos rank by it. Takes the
-/// keyboard while active (the key context flips to text entry, so
-/// letters stop being tool shortcuts). Without the two Search models it
-/// is a doorway to Manage Models instead of a lie.
-/// What sits in the middle of the top strip: the search box once photo
-/// search can run, and before that the offer to install it — a single
-/// button for both models, which becomes a progress bar while they
-/// download and gives way to the box when they land.
+/// Local text and location search work without a download. Semantic
+/// search is an optional addition, so keep the field in place throughout.
 fn search_slot(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyElement {
-    if schist_neural::embed::ready() {
-        return search_box(ws, cx).into_any_element();
-    }
-    let offer = if search_models_downloading(ws) {
-        search_download_progress(ws).into_any_element()
-    } else {
-        gallery_button(
-            t("library.strip.enable_search"),
-            false,
-            |ws, _w, cx| ws.open_modal(Modal::SearchModels, cx),
-            cx,
-        )
-        .into_any_element()
-    };
-    if ws.library.people.is_empty() {
-        return offer;
-    }
-    // Without the towers the box still searches names and places, so
-    // once anyone has been named it is worth having beside the offer.
+    let offer = search_offer_needed(ws);
+    let downloading = search_models_downloading(ws);
     div()
         .flex()
-        .flex_row()
         .items_center()
-        .gap_2()
+        .gap_1()
         .child(search_box(ws, cx))
-        .child(offer)
+        .children(offer.then(|| {
+            schist_ui::IconButton::new("gallery-search-models", "photo-discover")
+                .size(30.)
+                .icon_size(17.)
+                .color(pal().header)
+                .tooltip(t("library.strip.enable_search"), None)
+                .on_click(cx.listener(|ws, _, _, cx| ws.open_modal(Modal::SearchModels, cx)))
+        }))
+        .children(downloading.then(|| search_download_progress(ws)))
         .into_any_element()
 }
 
@@ -427,13 +411,9 @@ fn search_download_progress(ws: &Workspace) -> impl IntoElement {
         .child(ProgressBar::new(ratio).colors(chrome::track_colors()))
 }
 
-/// The box itself, which only exists once the models behind it do —
-/// `search_slot` is what decides that.
 fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     let (indexed, total) = ws.library.index_progress();
-    let placeholder: SharedString = if !schist_neural::embed::ready() {
-        t("library.search.placeholder_people_places").into()
-    } else if indexed < total {
+    let placeholder: SharedString = if schist_neural::embed::ready() && indexed < total {
         tf!(
             "library.search.placeholder_indexing",
             indexed = indexed,
@@ -901,6 +881,7 @@ fn bucket_row(
                 Some(index)
             };
             ws.library.folder_filter = None;
+            ws.retain_gallery_selection();
             cx.notify();
         })
         .on_mouse_down(
@@ -959,6 +940,7 @@ fn sidebar_row(
             ws.close_similar_review();
             ws.library.folder_filter = filter.clone();
             ws.library.bucket_filter = None;
+            ws.retain_gallery_selection();
             cx.notify();
         })
         .children(root.clone().map(|menu_root| {
@@ -1054,13 +1036,6 @@ pub(super) fn gallery_sections(
             // while viewing a bucket, it was ranked within the bucket;
             // the strip also keeps to the bucket's current contents,
             // so a photo removed by hand leaves at once.
-            let by_path: FxHashMap<&PathBuf, &super::library::Entry> = ws
-                .library
-                .sections
-                .iter()
-                .flat_map(|s| s.entries.iter())
-                .map(|e| (&e.path, e))
-                .collect();
             let bucket = ws
                 .library
                 .bucket_filter
@@ -1069,7 +1044,7 @@ pub(super) fn gallery_sections(
             let entries: Vec<super::library::Entry> = results
                 .iter()
                 .filter(|(path, _)| scope.as_ref().is_none_or(|s| s.contains(path)))
-                .filter_map(|(path, _)| by_path.get(path).map(|e| (*e).clone()))
+                .filter_map(|(path, _)| ws.library.entry_of(path).cloned())
                 .filter(|e| ws.library.passes_map(&e.path))
                 .collect();
             let mut parts = vec![match bucket {
@@ -1210,6 +1185,7 @@ fn map_pick(ws: &mut Workspace, photos: &[MapPhoto], open: bool, cx: &mut Contex
     };
     match first {
         MapPhoto::Local(entry) => {
+            ws.library.search.active = false;
             ws.library.map_photos = photos
                 .iter()
                 .filter_map(|p| match p {
@@ -1223,6 +1199,7 @@ fn map_pick(ws: &mut Workspace, photos: &[MapPhoto], open: bool, cx: &mut Contex
             }
         }
         MapPhoto::Cloud(asset) => {
+            ws.cloud.search.active = false;
             ws.cloud.map_photos = photos.iter().map(MapPhoto::key).collect();
             ws.cloud_select_single(asset.id.clone());
             if open {
@@ -1849,6 +1826,7 @@ fn cell_element(
         },
     )
     .on_press(cx, move |ws, ev: &chrome::Press, _w, cx| {
+        ws.library.search.active = false;
         let path = click_path.clone();
         if ev.modifiers.platform || ev.modifiers.control {
             // ⌘-click: in or out, keeping the rest.
@@ -1870,6 +1848,7 @@ fn cell_element(
     .on_mouse_down(
         MouseButton::Right,
         cx.listener(move |ws, ev: &MouseDownEvent, _w, cx| {
+            ws.library.search.active = false;
             // Right-click acts on the selection when it lands in
             // it, on this photo alone otherwise.
             if !ws.library.is_selected(&context_path) {

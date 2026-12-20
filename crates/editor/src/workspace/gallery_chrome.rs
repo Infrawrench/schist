@@ -2,9 +2,9 @@
 use super::*;
 pub use schist_gallery_ui::*;
 use schist_i18n::{t, tn};
-use schist_ui::ProgressBar;
 #[cfg(not(target_arch = "wasm32"))]
-use schist_ui::{Button, ButtonColors, IconButton};
+use schist_ui::IconButton;
+use schist_ui::{Button, ButtonColors, ProgressBar};
 pub type GridAccess = schist_gallery_ui::GridAccess<Workspace>;
 pub type MenuAction = schist_gallery_ui::MenuAction<Workspace>;
 
@@ -68,93 +68,132 @@ pub fn top_strip(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyEl
     }
     let has_doc = ws.doc.is_some();
     let cloud = ws.cloud.show;
-    let strip = div()
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        // Wraps rather than clips: a phone is narrower than the row.
-        .flex_wrap()
-        .min_h(px(38.0))
-        .flex_none()
-        .px_2()
-        .py_1()
-        .bg(ws.backdrop.tint(pal().chrome_bg))
-        .border_b_1()
-        .border_color(gpui::rgb(pal().chrome_edge))
-        .child(gallery_button(
+    let separator = || {
+        div()
+            .flex_none()
+            .w(px(1.))
+            .h(px(24.))
+            .mx(px(6.))
+            .bg(gpui::rgb(pal().chrome_edge))
+    };
+    let tools = || div().flex().flex_1().items_center().gap(px(2.));
+    let left = tools()
+        .child(toolbar_tool(
+            "gallery-import",
+            "photo-save",
             t("library.strip.import"),
-            true,
+            false,
             strip_actions::import,
             cx,
         ))
-        .child(gallery_button(
+        .child(toolbar_tool(
+            "gallery-folder",
+            "group-new",
             t("library.strip.add_folder"),
             false,
             strip_actions::add_folder,
             cx,
         ))
-        .child(gallery_button(
-            t("common.refresh"),
-            false,
-            strip_actions::refresh,
-            cx,
-        ))
-        .child(gallery_button(
+        .child(toolbar_tool(
+            "gallery-camera",
+            "photo-camera",
             t("tethered.title"),
             false,
             strip_actions::tethered,
             cx,
+        ))
+        .child(separator())
+        .child(toolbar_tool(
+            "gallery-refresh",
+            "refresh",
+            t("common.refresh"),
+            false,
+            strip_actions::refresh,
+            cx,
         ));
     #[cfg(not(target_arch = "wasm32"))]
-    let strip = strip.children(
+    let left = left.children(
         (!cloud && ws.library.video.is_none())
             .then(|| super::library_culling::toolbar_button(ws, cx)),
     );
-    let strip = strip.children(cloud.then(|| super::cloud_gallery::toolbar(ws, cx)));
-    let strip = strip.child(div().flex_grow());
-    let strip = if cloud {
-        strip
+    let left = left.children(cloud.then(|| super::cloud_gallery::toolbar(ws, cx)));
+
+    let middle = div().flex().items_center().justify_center().gap_2();
+    let middle = if cloud {
+        middle
             .children(super::cloud_view::filter_chip(ws, cx))
             .child(super::cloud_view::search_box(ws, cx))
     } else {
         #[cfg(not(target_arch = "wasm32"))]
         {
-            super::library_view::local_strip_search(strip, ws, cx)
+            super::library_view::local_strip_search(middle, ws, cx)
         }
         #[cfg(target_arch = "wasm32")]
         {
-            strip
+            middle
         }
     };
-    strip
-        .child(div().flex_grow())
-        .child(gallery_button(
+    let right = tools()
+        .justify_end()
+        .child(toolbar_tool(
+            "gallery-settings",
+            "settings",
             t("library.strip.settings"),
             false,
             strip_actions::settings,
             cx,
         ))
-        .child(gallery_button(
+        .child(separator())
+        .child(toolbar_tool(
+            "gallery-open",
+            "folder",
             t("common.open_ellipsis"),
             false,
             crate::keymap::open_file_dialog,
             cx,
         ))
-        .child(gallery_button(
+        .child(toolbar_tool(
+            "gallery-new",
+            "photo-new",
             t("library.strip.new_file"),
             false,
             strip_actions::new_file,
             cx,
         ))
         .children((has_doc || cfg!(target_arch = "wasm32")).then(|| {
-            gallery_button(
+            toolbar_tool(
+                "gallery-back",
+                "photo-editor",
                 t("library.strip.back_to_editing"),
                 false,
                 strip_actions::back_to_editor,
                 cx,
             )
-        }))
+        }));
+
+    let top = if schist_ui::is_light() {
+        0xf6f6f3
+    } else {
+        0x363636
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap_2()
+        .flex_wrap()
+        .flex_none()
+        .px_2()
+        .py_1()
+        .bg(gpui::linear_gradient(
+            180.,
+            gpui::linear_color_stop(ws.backdrop.tint(top), 0.),
+            gpui::linear_color_stop(ws.backdrop.tint(pal().chrome_bg), 1.),
+        ))
+        .border_b_1()
+        .border_color(gpui::rgb(pal().chrome_edge))
+        .child(left)
+        .child(middle)
+        .child(right)
         .into_any_element()
 }
 
@@ -319,7 +358,7 @@ pub type TrayAction = Box<dyn Fn(&mut Workspace, &mut Window, &mut Context<Works
 /// What the tray says about the current selection and library, in
 /// either room.
 pub struct TrayInfo {
-    /// The green Edit button's action, when one photo leads.
+    /// The blue Edit button's action, when one photo leads.
     pub edit: Option<TrayAction>,
     /// A second button beside Edit — the cloud's Download….
     pub extra: Option<(&'static str, TrayAction)>,
@@ -332,7 +371,7 @@ pub struct TrayInfo {
     pub count: String,
 }
 
-/// The bottom tray: selection details and the green Edit button on the
+/// The bottom tray: selection details and the blue Edit button on the
 /// left, the photo count and size slider on the right.
 pub fn tray(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     let info = if ws.cloud.show {
@@ -362,7 +401,25 @@ pub fn tray(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement
         .border_t_1()
         .border_color(gpui::rgb(pal().chrome_edge))
         .children(info.edit.map(|edit| {
-            gallery_button(t("common.edit"), true, move |ws, w, cx| edit(ws, w, cx), cx)
+            Button::bare("gallery-edit")
+                .colors(ButtonColors {
+                    bg: Some(0x0767d5),
+                    hover: 0x005cbd,
+                    text: 0xffffff,
+                    border: None,
+                })
+                .h(px(27.))
+                .min_w(px(76.))
+                .gap(px(6.))
+                .rounded(px(7.))
+                .font_weight(gpui::FontWeight::MEDIUM)
+                .child(schist_ui::icon("photo-adjust", 15., 0xffffff))
+                .child(
+                    div()
+                        .text_color(gpui::rgb(0xffffff))
+                        .child(t("common.edit")),
+                )
+                .on_click(cx.listener(move |ws, _, w, cx| edit(ws, w, cx)))
         }))
         .children(
             info.extra.map(|(label, act)| {
@@ -372,6 +429,8 @@ pub fn tray(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement
         .children(slideshow_button(ws, cx))
         .children(info.name.map(|name| {
             div()
+                .min_w_0()
+                .truncate()
                 .text_size(px(12.0))
                 .text_color(gpui::rgb(pal().text))
                 .child(name)
@@ -384,6 +443,8 @@ pub fn tray(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement
         }))
         .children(info.notes.into_iter().map(|note| {
             div()
+                .min_w_0()
+                .truncate()
                 .text_size(px(11.0))
                 .text_color(gpui::rgb(pal().text_dim))
                 .child(note)

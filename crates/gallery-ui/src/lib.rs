@@ -336,6 +336,94 @@ impl GridScroll {
 /// one implementation without either capturing anything.
 pub type GridAccess<T> = fn(&mut T) -> &mut GridScroll;
 
+/// The toolbar and the filter trigger collapse to the same icon sizes.
+/// Keep the full localized label available even in a narrow window.
+#[derive(gpui::IntoElement)]
+struct ToolbarTool {
+    button: Button,
+    icon: &'static str,
+    label: &'static str,
+    active: bool,
+}
+
+impl gpui::RenderOnce for ToolbarTool {
+    fn render(self, window: &mut Window, _: &mut gpui::App) -> impl IntoElement {
+        let touch = schist_ui::touch();
+        let labels = !touch && window.viewport_size().width >= px(1080.);
+        let color = if self.active {
+            schist_ui::palette().accent_text
+        } else {
+            pal().text
+        };
+        self.button
+            .colors(ButtonColors {
+                bg: None,
+                hover: if schist_ui::is_light() {
+                    0xd8d8d4
+                } else {
+                    pal().button_hover
+                },
+                text: color,
+                border: None,
+            })
+            .active(self.active)
+            // A repeated tooltip can obscure the label and the filter
+            // popover. Only icons and long translations need one.
+            .when(!labels || self.label.chars().count() > 16, |d| {
+                d.tooltip(self.label, None)
+            })
+            .flex_col()
+            .gap(px(2.))
+            .rounded(px(6.))
+            .px(px(if labels { 8. } else { 5. }))
+            .min_w(px(if labels {
+                54.
+            } else if touch {
+                42.
+            } else {
+                32.
+            }))
+            .max_w(px(118.))
+            .h(px(if labels {
+                46.
+            } else if touch {
+                42.
+            } else {
+                34.
+            }))
+            .child(schist_ui::icon(
+                self.icon,
+                if labels || touch { 20. } else { 18. },
+                color,
+            ))
+            .when(labels, |d| {
+                d.child(
+                    div()
+                        .truncate()
+                        .text_size(px(11.))
+                        .line_height(px(14.))
+                        .child(self.label.trim_end_matches('…')),
+                )
+            })
+    }
+}
+
+pub fn toolbar_tool<T: 'static>(
+    id: &'static str,
+    icon: &'static str,
+    label: &'static str,
+    active: bool,
+    action: impl Fn(&mut T, &mut Window, &mut Context<T>) + 'static,
+    cx: &mut Context<T>,
+) -> impl IntoElement {
+    ToolbarTool {
+        button: Button::bare(id).on_click(cx.listener(move |host, _, w, cx| action(host, w, cx))),
+        icon,
+        label,
+        active,
+    }
+}
+
 pub fn gallery_button<T: 'static>(
     label: impl Into<SharedString>,
     green: bool,
@@ -415,12 +503,15 @@ pub fn search_field<T: GalleryHost>(
             }),
         )
         .placeholder(placeholder)
+        .label(t("common.search"))
+        .leading_icon("search")
         .caret_on(caret_on)
         .colors(text_input_colors())
-        .w(px(260.0))
-        .h(px(24.0))
+        .w(px(268.0))
+        .min_w_0()
+        .h(px(if schist_ui::touch() { 34. } else { 29. }))
         .px_2()
-        .rounded_md()
+        .rounded(px(8.))
         .on_focus(cx.listener(move |ws, press: &TextPress, _w, cx| {
             // `focus` is what opens the box for typing; the press then
             // says where in the text the caret goes.

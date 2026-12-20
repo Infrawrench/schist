@@ -1284,6 +1284,7 @@ fn cloud_cell(
         })
     })
     .on_press(cx, move |ws, ev: &chrome::Press, _w, cx| {
+        ws.cloud.search.active = false;
         let id = click.id.clone();
         if ev.modifiers.platform || ev.modifiers.control {
             // ⌘-click: in or out, keeping the rest.
@@ -1305,6 +1306,7 @@ fn cloud_cell(
     .on_mouse_down(
         MouseButton::Right,
         cx.listener(move |ws, ev: &MouseDownEvent, _w, cx| {
+            ws.cloud.search.active = false;
             // Right-click acts on the selection when it lands in
             // it, on this photo alone otherwise.
             if !ws.cloud_is_selected(&context) {

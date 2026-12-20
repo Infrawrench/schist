@@ -52,14 +52,14 @@ opens it from anywhere; the same key closes it again. While it is up the
 menu bar swaps to the gallery's own menus — on macOS the system bar, in
 the window elsewhere, both built from the same description.
 
-The layout is Picasa's: a folder list on the left, a grid of thumbnails
-grouped under blue per-folder headers, and a tray along the bottom with
-the green Edit button, the selected file's name, the photo count and the
-thumbnail-size slider. It keeps its own quieter palette rather than the
-panel chrome, but follows the theme choice: the light theme gets
-Picasa's warm white lightbox, the dark theme a Lightroom-grey version of
-the same room — opening the gallery from a dark editor must not be a
-flashbang.
+The toolbar groups import and capture controls on the left, search in the
+middle, and settings and file actions on the right. In narrow windows, hover
+over an icon to see its label. On a phone, tap **⋯** to reach more actions.
+
+Select a thumbnail to see its filename and the blue **Edit** button at the
+bottom left. The tray also shows the photo count and thumbnail-size slider.
+The grid and sidebar follow the light or dark theme. On macOS the gallery
+background defaults to 83% opacity. Photos stay opaque.
 
 The sidebar's **Group by** chips arrange the grid three ways — **Date**
 (the default: capture months, newest first, from EXIF DateTimeOriginal
@@ -497,13 +497,15 @@ Catalog validation checks keys, placeholders, locale aliases, and font coverage.
 
 ## Search
 
-Until the models are installed the box is not a box at all but a
-single button, **Enable photo search…**, since one model without the
-other searches nothing. It opens a dialog naming both, their sizes and
-their licences, with the plain fact that they run locally and no photo
-leaves the machine; agreeing starts the download, which reports itself
-as a progress bar in the top strip, and the search box takes its place
-the moment both have landed.
+On desktop, type in **Search photos** to find a filename, variant name,
+caption, keyword, person or place. You can combine words from the filename
+and caption. Filename search works as soon as the folder scan finishes,
+even while Schist is still reading photo metadata.
+
+For visual search, click the sparkles beside the field. On a phone, choose
+**⋯** → **Enable Photo Search…**. The dialog lists both
+models, their sizes and licences. If you agree, the toolbar shows the
+download progress. Both models run locally and photos stay on your device.
 
 The box in the gallery's top strip searches photos by what is *in*
 them: type "dog on a beach" and the grid becomes one strip ranked by

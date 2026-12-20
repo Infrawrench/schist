@@ -8,7 +8,7 @@ use gpui::{
 };
 use schist_gallery::culling::{ColourLabel, CullEdit, CullFilter, CullFlag, PhotoCulling};
 use schist_i18n::t;
-use schist_ui::{Button, ButtonColors, Chip, Popover};
+use schist_ui::{Button, Chip, Popover};
 
 pub fn shortcut(key: &str) -> Option<CullEdit> {
     Some(match key {
@@ -122,43 +122,36 @@ pub fn toolbar<T: 'static>(
     div()
         .relative()
         .flex_none()
-        .child(
-            Button::new("cull-controls-toggle", t("menu.filter"))
-                .colors(ButtonColors {
-                    bg: Some(pal().button_bg),
-                    hover: pal().button_hover,
-                    text: pal().text,
-                    border: Some(pal().chrome_edge),
-                })
-                .rounded_md()
-                .active(active)
-                .child(schist_ui::icon(
-                    "chevron-down",
-                    11.0,
-                    if active {
-                        schist_ui::palette().accent_text
-                    } else {
-                        pal().text
-                    },
-                ))
-                .on_click(cx.listener(move |host, _, _, cx| toggle(host, cx))),
-        )
+        .child(crate::toolbar_tool(
+            "cull-controls-toggle",
+            "filter",
+            t("menu.filter"),
+            active,
+            move |host, _, cx| toggle(host, cx),
+            cx,
+        ))
         .children(content.map(|content| {
             gpui::deferred(
-                div().absolute().left_0().top(px(30.0)).size_0().child(
-                    gpui::anchored().snap_to_window_with_margin(px(8.0)).child(
-                        Popover::new("cull-controls-popover")
-                            .in_flow()
-                            .w(px(if state.compact { 300.0 } else { 680.0 }))
-                            .p_2()
-                            .on_dismiss(cx.listener(move |host, _, _, cx| {
-                                dismiss(host, cx);
-                                // Consume the trigger press too, so it cannot reopen.
-                                cx.stop_propagation();
-                            }))
-                            .child(content),
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(gpui::relative(1.))
+                    .mt_1()
+                    .size_0()
+                    .child(
+                        gpui::anchored().snap_to_window_with_margin(px(8.0)).child(
+                            Popover::new("cull-controls-popover")
+                                .in_flow()
+                                .w(px(if state.compact { 300.0 } else { 680.0 }))
+                                .p_2()
+                                .on_dismiss(cx.listener(move |host, _, _, cx| {
+                                    dismiss(host, cx);
+                                    // Consume the trigger press too, so it cannot reopen.
+                                    cx.stop_propagation();
+                                }))
+                                .child(content),
+                        ),
                     ),
-                ),
             )
         }))
         .into_any_element()
