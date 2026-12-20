@@ -687,6 +687,9 @@ impl Workspace {
 }
 
 impl schist_gallery_ui::GalleryHost for Workspace {
+    fn caret_on(&self) -> bool {
+        Workspace::caret_on(self)
+    }
     fn reset_caret_phase(&mut self) {
         Workspace::reset_caret_phase(self);
     }

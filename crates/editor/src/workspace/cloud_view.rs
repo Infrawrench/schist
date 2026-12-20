@@ -570,11 +570,9 @@ pub(crate) fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> imp
     } else {
         t("cloud.gallery.connecting").into()
     };
-    let caret_on = ws.caret_on();
     search_field(
-        &ws.cloud.search,
+        ws,
         placeholder,
-        caret_on,
         |ws| &mut ws.cloud.search,
         Workspace::cloud_search_changed,
         |ws, _cx| ws.cloud.search.focus(),

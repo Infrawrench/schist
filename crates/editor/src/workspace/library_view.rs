@@ -428,11 +428,9 @@ fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoEleme
     } else {
         t("library.search.placeholder").into()
     };
-    let caret_on = ws.caret_on();
     search_field(
-        &ws.library.search,
+        ws,
         placeholder,
-        caret_on,
         |ws| &mut ws.library.search,
         Workspace::gallery_search_changed,
         |ws, cx| {

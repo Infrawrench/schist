@@ -388,7 +388,7 @@ pub fn filter_chip<T: 'static>(
         )
 }
 
-/// The search box: a [`LineEdit`] drawn the gallery's way. Takes the
+/// A search box backed by the local or cloud host’s [`LineEdit`]. Takes the
 /// keyboard while active (the key context flips to text entry, so
 /// letters stop being tool shortcuts). `focus` runs on click, `clear`
 /// on the ✕ that appears once there is text.
@@ -397,16 +397,16 @@ pub fn filter_chip<T: 'static>(
 /// so a press can put the caret where it landed and a drag can sweep a
 /// selection out of it.
 pub fn search_field<T: GalleryHost>(
-    edit: &LineEdit,
+    host: &mut T,
     placeholder: SharedString,
-    caret_on: bool,
     field: fn(&mut T) -> &mut LineEdit,
     changed: fn(&mut T, &mut Context<T>),
     focus: impl Fn(&mut T, &mut Context<T>) + 'static,
     clear: impl Fn(&mut T, &mut Context<T>) + 'static,
     cx: &mut Context<T>,
 ) -> impl IntoElement {
-    TextInput::edit("gallery-search", edit)
+    let caret_on = host.caret_on();
+    TextInput::edit("gallery-search", field(host))
         .on_change(
             cx.listener(move |ws, change: &schist_ui::TextChange, _, cx| {
                 change.apply(field(ws));
@@ -1066,6 +1066,7 @@ pub fn menu_frame_at<T: 'static>(
 /// The few host operations shared by local and cloud gallery controls.
 /// Widgets keep their data and callbacks generic over the owning GPUI entity.
 pub trait GalleryHost: Sized + 'static {
+    fn caret_on(&self) -> bool;
     fn reset_caret_phase(&mut self);
     fn gallery_thumb_px(&self) -> f32;
     fn set_gallery_thumb_px(&mut self, size: f32);
