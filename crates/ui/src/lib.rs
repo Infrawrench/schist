@@ -67,7 +67,12 @@ mod layout;
 mod line_edit;
 mod link;
 mod list_item;
-#[cfg(any(target_os = "macos", target_os = "ios", target_arch = "wasm32"))]
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_arch = "wasm32"
+))]
 mod native_input;
 mod number_field;
 mod popover;
@@ -116,11 +121,21 @@ pub type BoolHandler = Box<dyn Fn(&bool, &mut gpui::Window, &mut gpui::App) + 's
 /// Whether a focused text field in this window installs a platform
 /// control. A second input handler would compete for keyboard focus.
 pub fn native_text_fields(_window: &gpui::Window) -> bool {
-    #[cfg(any(target_os = "macos", target_os = "ios", target_arch = "wasm32"))]
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_arch = "wasm32"
+    ))]
     {
         native_input::supported(_window)
     }
-    #[cfg(not(any(target_os = "macos", target_os = "ios", target_arch = "wasm32")))]
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_arch = "wasm32"
+    )))]
     {
         false
     }

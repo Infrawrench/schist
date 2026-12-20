@@ -442,7 +442,12 @@ impl RenderOnce for TextInput {
         if native {
             // Measure the same run to keep growing paragraph boxes stable.
             // Only the system editor draws its contents and handles input.
-            #[cfg(any(target_os = "macos", target_os = "ios", target_arch = "wasm32"))]
+            #[cfg(any(
+                target_os = "macos",
+                target_os = "ios",
+                target_os = "windows",
+                target_arch = "wasm32"
+            ))]
             {
                 let field = crate::native_input::Field {
                     text: text.clone(),

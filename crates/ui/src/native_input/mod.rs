@@ -17,9 +17,15 @@ mod platform;
 #[cfg(target_os = "ios")]
 #[path = "ios.rs"]
 mod platform;
+#[cfg(target_os = "windows")]
+#[path = "windows.rs"]
+mod platform;
 #[cfg(target_arch = "wasm32")]
 #[path = "web.rs"]
 mod platform;
+#[cfg(any(target_os = "windows", test))]
+#[path = "windows/text.rs"]
+mod windows_text;
 
 pub(super) use platform::supported;
 

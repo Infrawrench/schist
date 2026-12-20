@@ -7682,6 +7682,7 @@ dependencies = [
  "schist-i18n",
  "wasm-bindgen",
  "web-sys",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

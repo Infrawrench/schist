@@ -10,11 +10,19 @@ description = "Schist's widget kit: the chrome components the panels and dialogs
 schist-i18n.workspace = true
 gpui.workspace = true
 
-[target.'cfg(any(target_os = "macos", target_os = "ios", target_arch = "wasm32"))'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios", target_os = "windows", target_arch = "wasm32"))'.dependencies]
 futures.workspace = true
 
-[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))'.dependencies]
 raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std", "objc2-core-foundation", "NSGeometry", "NSNotification", "NSRange", "NSString",
