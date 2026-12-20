@@ -1,5 +1,5 @@
-//! Page-relative ruler ticks. Positions use the pasteboard transform;
-//! raster zoom, resolution and pan never enter this calculation.
+//! Ruler ticks in page units or whole image pixels. Each view provides
+//! its own origin and zoom, relative to the canvas edge.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RulerUnit {
@@ -43,27 +43,37 @@ pub struct Tick {
     pub label: Option<String>,
 }
 
-/// Major ticks stay at least 64 pixels apart; four minor ticks divide
-/// each interval. Integer tick indices keep negative coordinates and
-/// fractional units stable without accumulating floating-point steps.
+/// Page-relative units, measured from the active page's trim.
 pub fn ticks(origin: f32, scale: f32, extent: f32, unit: RulerUnit) -> Vec<Tick> {
+    axis_ticks(origin, f64::from(scale) * unit.points(), extent, false)
+}
+
+/// Document pixels at the raster canvas zoom. At high magnification
+/// even the smallest tick still represents a whole pixel.
+pub fn pixel_ticks(origin: f32, zoom: f32, extent: f32) -> Vec<Tick> {
+    axis_ticks(origin, f64::from(zoom), extent, true)
+}
+
+/// Major ticks stay at least 64 pixels apart. Integer tick indices keep
+/// negative coordinates and fractional units stable across long pans.
+fn axis_ticks(origin: f32, pixels: f64, extent: f32, whole: bool) -> Vec<Tick> {
     if !origin.is_finite()
-        || !scale.is_finite()
-        || scale <= 0.0
+        || !pixels.is_finite()
+        || pixels <= 0.0
         || !extent.is_finite()
         || extent <= 0.0
     {
         return Vec::new();
     }
-    let pixels = f64::from(scale) * unit.points();
-    let required = 64.0 / pixels;
+    let required = (64.0 / pixels).max(if whole { 1.0 } else { 0.0 });
     let power = 10f64.powf(required.log10().floor());
     let major = [1.0, 2.0, 5.0, 10.0]
         .into_iter()
         .map(|multiple| multiple * power)
         .find(|step| *step >= required)
         .unwrap_or(power * 10.0);
-    let minor = major / 5.0;
+    let divisions = if whole { major.min(5.0) } else { 5.0 };
+    let minor = major / divisions;
     let first = (-f64::from(origin) / (minor * pixels)).ceil();
     let count = ((f64::from(extent) / (minor * pixels)).ceil() as usize).saturating_add(1);
     let digits = (-major.log10().floor()).max(0.0) as usize;
@@ -78,7 +88,7 @@ pub fn ticks(origin: f32, scale: f32, extent: f32, unit: RulerUnit) -> Vec<Tick>
             Some(Tick {
                 offset: offset as f32,
                 value,
-                label: (index.rem_euclid(5.0) == 0.0).then(|| {
+                label: (index.rem_euclid(divisions) == 0.0).then(|| {
                     format!(
                         "{:.*}",
                         digits.min(6),
@@ -113,6 +123,29 @@ mod tests {
                         .windows(2)
                         .all(|pair| pair[1].offset - pair[0].offset >= 63.99));
                     assert!(major.windows(2).all(|pair| pair[0].label != pair[1].label));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn image_ticks_stay_on_pixel_boundaries_and_follow_the_canvas_origin() {
+        for zoom in [0.001, 0.25, 1., 15., 40., 64., 128.] {
+            for origin in [-824.5, 0., 113.5] {
+                let marks = pixel_ticks(origin, zoom, 1000.);
+                assert!(!marks.is_empty());
+                for mark in &marks {
+                    assert_eq!(mark.value.fract(), 0.);
+                    assert!((mark.offset - (origin + mark.value as f32 * zoom)).abs() < 0.001);
+                }
+                let labels: Vec<_> = marks.iter().filter(|tick| tick.label.is_some()).collect();
+                assert!(labels
+                    .windows(2)
+                    .all(|p| p[1].offset - p[0].offset >= 63.99));
+                if origin >= 0. {
+                    assert!(labels
+                        .iter()
+                        .any(|m| m.offset == origin && m.label.as_deref() == Some("0")));
                 }
             }
         }
