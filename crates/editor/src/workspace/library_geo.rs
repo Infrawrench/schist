@@ -1,6 +1,6 @@
 //! Shared interactive map surface for the editor and gallery.
 use super::*;
-use gpui::{prelude::FluentBuilder as _, AppContext as _, StatefulInteractiveElement as _};
+use gpui::prelude::FluentBuilder as _;
 use schist_i18n::t;
 pub use schist_map_view::*;
 

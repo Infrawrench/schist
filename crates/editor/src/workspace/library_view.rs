@@ -14,10 +14,7 @@ use super::gallery_chrome::{
     GroupBy, PressExt as _, TrayInfo,
 };
 use super::*;
-use gpui::{
-    img, prelude::FluentBuilder as _, AppContext as _, StatefulInteractiveElement as _,
-    StyledImage as _,
-};
+use gpui::{img, AppContext as _, StatefulInteractiveElement as _, StyledImage as _};
 use schist_i18n::{t, tf, tn};
 use schist_ui::{
     menu_separator, Badge, Button, ButtonColors, Chip, Divider, Link, ListItem, MenuItem,
