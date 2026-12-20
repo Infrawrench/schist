@@ -173,7 +173,7 @@ pub(super) struct Control {
     editor: Editor,
     // AppKit's delegate references are weak.
     _delegate: Retained<Delegate>,
-    last: Option<(gpui::SharedString, std::ops::Range<usize>)>,
+    last: super::Previous,
 }
 
 impl Control {
@@ -266,7 +266,7 @@ impl Control {
             };
             NSRect::new(
                 NSPoint::new(pixels(b.left()), y),
-                NSSize::new(pixels(b.size.width), pixels(b.size.height)),
+                NSSize::new(pixels(b.size.width).max(0.), pixels(b.size.height).max(0.)),
             )
         };
         let frame = rect(visible);
@@ -313,11 +313,7 @@ impl Control {
             if changed {
                 editor.setString(&NSString::from_str(&field.text));
             }
-            if changed
-                || self.last.as_ref().is_none_or(|(text, selection)| {
-                    text != &field.text || selection != &field.selection
-                })
-            {
+            if changed || super::sync_selection(&self.last, &field.text, &field.selection) {
                 let selected = if self.last.is_none() && field.select_on_focus {
                     0..field.text.encode_utf16().count()
                 } else {

@@ -3,9 +3,8 @@
 //! The components live in `crates/ui` and know nothing about the
 //! workspace; what is here adapts them to it: handlers that take
 //! `&mut Workspace`, the dialog default-action slot, the dropdown's
-//! keyboard state, and the numeric fields that are edited by
-//! click-to-focus plus digit keys (see `Workspace::field_key`) because
-//! GPUI ships no text editor.
+//! keyboard state, and the numeric fields that share native editing,
+//! validation, and the keyboard fallback in `Workspace::field_key`.
 
 use crate::workspace::{Popup, Workspace};
 use gpui::{

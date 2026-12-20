@@ -37,7 +37,7 @@ pub(super) struct Control {
     previous: Option<HtmlElement>,
     listeners: Vec<Listener>,
     composing: Rc<Cell<bool>>,
-    last: Option<(gpui::SharedString, std::ops::Range<usize>)>,
+    last: super::Previous,
 }
 
 impl Control {
@@ -158,10 +158,7 @@ impl Control {
         } else {
             to_native(&field.text, &field.selection)
         };
-        let reset = self
-            .last
-            .as_ref()
-            .is_none_or(|(text, range)| text != &field.text || range != &field.selection);
+        let reset = super::sync_selection(&self.last, &field.text, &field.selection);
         if let Some(input) = self.node.dyn_ref::<HtmlInputElement>() {
             let changed = input.value().as_str() != field.text.as_ref();
             if changed {

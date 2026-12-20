@@ -34,6 +34,18 @@ pub(super) struct Field {
     pub colors: TextInputColors,
 }
 
+type Previous = Option<(SharedString, Range<usize>)>;
+
+/// A model update echoing the native edit may only know the new text
+/// (numeric fields, for example, default their caret to the end). Keep
+/// the native caret in that case. Explicit changes to just the selection
+/// still need to reach the field, as does a rejected or reformatted value.
+fn sync_selection(last: &Previous, text: &str, selection: &Range<usize>) -> bool {
+    last.as_ref().is_none_or(|(old_text, old_selection)| {
+        old_text.as_ref() == text && old_selection != selection
+    })
+}
+
 enum Event {
     Input(TextChange),
     Key(&'static str, Modifiers),
@@ -162,6 +174,15 @@ pub(super) fn editor(field: Field, handler: ChangeHandler) -> impl IntoElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepting_an_edit_in_the_middle_keeps_the_system_caret() {
+        let previous = Some((SharedString::from("1280"), 4..4));
+        assert!(sync_selection(&None, "1280", &(4..4)));
+        assert!(sync_selection(&previous, "1280", &(0..4)));
+        assert!(!sync_selection(&previous, "1280", &(4..4)));
+        assert!(!sync_selection(&previous, "19280", &(5..5)));
+    }
 
     #[test]
     fn selectors_use_utf16_even_for_non_latin_input() {
