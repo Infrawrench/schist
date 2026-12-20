@@ -6,6 +6,7 @@
 
 pub mod animation;
 pub mod annotate;
+pub mod automatic_mask;
 pub mod blend;
 pub mod document;
 pub mod filter_stack;

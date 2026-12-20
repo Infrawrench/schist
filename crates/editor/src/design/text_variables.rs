@@ -546,7 +546,7 @@ impl TextVariables {
 }
 
 impl Render for TextVariables {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let valid = self.valid(cx);
         let editing = self.draft.is_some();
         let selected = self.selected(cx);
@@ -800,19 +800,34 @@ impl Render for TextVariables {
                     }),
             );
             for &index in draft.visible() {
+                let label = t(match index {
+                    NAME => "common.name",
+                    VALUE => "common.text",
+                    BEFORE => "design.variable_before",
+                    _ => "design.variable_after",
+                });
                 fields = fields.child(
                     div()
                         .flex()
                         .items_center()
                         .gap_2()
-                        .child(div().w(px(72.0)).min_w_0().truncate().child(t(match index {
-                            NAME => "common.name",
-                            VALUE => "common.text",
-                            BEFORE => "design.variable_before",
-                            _ => "design.variable_after",
-                        })))
+                        .child(div().w(px(72.0)).min_w_0().truncate().child(label))
                         .child(
                             ui::TextInput::edit(("variable-field", index), &draft.fields[index])
+                                .label(label)
+                                .on_change(cx.listener(
+                                    move |editor, change: &schist_ui::TextChange, _, cx| {
+                                        if let Some(draft) = editor
+                                            .draft
+                                            .as_mut()
+                                            .filter(|draft| draft.active == index)
+                                        {
+                                            change.apply(&mut draft.fields[index]);
+                                            editor.marked = None;
+                                            cx.notify();
+                                        }
+                                    },
+                                ))
                                 .flex_1()
                                 .min_w_0()
                                 .on_focus(cx.listener(move |this, press, window, cx| {
@@ -991,7 +1006,10 @@ impl Render for TextVariables {
                 t("design.variable_edit_refused").into()
             }))
         })
-        .when(editing && valid, |body| body.child(input))
+        .when(
+            editing && valid && !schist_ui::native_text_fields(window),
+            |body| body.child(input),
+        )
     }
 }
 

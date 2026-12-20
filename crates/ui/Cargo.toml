@@ -9,3 +9,42 @@ description = "Schist's widget kit: the chrome components the panels and dialogs
 [dependencies]
 schist-i18n.workspace = true
 gpui.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "ios", target_os = "windows", target_arch = "wasm32"))'.dependencies]
+futures.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "ios", target_os = "windows"))'.dependencies]
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "objc2-core-foundation", "NSGeometry", "NSNotification", "NSRange", "NSString",
+] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-ui-kit = { version = "0.3", default-features = false, features = [
+    "std", "objc2-core-foundation", "NSText", "UIAccessibility", "UIColor", "UIControl",
+    "UIFont", "UIGeometry", "UIResponder", "UIScrollView", "UITextField", "UITextInput",
+    "UITextInputTraits", "UITextView", "UIView", "UIWindow",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "NSAccessibility", "NSAppearance", "NSGraphics", "NSVisualEffectView", "NSWorkspace",
+    "NSAccessibilityProtocols", "NSCell", "NSColor", "NSControl", "NSEvent", "NSFont", "NSResponder",
+    "NSText", "NSTextField", "NSTextInputClient", "NSTextView", "NSView", "NSWindow",
+] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+web-sys = { version = "0.3", features = [
+    "Window", "Document", "Element", "Event", "EventTarget", "Node", "HtmlElement",
+    "HtmlInputElement", "HtmlTextAreaElement", "CssStyleDeclaration", "KeyboardEvent",
+] }

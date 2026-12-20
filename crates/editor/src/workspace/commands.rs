@@ -36,6 +36,10 @@ impl Workspace {
     pub(super) fn refresh_after_change(&mut self) {
         self.refresh_layer_styles();
         self.cloud_capture_edit();
+        self.invalidate_damage();
+    }
+
+    pub(super) fn invalidate_damage(&mut self) {
         if let Some(doc) = &mut self.doc {
             let damage = doc.take_damage();
             for rect in &damage {
@@ -60,6 +64,7 @@ impl Workspace {
     }
 
     pub fn run_command(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.finish_photo_value(cx);
         if self.design_mode() {
             self.run_design_command(id, cx);
             return;
@@ -124,6 +129,14 @@ impl Workspace {
             log::warn!("unknown command {id}");
         }
         if succeeded {
+            // A history step can return to the saved state without going
+            // through Save. An older autosave would resurrect the undone
+            // change on the next launch, even after a clean quit.
+            if matches!(id, "edit.undo" | "edit.redo")
+                && self.doc.as_ref().is_some_and(|doc| !doc.dirty)
+            {
+                self.clear_recovery();
+            }
             if id.starts_with("edit.paste") {
                 let active_layer = self.doc.as_ref().and_then(|doc| doc.active_layer);
                 if active_layer != active_layer_before {

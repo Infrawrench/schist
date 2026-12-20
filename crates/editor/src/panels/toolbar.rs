@@ -2,6 +2,7 @@
 
 use super::*;
 use schist_i18n::t;
+use schist_ui::toolbar_tip;
 
 /// One toolbar slot: its group, the icon of the tool currently showing,
 /// whether that tool is active, whether the group has more than one tool,
@@ -51,7 +52,7 @@ pub fn tool_options_bar(
         .flex_none()
         .px_3()
         .py_1()
-        .bg(gpui::rgb(palette().panel_bg))
+        .bg(ws.backdrop.tint(palette().panel_bg))
         .border_b_1()
         .border_color(gpui::rgb(palette().panel_edge))
         .child(
@@ -406,7 +407,7 @@ pub fn toolbar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElem
         .min_h(px(0.0))
         .overflow_y_scroll()
         .items_center()
-        .bg(gpui::rgb(palette().panel_bg))
+        .bg(ws.backdrop.tint(palette().panel_bg))
         .border_r_1()
         .border_color(gpui::rgb(palette().panel_edge))
         .pt_1()
@@ -423,7 +424,7 @@ pub fn toolbar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElem
                     .my(px(1.0))
                     .rounded_sm()
                     .cursor_pointer()
-                    .tooltip(ui::tip(name, hint))
+                    .tooltip(toolbar_tip(name, hint))
                     .when_active(is_active)
                     .hover(move |s| {
                         if is_active {
@@ -523,7 +524,7 @@ fn design_toolbar(ws: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful
         .min_h(px(0.0))
         .overflow_y_scroll()
         .items_center()
-        .bg(gpui::rgb(palette().panel_bg))
+        .bg(ws.backdrop.tint(palette().panel_bg))
         .border_r_1()
         .border_color(gpui::rgb(palette().panel_edge))
         .pt_1()
@@ -537,7 +538,7 @@ fn design_toolbar(ws: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful
                 .size(px(m.tool_slot))
                 .rounded_sm()
                 .cursor_pointer()
-                .tooltip(ui::tip(t(label), None))
+                .tooltip(toolbar_tip(t(label), None))
                 .when(selected, |row| row.bg(gpui::rgb(palette().selection_bg)))
                 .hover(|row| row.bg(gpui::rgb(palette().hover)))
                 .child(icon(icon_name, m.tool_icon, palette().text))
@@ -556,7 +557,7 @@ fn design_toolbar(ws: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful
                 .justify_center()
                 .size(px(m.tool_slot))
                 .cursor_pointer()
-                .tooltip(ui::tip(t("design.guides"), None))
+                .tooltip(toolbar_tip(t("design.guides"), None))
                 .bg(gpui::rgb(if ws.design.show_guides {
                     palette().selection_bg
                 } else {
@@ -576,7 +577,7 @@ fn design_toolbar(ws: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful
                 .justify_center()
                 .size(px(m.tool_slot))
                 .cursor_pointer()
-                .tooltip(ui::tip(t("design.canvas_output_preview"), None))
+                .tooltip(toolbar_tip(t("design.canvas_output_preview"), None))
                 .bg(gpui::rgb(if ws.design.output_preview {
                     palette().selection_bg
                 } else {
@@ -596,7 +597,7 @@ fn design_toolbar(ws: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful
                 .justify_center()
                 .size(px(m.tool_slot))
                 .cursor_pointer()
-                .tooltip(ui::tip(t("design.snap_guides"), None))
+                .tooltip(toolbar_tip(t("design.snap_guides"), None))
                 .bg(gpui::rgb(if ws.design.snap_guides {
                     palette().selection_bg
                 } else {
@@ -616,7 +617,7 @@ fn design_toolbar(ws: &Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful
                 .justify_center()
                 .size(px(m.tool_slot))
                 .cursor_pointer()
-                .tooltip(ui::tip(t("design.place_graphic"), None))
+                .tooltip(toolbar_tip(t("design.place_graphic"), None))
                 .child(icon("folder", m.tool_icon, palette().text))
                 .on_click(cx.listener(|ws, _, _, cx| {
                     ws.pick_design_graphic(

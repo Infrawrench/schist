@@ -127,6 +127,7 @@ pub(super) fn shared_image(
 pub(super) fn heif_support(
     ws: &Workspace,
     path: std::path::PathBuf,
+    original: Option<crate::workspace::GalleryOpen>,
     cx: &mut Context<Workspace>,
 ) -> impl IntoElement {
     let managed = schist_codecs_common::heif::managed_library()
@@ -177,7 +178,7 @@ pub(super) fn heif_support(
                 move |ws, _window, cx| {
                     if !ws.heif_download {
                         ws.close_modal(cx);
-                        ws.download_heif_support(path.clone(), cx);
+                        ws.download_heif_support(path.clone(), original.clone(), cx);
                     }
                 },
                 cx,

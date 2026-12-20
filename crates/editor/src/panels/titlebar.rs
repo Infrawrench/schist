@@ -20,7 +20,7 @@ pub fn title_bar(ws: &Workspace) -> impl IntoElement {
         .justify_center()
         .h(px(28.0))
         .w_full()
-        .bg(gpui::rgb(palette().panel_bg))
+        .bg(ws.backdrop.tint(palette().panel_bg))
         .border_b_1()
         .border_color(gpui::rgb(palette().panel_edge))
         .child(

@@ -196,6 +196,7 @@ fn palette_controls(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEle
         };
         root = root.child(
             TextInput::new(SEARCH_FIELD, query.clone())
+                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .placeholder(t("common.search"))
                 .active(active)
                 .caret_on(ws.caret_on())
@@ -605,6 +606,7 @@ fn spot_channels(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElemen
                     .child(
                         div().flex_1().min_w(px(0.0)).child(
                             TextInput::new("spot-name", name.clone())
+                                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                                 .active(focused)
                                 .cursor(if focused { ws.field_cursor } else { name.len() })
                                 .selection(if focused { ws.field_selection() } else { 0..0 })

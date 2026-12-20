@@ -14,10 +14,8 @@ use super::gallery_chrome::{
     GroupBy, PressExt as _, TrayInfo,
 };
 use super::*;
-use gpui::{
-    img, prelude::FluentBuilder as _, AppContext as _, StatefulInteractiveElement as _,
-    StyledImage as _,
-};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{img, AppContext as _, StatefulInteractiveElement as _, StyledImage as _};
 use schist_i18n::{t, tf, tn};
 use schist_ui::{
     menu_separator, Badge, Button, ButtonColors, Chip, Divider, Link, ListItem, MenuItem,
@@ -71,6 +69,20 @@ impl Workspace {
                 super::library_similar::render(self, cx)
             } else {
                 grid(self, cx).into_any_element()
+            };
+            // Preserve a neutral, opaque backing for every gallery view,
+            // including a partially filled grid and a map still loading.
+            let content = if self.backdrop.active() {
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .bg(gpui::rgb(pal().grid_bg))
+                    .child(content)
+                    .into_any_element()
+            } else {
+                content
             };
             if compact {
                 // A phone has no width for a sidebar beside the grid: the
@@ -156,7 +168,7 @@ impl Workspace {
             .flex_col()
             .flex_grow()
             .min_h(px(0.0))
-            .bg(gpui::rgb(pal().grid_bg))
+            .bg(self.backdrop.base(pal().grid_bg))
             .text_color(gpui::rgb(pal().text))
             // The focus handle has to stay in the tree for keybindings
             // (⌘K preferences, ⌘⇧G back to the editor, ⌘O open) to
@@ -428,12 +440,11 @@ fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoEleme
     } else {
         t("library.search.placeholder").into()
     };
-    let caret_on = ws.caret_on();
     search_field(
-        &ws.library.search,
+        ws,
         placeholder,
-        caret_on,
         |ws| &mut ws.library.search,
+        Workspace::gallery_search_changed,
         |ws, cx| {
             ws.library.search.focus();
             // Focusing the box is the signal to start loading the
@@ -551,6 +562,7 @@ fn gallery_empty_state(cx: &mut Context<Workspace>) -> impl IntoElement {
         // Its own id scope: the buttons here share labels (and so
         // element ids) with the top strip's.
         .id("gallery-empty-state")
+        .bg(gpui::rgb(pal().grid_bg))
         .flex()
         .flex_col()
         .flex_grow()
@@ -665,6 +677,7 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
         rows.push(sidebar_row(label, count, selected, Some(root), cx).into_any_element());
     }
     sidebar_column("gallery-sidebar")
+        .bg(ws.backdrop.tint(pal().chrome_bg))
         .child(sidebar_caption(t("library.sidebar.view")))
         .children(
             Some(())
@@ -680,11 +693,9 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
                             .px_2()
                             .selected(!similar && ws.library.map_view == map)
                             .text_color(gpui::rgb(pal().text))
-                            .bg(gpui::rgb(if !similar && ws.library.map_view == map {
-                                pal().sidebar_selected
-                            } else {
-                                pal().chrome_bg
-                            }))
+                            .when(!similar && ws.library.map_view == map, |d| {
+                                d.bg(gpui::rgb(pal().sidebar_selected))
+                            })
                             .on_click(cx.listener(move |ws, _, _, cx| {
                                 ws.close_similar_review();
                                 ws.cloud.gallery.close();
@@ -703,11 +714,7 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
                 .px_2()
                 .selected(similar)
                 .text_color(gpui::rgb(pal().text))
-                .bg(gpui::rgb(if similar {
-                    pal().sidebar_selected
-                } else {
-                    pal().chrome_bg
-                }))
+                .when(similar, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
                 .child(t("library.similar.title"))
                 .on_click(cx.listener(|ws, _, _, cx| {
                     if ws.cloud.show {
@@ -877,11 +884,7 @@ fn bucket_row(
         .h(px(24.0))
         .text_size(px(12.0))
         .cursor_pointer()
-        .bg(gpui::rgb(if viewing {
-            pal().sidebar_selected
-        } else {
-            pal().chrome_bg
-        }))
+        .when(viewing, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
         .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
         .drag_over::<GalleryDrag>(|s, _, _, _| s.bg(gpui::rgb(pal().select_border)))
         .on_drop(cx.listener(move |ws, drag: &GalleryDrag, _w, cx| {
@@ -947,11 +950,7 @@ fn sidebar_row(
         .h(px(24.0))
         .text_size(px(12.0))
         .cursor_pointer()
-        .bg(gpui::rgb(if selected {
-            pal().sidebar_selected
-        } else {
-            pal().chrome_bg
-        }))
+        .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
         .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
         .on_press(cx, move |ws, _e: &chrome::Press, _w, cx| {
             ws.cloud.show = false;
@@ -1532,7 +1531,7 @@ fn photo_preview(
 
 /// Build marker elements during prepaint so their hitboxes and thumbnails
 /// use this frame's projection, including during a drag or a resize.
-fn prepare_photo_markers(
+pub(super) fn prepare_photo_markers(
     ws: &mut Workspace,
     bounds: Bounds<Pixels>,
     cx: &mut Context<Workspace>,
@@ -2243,232 +2242,6 @@ fn map_tool_button(
         .on_click(cx.listener(move |ws, _e, _w, cx| on_click(ws, cx)))
 }
 
-/// The navigable map itself: tiles painted like the document canvas —
-/// one quad each, laid out in prepaint — with the boundary over them.
-/// The map, for whichever slot: tiles, panning, zoom, the drawn
-/// boundary, and the markers. Shared by the gallery's import and map
-/// filter and the editor's info panel.
-/// A wheel event's vertical travel in pixels: a mouse wheel reports
-/// lines, a trackpad pixels, and both should mean the same thing.
-fn wheel_pixels(ev: &gpui::ScrollWheelEvent) -> f32 {
-    match ev.delta {
-        gpui::ScrollDelta::Pixels(p) => f32::from(p.y),
-        gpui::ScrollDelta::Lines(l) => l.y * 40.0,
-    }
-}
-
-pub(crate) fn map_element(
-    ws: &mut Workspace,
-    slot: super::library_geo::MapSlot,
-    height: f32,
-    cx: &mut Context<Workspace>,
-) -> impl IntoElement {
-    let entity = cx.entity();
-    let draw_mode = ws.map_mut(slot).draw_mode;
-    div()
-        .id(match slot {
-            super::library_geo::MapSlot::Gallery => "gallery-map",
-            super::library_geo::MapSlot::World => "world-map",
-            super::library_geo::MapSlot::Info => "info-map",
-            super::library_geo::MapSlot::Geotag => "geotag-map",
-        })
-        .relative()
-        .w_full()
-        .when(slot == super::library_geo::MapSlot::World, |el| el.h_full())
-        .when(slot != super::library_geo::MapSlot::World, |el| {
-            el.h(px(height))
-        })
-        .flex_none()
-        .overflow_hidden()
-        .rounded_sm()
-        .border_1()
-        .border_color(gpui::rgb(crate::ui::palette().edge))
-        .cursor(if draw_mode {
-            gpui::CursorStyle::Crosshair
-        } else {
-            gpui::CursorStyle::OpenHand
-        })
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |ws, ev: &MouseDownEvent, _w, cx| {
-                let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
-                let map = ws.map_mut(slot);
-                // The world view and the geotag preview have no boundary.
-                let drawing = !matches!(
-                    slot,
-                    super::library_geo::MapSlot::World | super::library_geo::MapSlot::Geotag
-                ) && (ev.modifiers.shift || map.draw_mode);
-                map.begin_drag(pos, drawing);
-                cx.notify();
-            }),
-        )
-        .on_mouse_move(cx.listener(move |ws, ev: &MouseMoveEvent, _w, cx| {
-            if ev.pressed_button == Some(MouseButton::Left) {
-                let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
-                if ws.map_mut(slot).drag_to(pos) {
-                    cx.notify();
-                }
-            }
-        }))
-        .on_mouse_up(
-            MouseButton::Left,
-            cx.listener(move |ws, _ev: &MouseUpEvent, _w, cx| {
-                ws.map_mut(slot).end_drag();
-                cx.notify();
-            }),
-        )
-        .on_scroll_wheel(cx.listener(move |ws, ev: &gpui::ScrollWheelEvent, _w, cx| {
-            let dy = wheel_pixels(ev);
-            let pos = (f32::from(ev.position.x), f32::from(ev.position.y));
-            if ws.map_mut(slot).wheel(dy, pos) {
-                cx.notify();
-            }
-            // The wheel over a map is zoom, as on every web map — not
-            // a scroll of whatever panel the map sits in.
-            cx.stop_propagation();
-        }))
-        .child(
-            canvas(
-                move |bounds, window, cx| {
-                    let scale = window.scale_factor();
-                    let (paint, markers) = entity.update(cx, |ws, cx| {
-                        let paint = ws.prepare_map_paint(slot, bounds, scale);
-                        // Whatever this frame queued starts fetching.
-                        ws.kick_map_tiles(slot, cx);
-                        let markers = if slot == super::library_geo::MapSlot::World {
-                            prepare_photo_markers(ws, bounds, cx)
-                        } else {
-                            Vec::new()
-                        };
-                        (paint, markers)
-                    });
-                    let markers = markers
-                        .into_iter()
-                        .map(|(origin, mut marker)| {
-                            marker.prepaint_as_root(
-                                origin,
-                                size(
-                                    gpui::AvailableSpace::MinContent,
-                                    gpui::AvailableSpace::MinContent,
-                                ),
-                                window,
-                                cx,
-                            );
-                            marker
-                        })
-                        .collect();
-                    (paint, markers)
-                },
-                move |bounds,
-                      (paint, mut markers): (
-                    super::library_geo::MapPaint,
-                    Vec<gpui::AnyElement>,
-                ),
-                      window,
-                      cx| {
-                    if slot == super::library_geo::MapSlot::World {
-                        window.paint_quad(gpui::fill(bounds, gpui::rgb(0xF2EFE9)));
-                    }
-                    // Sea-grey where a tile has not arrived, so loading
-                    // reads as loading rather than as a hole.
-                    for rect in paint.missing {
-                        window.paint_quad(gpui::fill(rect, gpui::rgb(0xC9D4DC)));
-                    }
-                    // Each tile image carries a one-pixel gutter: draw it
-                    // that much larger and clip to the true tile, so the
-                    // bilinear filter never reaches past the tile's edge.
-                    for (rect, img) in paint.tiles {
-                        let gutter_x =
-                            rect.size.width * (super::library_geo::TILE_GUTTER as f32 / 256.0);
-                        let gutter_y =
-                            rect.size.height * (super::library_geo::TILE_GUTTER as f32 / 256.0);
-                        let padded = gpui::Bounds {
-                            origin: gpui::point(rect.origin.x - gutter_x, rect.origin.y - gutter_y),
-                            size: gpui::size(
-                                rect.size.width + gutter_x * 2.0,
-                                rect.size.height + gutter_y * 2.0,
-                            ),
-                        };
-                        window.with_content_mask(
-                            Some(gpui::ContentMask { bounds: rect }),
-                            |window| {
-                                let _ = window.paint_image(
-                                    padded,
-                                    gpui::Corners::default(),
-                                    img,
-                                    0,
-                                    false,
-                                );
-                            },
-                        );
-                    }
-                    if let Some(sel) = paint.selection {
-                        window.paint_quad(gpui::fill(sel, gpui::rgba(0x4A90D930)));
-                        window.paint_quad(gpui::outline(
-                            sel,
-                            gpui::rgb(0x2A66B0),
-                            gpui::BorderStyle::Solid,
-                        ));
-                    }
-                    // A GPS track: a white casing under a blue line, so it
-                    // reads over both streets and parks.
-                    for (width, color) in
-                        [(5.0, gpui::rgba(0xFFFFFFD0)), (2.5, gpui::rgba(0x1D63D8FF))]
-                    {
-                        for line in &paint.tracks {
-                            let mut builder = gpui::PathBuilder::stroke(px(width));
-                            builder.move_to(line[0]);
-                            for at in &line[1..] {
-                                builder.line_to(*at);
-                            }
-                            if let Ok(path) = builder.build() {
-                                window.paint_path(path, color);
-                            }
-                        }
-                    }
-                    // The blip: a white-ringed red dot, the way every
-                    // map marks "you are here". Many photos (a geotag
-                    // preview) get smaller dots.
-                    let many = paint.markers.len() > 1;
-                    for at in paint.markers {
-                        let dot = |r: f32, color: gpui::Rgba| {
-                            let mut quad = gpui::fill(
-                                gpui::Bounds {
-                                    origin: gpui::point(at.x - px(r), at.y - px(r)),
-                                    size: gpui::size(px(r * 2.0), px(r * 2.0)),
-                                },
-                                color,
-                            );
-                            quad.corner_radii = gpui::Corners::all(px(r));
-                            quad
-                        };
-                        let scale = if many { 0.6 } else { 1.0 };
-                        window.paint_quad(dot(9.0 * scale, gpui::rgba(0xFFFFFFE0)));
-                        window.paint_quad(dot(6.5 * scale, gpui::rgb(0xE0362B)));
-                    }
-                    for marker in &mut markers {
-                        marker.paint(window, cx);
-                    }
-                },
-            )
-            .size_full(),
-        )
-        // Attribution rides the map's own corner, the way every web map
-        // carries it, where it cannot collide with the dialog's rows.
-        .child(
-            div()
-                .absolute()
-                .bottom(px(2.0))
-                .right(px(4.0))
-                .px_1()
-                .rounded_sm()
-                .bg(gpui::rgba(0xFFFFFFB0))
-                .text_size(px(9.0))
-                .text_color(gpui::rgb(0x333333))
-                .child(t("library.map.attribution")),
-        )
-}
-
 /// A device import failed: what happened, what to do about it, and a
 /// Try Again that keeps the source and the drawn boundary.
 pub(crate) fn camera_import_failed_dialog(
@@ -2692,7 +2465,7 @@ pub(super) fn bucket_field(
     cx: &mut Context<Workspace>,
 ) -> TextInput {
     let focused = ws.focused_field == Some(id);
-    let typed = if focused && !ws.field_buffer.is_empty() {
+    let typed = if focused {
         ws.field_buffer.clone()
     } else {
         value
@@ -2702,12 +2475,9 @@ pub(super) fn bucket_field(
     // While the field is empty the caret sits alone at the start, the
     // placeholder ghosted behind it, the way every real input does it.
     // It blinks, and the arrow keys move it.
-    let cursor = if ws.field_buffer.is_empty() {
-        typed.len()
-    } else {
-        ws.field_cursor.min(typed.len())
-    };
+    let cursor = ws.field_cursor.min(typed.len());
     TextInput::new(id, typed.clone())
+        .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .cursor(cursor)
         .selection(ws.field_selection())
         .active(focused)
@@ -2791,7 +2561,7 @@ pub(crate) fn bucket_name_dialog(
             .clone()
             .unwrap_or_else(|| t("library.bucket.the_drawn_area").to_string())
     });
-    let live_query = if ws.focused_field == Some("bucket-query") && !ws.field_buffer.is_empty() {
+    let live_query = if ws.focused_field == Some("bucket-query") {
         ws.field_buffer.clone()
     } else {
         query
@@ -2983,8 +2753,20 @@ fn gallery_context_menu(
             );
         }
         GalleryContext::Photo(path) => {
-            // The right-click handler put this photo in the selection,
-            // so the selection is what every action takes.
+            // Opening in the full editor targets the clicked photo,
+            // even when the other actions apply to a multi-selection.
+            if !schist_gallery::is_video(&path) {
+                let open = path.clone();
+                row(
+                    t("dialog.open.open_in_editor").into(),
+                    &mut rows,
+                    cx,
+                    std::rc::Rc::new(move |ws, _, cx| {
+                        ws.open_gallery_photo(open.clone(), GalleryTarget::Editor, cx);
+                    }),
+                );
+                sep(&mut rows);
+            }
             let acting = ws.library.selected.clone();
             let n = acting.len();
             if acting.iter().any(|p| !schist_gallery::is_video(p)) {

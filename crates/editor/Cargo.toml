@@ -21,6 +21,7 @@ url = "2"
 schist-cloud = { path = "../cloud" }
 web-time = "1"
 gpui.workspace = true
+unicode-segmentation = "1.12"
 anyhow.workspace = true
 log.workspace = true
 serde.workspace = true
@@ -57,6 +58,7 @@ schist-vector.workspace = true
 schist-adjustments.workspace = true
 schist-colormgmt.workspace = true
 schist-gallery.workspace = true
+schist-map-view.workspace = true
 schist-app-platform.workspace = true
 schist-app-actions.workspace = true
 schist-app-fonts.workspace = true
@@ -75,7 +77,6 @@ ureq = { version = "3", default-features = false, features = [
 schist-preview.workspace = true
 schist-video.workspace = true
 schist-camera-sync.workspace = true
-schist-map-view.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "ios", target_os = "android"))'.dependencies]
 schist-tethered.workspace = true
@@ -104,6 +105,9 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
 ] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
 web-sys = { version = "0.3", features = [
     "Window",
     "Document",

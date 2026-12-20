@@ -838,6 +838,8 @@ pub(crate) fn form(
         body = body.child(crate::ui::field_row(
             t("cloud.dialog.folder_name"),
             TextInput::new(key, shown)
+                .label(t("cloud.dialog.folder_name"))
+                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .cursor(ws.field_cursor)
                 .selection(ws.field_selection())
                 .active(active)

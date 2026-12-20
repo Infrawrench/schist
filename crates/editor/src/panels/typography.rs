@@ -105,6 +105,9 @@ fn number(
         value.clone()
     };
     TextInput::new(field_id, shown)
+        .label(option.label)
+        .navigate_with_arrows()
+        .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .active(focused)
         .selected(selected)
         .suffix(suffix.trim())

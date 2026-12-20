@@ -51,12 +51,9 @@ impl Styled for Link {
 impl RenderOnce for Link {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let p = palette();
-        let mut el = div().text_color(gpui::rgb(p.accent));
+        let mut el = div().text_color(gpui::rgb(p.link));
         el.style().refine(&self.style);
-        let mut el = el
-            .id(self.id)
-            .cursor_pointer()
-            .hover(|s| s.text_color(gpui::rgb(p.accent_hover)));
+        let mut el = el.id(self.id).cursor_pointer().hover(|s| s.underline());
         if let Some(on_click) = self.on_click {
             el = el.on_click(on_click);
         }

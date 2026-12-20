@@ -194,13 +194,17 @@ impl Workspace {
         // was opened in, so that is what gets snapshotted here.
         doc.snapshot_history_source();
         let pristine = replace_pristine
-            && self
-                .doc
-                .as_ref()
-                .is_some_and(|d| d.path.is_none() && !d.dirty && !d.history.can_undo());
+            && self.doc.as_ref().is_some_and(|d| {
+                d.path.is_none()
+                    && !self.cloud.docs.contains_key(&d.id)
+                    && !d.dirty
+                    && !d.history.can_undo()
+            });
         if !pristine {
             self.stash_active_tab();
             self.active_tab = self.background_tabs.len();
+        } else {
+            self.leave_tool_document();
         }
         self.doc = Some(doc);
         // Imported effects have settings but no styled raster yet. Build
@@ -251,6 +255,7 @@ impl Workspace {
     /// tab list at its current position.
     pub(super) fn stash_active_tab(&mut self) {
         self.discard_stack_filter_for_document_change();
+        self.leave_tool_document();
         if let Some(doc) = self.doc.take() {
             let at = self.active_tab.min(self.background_tabs.len());
             self.background_tabs.insert(
@@ -263,6 +268,18 @@ impl Workspace {
                 },
             );
         }
+    }
+
+    fn leave_tool_document(&mut self) {
+        self.cancel_photo_preview();
+        if self
+            .focused_field
+            .is_some_and(|id| id.starts_with("photo-"))
+        {
+            self.commit_focused_field();
+        }
+        self.restore_gallery_tool();
+        self.pointer_down = false;
     }
 
     /// Check a parked tab out onto the canvas, restoring its view.
@@ -314,10 +331,7 @@ impl Workspace {
         let tab = self.background_tabs.remove(index);
         self.active_tab = index;
         self.wake_tab(tab);
-        if self.photo_workspace() {
-            self.pending_fit = true;
-            self.photo_view.reveal_selection = true;
-        }
+        self.photo_tab_changed(cx);
         cx.notify();
     }
 
@@ -399,7 +413,9 @@ impl Workspace {
             return;
         }
         if index == self.active_tab {
+            self.leave_tool_document();
             if let Some(doc) = self.doc.take() {
+                self.retired_images.extend(self.photo_view.forget(doc.id));
                 self.forget_smart_contents(doc.id);
                 self.remove_recovery_for(doc.id);
                 #[cfg(not(target_arch = "wasm32"))]
@@ -423,6 +439,8 @@ impl Workspace {
                 index - 1
             };
             let tab = self.background_tabs.remove(parked);
+            self.retired_images
+                .extend(self.photo_view.forget(tab.doc.id));
             self.forget_smart_contents(tab.doc.id);
             self.remove_recovery_for(tab.doc.id);
             #[cfg(not(target_arch = "wasm32"))]
@@ -434,10 +452,7 @@ impl Workspace {
         } else {
             return;
         }
-        if self.photo_workspace() {
-            self.pending_fit = true;
-            self.photo_view.reveal_selection = true;
-        }
+        self.photo_tab_changed(cx);
         // The last tab closing empties the editor; the gallery is home,
         // and it comes back exactly as it was left — search, selection,
         // filters and all live for the session on the library.
@@ -451,6 +466,15 @@ impl Workspace {
     /// Open `path` without blocking the window: the read and decode run
     /// on a background thread and the document is installed when ready.
     pub fn load_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.load_asset(path, None, cx);
+    }
+
+    pub(super) fn load_asset(
+        &mut self,
+        path: PathBuf,
+        original: Option<GalleryOpen>,
+        cx: &mut Context<Self>,
+    ) {
         if palettes::is_palette(&path) {
             self.load_palette(path, cx);
             return;
@@ -469,6 +493,16 @@ impl Workspace {
             self.open_video(path, cx);
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(original) = &original {
+            let entry = self
+                .library
+                .pending_backing
+                .entry(original.original.clone());
+            if !original.target.start_open(entry) {
+                return;
+            }
+        }
         self.status = tf!(
             "workspace.docs.opening",
             name = crate::ui::shown_path(&path)
@@ -483,7 +517,7 @@ impl Workspace {
                 .spawn(async move { decode_file(&codecs, &decode_path) })
                 .await;
             this.update(cx, |ws, cx| {
-                ws.finish_load(path, result, cx);
+                ws.finish_load(path, original, result, cx);
                 cx.notify();
             })
             .ok();
@@ -645,25 +679,38 @@ impl Workspace {
     pub(super) fn finish_load(
         &mut self,
         path: PathBuf,
+        original: Option<GalleryOpen>,
         result: anyhow::Result<Document>,
         cx: &mut Context<Self>,
     ) {
-        // Only the HEIC retry arm reads the path, and that arm is
-        // desktop-only.
-        #[cfg(target_arch = "wasm32")]
-        let _ = &path;
+        #[cfg(not(target_arch = "wasm32"))]
+        let original = if let Some(mut request) = original {
+            if let Some(target) = self.library.pending_backing.remove(&request.original) {
+                request.target = target;
+            }
+            if !self.accept_gallery_open(
+                request.target,
+                photo_view::PhotoSource::Local(request.original.clone()),
+            ) {
+                return;
+            }
+            Some(request)
+        } else {
+            None
+        };
         match result {
             Ok(doc) => {
-                // A capture opens into its development workflow. A PSD/PSB
-                // that happens to contain a RAW-backed layer does not: it is
-                // already an edited document and should reopen undisturbed.
-                let raw_capture = path
-                    .extension()
-                    .and_then(|ext| ext.to_str())
-                    .map(str::to_ascii_lowercase)
-                    .is_some_and(|ext| {
-                        schist_codecs_common::raw::RAW_EXTENSIONS.contains(&ext.as_str())
-                    })
+                // File > Open starts development for a new capture. In the
+                // gallery, the inspector exposes development without putting
+                // a modal in the way of browsing from one RAW to the next.
+                let raw_capture = original.is_none()
+                    && path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .map(str::to_ascii_lowercase)
+                        .is_some_and(|ext| {
+                            schist_codecs_common::raw::RAW_EXTENSIONS.contains(&ext.as_str())
+                        })
                     && doc
                         .active_layer
                         .and_then(|id| doc.tree.find(id))
@@ -672,11 +719,14 @@ impl Workspace {
                     Some(p) => tf!("workspace.docs.opened", name = crate::ui::shown_path(p)).into(),
                     None => tf!("workspace.docs.opened", name = doc.title).into(),
                 };
+                if original.is_some() {
+                    self.remember_gallery_order();
+                }
                 self.install_document(doc);
                 // Adopt a gallery edit's sidecar arrangement, or record
                 // an ordinary open in the recents.
                 #[cfg(not(target_arch = "wasm32"))]
-                self.finish_load_bookkeeping(&path);
+                self.finish_load_bookkeeping(&path, original, cx);
                 self.offer_missing_fonts(cx);
                 if raw_capture {
                     self.open_filter_dialog("filter.camera_raw", cx);
@@ -694,7 +744,7 @@ impl Workspace {
                     && self.modal.is_none() =>
             {
                 self.status = t("workspace.docs.heic_safe_decoder_needed").into();
-                self.open_modal(Modal::HeifSupport { path }, cx);
+                self.open_modal(Modal::HeifSupport { path, original }, cx);
             }
             Err(err) => {
                 log::error!("open failed: {err:#}");
@@ -707,7 +757,12 @@ impl Workspace {
     /// texts — only ever called from the consent dialog — then retry
     /// opening the file that needed it.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn download_heif_support(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    pub fn download_heif_support(
+        &mut self,
+        path: PathBuf,
+        original: Option<GalleryOpen>,
+        cx: &mut Context<Self>,
+    ) {
         if self.heif_download {
             return;
         }
@@ -715,6 +770,15 @@ impl Workspace {
             return;
         };
         self.heif_download = true;
+        // The first decode consumed the preview request. Keep the retry
+        // subject to the same navigation checks throughout the download.
+        let preview = original.as_ref().and_then(|request| {
+            (request.target == GalleryTarget::Preview)
+                .then(|| photo_view::PhotoSource::Local(request.original.clone()))
+        });
+        if let Some(source) = &preview {
+            self.photo_view.requested = Some(source.clone());
+        }
         self.status = tf!("workspace.docs.heic_downloading", version = managed.version).into();
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -737,17 +801,29 @@ impl Workspace {
                 .await;
             this.update(cx, |ws, cx| {
                 ws.heif_download = false;
-                match installed {
+                if let Some(source) = preview {
+                    if ws.photo_view.requested.as_ref() != Some(&source) {
+                        cx.notify();
+                        return;
+                    }
+                    if installed.is_err() {
+                        ws.photo_view.requested = None;
+                    }
+                }
+                match (installed, original) {
+                    (Ok(()), Some(request)) => {
+                        ws.open_gallery_photo(request.original, request.target, cx)
+                    }
                     // From the gallery, the ask was thumbnails, not this
                     // one file in the editor: retry the failed thumbs
                     // and stay where the user is.
-                    Ok(()) if ws.library.open => {
+                    (Ok(()), None) if ws.library.open => {
                         ws.library.retry_failed_thumbs();
                         ws.status = t("workspace.docs.heic_installed").into();
                         ws.library_rescan(cx);
                     }
-                    Ok(()) => ws.load_file(path, cx),
-                    Err(err) => {
+                    (Ok(()), None) => ws.load_file(path, cx),
+                    (Err(err), _) => {
                         log::error!("HEIC support download failed: {err:#}");
                         ws.status = tf!("workspace.docs.heic_download_failed", error = err).into();
                     }
@@ -806,6 +882,8 @@ impl Workspace {
         let Some(doc) = self.doc.as_ref() else {
             if self.exif.is_some() {
                 self.exif = None;
+                self.info_map.show_photo(None, 14);
+                self.photo_view.place = None;
                 self.side_tab = None;
             }
             return;
@@ -819,10 +897,17 @@ impl Workspace {
             .library
             .edit_backings
             .get(&id)
-            .cloned()
+            .map(|original| schist_gallery::variants::capture(original))
             .or_else(|| doc.path.clone());
         #[cfg(not(target_arch = "wasm32"))]
         let summary = source.as_deref().and_then(schist_gallery::exif_summary);
+        #[cfg(not(target_arch = "wasm32"))]
+        let location = source
+            .as_deref()
+            .and_then(|path| schist_gallery::xmp::read(path).ok())
+            .and_then(|metadata| metadata.gps);
+        #[cfg(target_arch = "wasm32")]
+        let location = None;
         // The web build has no file system: its opened files live in
         // memory under invented paths, so read the bytes back from there.
         #[cfg(target_arch = "wasm32")]
@@ -831,16 +916,18 @@ impl Workspace {
             .as_deref()
             .and_then(|path| crate::web::read_file(path).ok())
             .and_then(|bytes| schist_gallery::exif_summary_bytes(&bytes));
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            // The info map opens on the spot, at street scale.
-            let map = &mut self.info_map;
-            map.markers.clear();
-            if let Some((lat, lon)) = summary.as_ref().and_then(|s| s.gps) {
-                map.markers.push((lat, lon));
-                map.look_at(lat, lon, 15);
-            }
-        }
+        let remote = self.cloud.docs.get(&id).map(|doc| &doc.asset);
+        let location = remote
+            .map(|asset| asset.location.as_ref().map(|p| (p.latitude, p.longitude)))
+            .or(location);
+        let summary = library_geo::with_location(summary, location);
+        let fix = summary.as_ref().and_then(|s| s.gps);
+        self.info_map.show_photo(fix, 14);
+        self.photo_view.place = fix.and_then(|(lat, lon)| {
+            remote
+                .and_then(|asset| asset.place_name.clone())
+                .or_else(|| schist_gallery::nearest_city(lat, lon))
+        });
         self.exif = Some((id, summary));
         self.side_tab = None;
     }
@@ -1142,6 +1229,13 @@ impl Workspace {
     /// ⌘S: save over the document's existing path, or fall back to Save As
     /// when it has never been saved (or its format can't be written).
     pub fn save_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_photo_value(cx);
+        if self
+            .focused_field
+            .is_some_and(|id| id.starts_with("photo-"))
+        {
+            self.commit_focused_field();
+        }
         // A layout document is a different thing being saved, and the
         // raster path would look for a raster exporter and fail.
         if self.design_mode() {

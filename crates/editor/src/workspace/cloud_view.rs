@@ -570,12 +570,11 @@ pub(crate) fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> imp
     } else {
         t("cloud.gallery.connecting").into()
     };
-    let caret_on = ws.caret_on();
     search_field(
-        &ws.cloud.search,
+        ws,
         placeholder,
-        caret_on,
         |ws| &mut ws.cloud.search,
+        Workspace::cloud_search_changed,
         |ws, _cx| ws.cloud.search.focus(),
         |ws, cx| {
             ws.cloud_search_clear(cx);
@@ -1345,6 +1344,15 @@ pub(crate) fn context_menu(
             let acting = ws.cloud_acting(&id);
             let n = acting.len();
             if let Some(asset) = ws.cloud_asset(&id) {
+                let full = asset.clone();
+                row(
+                    &mut rows,
+                    t("dialog.open.open_in_editor").into(),
+                    std::rc::Rc::new(move |ws, _, cx| {
+                        ws.cloud_open_in(full.clone(), GalleryTarget::Editor, cx)
+                    }),
+                    cx,
+                );
                 row(
                     &mut rows,
                     t("common.edit").into(),
@@ -1915,8 +1923,10 @@ pub(crate) fn dialog(
             committed.clone()
         };
         body = body.child(ui::field_row(
-            label,
+            label.clone(),
             TextInput::new(key, shown)
+                .label(label)
+                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .cursor(ws.field_cursor)
                 .selection(ws.field_selection())
                 .active(active)

@@ -177,6 +177,18 @@ fn path_from_url(url: &str) -> Option<PathBuf> {
     Some(PathBuf::from(String::from_utf8(out).ok()?))
 }
 
+fn startup_window_size(display: Option<gpui::Size<gpui::Pixels>>) -> gpui::Size<gpui::Pixels> {
+    let preferred = size(px(1440.0), px(900.0));
+    // GPUI exposes the full display, including space occupied by the dock,
+    // taskbar and window decorations. Leave room for them on smaller screens.
+    match display {
+        Some(screen) if !cfg!(sandboxed) => {
+            preferred.min(&size(screen.width * 0.9, screen.height * 0.9))
+        }
+        _ => preferred,
+    }
+}
+
 /// Runs the app: the body of the executable's `main`, and of Android's
 /// `android_main`.
 pub fn main() {
@@ -227,6 +239,9 @@ pub fn main() {
             web::loading_failed(&info.to_string());
         }));
         console_log::init_with_level(log::Level::Info).ok();
+        if web::is_worker() {
+            return;
+        }
     }
     // The language, before anything builds a label: the plugin registry
     // below asks every command for its title as it registers, and the
@@ -361,7 +376,8 @@ pub fn main() {
         cx.on_action(|_: &HideApp, cx: &mut App| cx.hide());
         cx.on_action(|_: &HideOthers, cx: &mut App| cx.hide_other_apps());
         cx.on_action(|_: &ShowAll, cx: &mut App| cx.unhide_other_apps());
-        let bounds = Bounds::centered(None, size(px(1440.0), px(900.0)), cx);
+        let display = cx.primary_display().map(|display| display.bounds().size);
+        let bounds = Bounds::centered(None, startup_window_size(display), cx);
         let window = cx
             .open_window(
                 WindowOptions {
@@ -489,6 +505,17 @@ pub fn main() {
         #[cfg(target_arch = "wasm32")]
         web::loading_done();
         cx.activate(true);
+        // Prepare background models on a dedicated worker; iOS only unpacks
+        // bundled assets, macOS warms GPU sessions, and Linux/Windows prepare
+        // their reusable inference plans without running predictions.
+        // Dropping its handle detaches it; the window never waits for models.
+        #[cfg(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "linux",
+            target_os = "windows"
+        ))]
+        drop(workspace::preload_background_removal());
         // Closing the last window ends the session. The X11, Wayland and
         // Windows backends already stop themselves once no window is left;
         // AppKit instead keeps a window-less app sitting in the dock, and
@@ -530,6 +557,19 @@ gpui::android_main!(main);
 mod tests {
     use super::path_from_url;
     use std::path::PathBuf;
+
+    #[cfg(not(sandboxed))]
+    #[test]
+    fn startup_window_fits_laptop_and_keeps_desktop_size() {
+        use super::{px, size, startup_window_size};
+        let laptop = size(px(1366.0), px(768.0));
+        let small = startup_window_size(Some(laptop));
+        assert!(small.width < laptop.width && small.height < laptop.height);
+        let desktop = size(px(1920.0), px(1080.0));
+        let preferred = size(px(1440.0), px(900.0));
+        assert_eq!(startup_window_size(Some(desktop)), preferred);
+        assert_eq!(startup_window_size(None), preferred);
+    }
 
     #[test]
     fn finder_urls_become_paths() {

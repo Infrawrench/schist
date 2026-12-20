@@ -7,6 +7,7 @@ use super::library::{FaceView, GalleryContext, PersonFilter, AVATAR_PX};
 use super::library_people::PEOPLE_MODELS;
 use super::library_view::bucket_field;
 use super::*;
+use gpui::prelude::FluentBuilder as _;
 use gpui::{img, StatefulInteractiveElement as _};
 use schist_gallery::FaceRect;
 use schist_i18n::{t, tf};
@@ -92,11 +93,7 @@ pub(super) fn people_rows(
                 .h(px(26.0))
                 .text_size(px(12.0))
                 .cursor_pointer()
-                .bg(gpui::rgb(if selected {
-                    pal().sidebar_selected
-                } else {
-                    pal().chrome_bg
-                }))
+                .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
                 .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
                 .on_mouse_down(
                     MouseButton::Left,
@@ -143,11 +140,7 @@ pub(super) fn people_rows(
                 .h(px(26.0))
                 .text_size(px(12.0))
                 .cursor_pointer()
-                .bg(gpui::rgb(if selected {
-                    pal().sidebar_selected
-                } else {
-                    pal().chrome_bg
-                }))
+                .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
                 .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
                 .on_mouse_down(
                     MouseButton::Left,
@@ -907,6 +900,7 @@ fn name_field(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
     let cursor = ws.field_cursor.min(typed.len());
     let caret_on = ws.caret_on();
     TextInput::new("face-name", typed)
+        .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .cursor(cursor)
         .selection(ws.field_selection())
         .active(focused)

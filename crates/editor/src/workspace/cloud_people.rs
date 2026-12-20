@@ -2,6 +2,7 @@
 use super::cloud_view::CLOUD_GLYPH;
 use super::gallery_chrome::{self as chrome, pal};
 use super::*;
+use gpui::prelude::FluentBuilder as _;
 use gpui::{img, StatefulInteractiveElement as _};
 use schist_cloud::{protocol::value, Face, FaceRect, Scope, Value};
 use schist_i18n::{t, tf, tn};
@@ -162,11 +163,7 @@ pub(crate) fn rows(
             .h(px(26.0))
             .text_size(px(12.0))
             .cursor_pointer()
-            .bg(gpui::rgb(if selected {
-                pal().sidebar_selected
-            } else {
-                pal().chrome_bg
-            }))
+            .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
             .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
             .on_mouse_down(
                 MouseButton::Left,

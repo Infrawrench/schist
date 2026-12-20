@@ -19,6 +19,7 @@
 pub mod comparison;
 pub mod culling;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     canvas, div, px, Bounds, Context, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderImage, SharedString,
@@ -65,17 +66,17 @@ const GALLERY_LIGHT: GalleryPalette = GalleryPalette {
     chrome_edge: 0xC9C9C0,
     tray_bg: 0xE3E3DC,
     sidebar_selected: 0xCFE0F2,
-    header: 0x2A5DB0,
+    header: 0x245697,
     text: 0x2B2B2B,
-    text_dim: 0x7A7A72,
+    text_dim: 0x585855,
     cell_edge: 0xDDDDDD,
     cell_hover: 0xB9CBE0,
     select_border: 0x4A90D9,
     select_fill: 0xE8F0FB,
     button_bg: 0xF7F7F2,
     button_hover: 0xFFFFFF,
-    green: 0x5C9E31,
-    green_hover: 0x6DB33F,
+    green: 0x387624,
+    green_hover: 0x418426,
 };
 
 /// The same room with the lights down — Lightroom's greys.
@@ -85,17 +86,17 @@ const GALLERY_DARK: GalleryPalette = GalleryPalette {
     chrome_edge: 0x1C1C1C,
     tray_bg: 0x282828,
     sidebar_selected: 0x3A4A5C,
-    header: 0x7FB0E8,
+    header: 0x8AC5FF,
     text: 0xD8D8D8,
-    text_dim: 0x8F8F8A,
+    text_dim: 0xB9B9B6,
     cell_edge: 0x3A3A3A,
     cell_hover: 0x55708C,
     select_border: 0x4A90D9,
     select_fill: 0x2C3A4A,
     button_bg: 0x383838,
     button_hover: 0x444444,
-    green: 0x5C9E31,
-    green_hover: 0x6DB33F,
+    green: 0x387624,
+    green_hover: 0x418426,
 };
 
 pub fn pal() -> &'static GalleryPalette {
@@ -388,7 +389,7 @@ pub fn filter_chip<T: 'static>(
         )
 }
 
-/// The search box: a [`LineEdit`] drawn the gallery's way. Takes the
+/// A search box backed by the local or cloud host’s [`LineEdit`]. Takes the
 /// keyboard while active (the key context flips to text entry, so
 /// letters stop being tool shortcuts). `focus` runs on click, `clear`
 /// on the ✕ that appears once there is text.
@@ -397,15 +398,22 @@ pub fn filter_chip<T: 'static>(
 /// so a press can put the caret where it landed and a drag can sweep a
 /// selection out of it.
 pub fn search_field<T: GalleryHost>(
-    edit: &LineEdit,
+    host: &mut T,
     placeholder: SharedString,
-    caret_on: bool,
     field: fn(&mut T) -> &mut LineEdit,
+    changed: fn(&mut T, &mut Context<T>),
     focus: impl Fn(&mut T, &mut Context<T>) + 'static,
     clear: impl Fn(&mut T, &mut Context<T>) + 'static,
     cx: &mut Context<T>,
 ) -> impl IntoElement {
-    TextInput::edit("gallery-search", edit)
+    let caret_on = host.caret_on();
+    TextInput::edit("gallery-search", field(host))
+        .on_change(
+            cx.listener(move |ws, change: &schist_ui::TextChange, _, cx| {
+                change.apply(field(ws));
+                changed(ws, cx);
+            }),
+        )
         .placeholder(placeholder)
         .caret_on(caret_on)
         .colors(text_input_colors())
@@ -567,11 +575,7 @@ pub fn sidebar_row_frame(
         .h(px(24.0))
         .text_size(px(12.0))
         .cursor_pointer()
-        .bg(gpui::rgb(if selected {
-            pal().sidebar_selected
-        } else {
-            pal().chrome_bg
-        }))
+        .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
         .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
         .child(div().flex_grow().truncate().child(label.into()))
         .children(count.map(|count| {
@@ -1059,6 +1063,7 @@ pub fn menu_frame_at<T: 'static>(
 /// The few host operations shared by local and cloud gallery controls.
 /// Widgets keep their data and callbacks generic over the owning GPUI entity.
 pub trait GalleryHost: Sized + 'static {
+    fn caret_on(&self) -> bool;
     fn reset_caret_phase(&mut self);
     fn gallery_thumb_px(&self) -> f32;
     fn set_gallery_thumb_px(&mut self, size: f32);

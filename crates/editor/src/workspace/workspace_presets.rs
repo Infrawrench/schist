@@ -145,7 +145,11 @@ impl Workspace {
         let photo = layout.photo.enabled;
         let mut next = self.view.clone();
         layout.apply(&mut next);
-        if self.commit_workspace_view(next, cx) && photo {
+        if !self.commit_workspace_view(next, cx) {
+            return;
+        }
+        self.stop_gallery_layout(cx);
+        if photo {
             self.photo_view.tool_options = false;
             self.set_mode(crate::design::WorkspaceMode::Photo, cx);
             if self.gallery_open() {

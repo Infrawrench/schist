@@ -398,6 +398,15 @@ fn layers_content(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoE
                             // dialogs' caret convention.
                             Some((rid, edit)) if *rid == id => {
                                 TextInput::edit("layer-rename", edit)
+                                    .label(t("common.name"))
+                                    .on_change(cx.listener(
+                                        |ws, change: &schist_ui::TextChange, _, cx| {
+                                            if let Some((_, edit)) = &mut ws.layer_rename {
+                                                change.apply(edit);
+                                                cx.notify();
+                                            }
+                                        },
+                                    ))
                                     .caret_on(caret_on)
                                     .flex_grow()
                                     .on_focus(cx.listener(|ws, press: &ui::TextPress, _w, cx| {

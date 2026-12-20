@@ -623,14 +623,12 @@ fn fold_groups(parsed: Vec<(Rec, TileMap, Option<MaskTileMap>)>, header: &Header
             }
             _ => {
                 let blend = blend_from_key(&rec.blend, &rec.name);
-                let kind = match rec.adjustment.clone() {
-                    Some(adj) => LayerKind::Adjustment(adj),
-                    // Text layers ('TySh') and smart objects ('SoLd'/'PlLd')
-                    // import as raster layers of their rasterization, with
-                    // the raw blocks riding along in `extras`.
-                    None => LayerKind::Raster(RasterLayer { tiles }),
-                };
-                let mut layer = make_layer(rec, mask_tiles, kind, header);
+                let mut layer = make_layer(
+                    rec,
+                    mask_tiles,
+                    LayerKind::Raster(RasterLayer { tiles }),
+                    header,
+                );
                 layer.blend = blend;
                 push_to(&mut stack, &mut root, layer);
             }
@@ -670,6 +668,17 @@ fn make_layer(
     // A shape layer's path, so the shape stays editable rather than
     // arriving as a flat picture of itself.
     let shape = shape_from_blocks(&rec.extras, header);
+    // SoCo describes both solid fill adjustments and the colour of a
+    // vector shape. Keep the shape's raster cache so the compositor can
+    // use its pixels immediately and the editor can rebuild them on edit.
+    let kind = match (kind, rec.adjustment) {
+        (LayerKind::Raster(_), Some(adj))
+            if adj.kind != AdjustmentKind::SolidColor || shape.is_none() =>
+        {
+            LayerKind::Adjustment(adj)
+        }
+        (kind, _) => kind,
+    };
     let mask = rec.mask.map(|m| LayerMask {
         tiles: mask_tiles.unwrap_or_default(),
         enabled: !m.disabled,

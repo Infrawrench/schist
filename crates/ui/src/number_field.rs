@@ -1,6 +1,8 @@
 //! A numeric field with ± steppers beside it.
 
-use crate::{ClickHandler, IconButton, TextInput, TextPress, TextPressHandler};
+use crate::{
+    ChangeHandler, ClickHandler, IconButton, TextChange, TextInput, TextPress, TextPressHandler,
+};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
     div, px, App, ClickEvent, ElementId, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -18,9 +20,11 @@ use gpui::{
 pub struct NumberField {
     id: ElementId,
     text: String,
+    label: Option<SharedString>,
     suffix: Option<SharedString>,
     focused: bool,
     style: StyleRefinement,
+    on_change: Option<ChangeHandler>,
     on_focus: Option<TextPressHandler>,
     on_decrement: Option<ClickHandler>,
     on_increment: Option<ClickHandler>,
@@ -31,13 +35,21 @@ impl NumberField {
         NumberField {
             id: id.into(),
             text: text.into(),
+            label: None,
             suffix: None,
             focused: false,
             style: StyleRefinement::default(),
+            on_change: None,
             on_focus: None,
             on_decrement: None,
             on_increment: None,
         }
+    }
+
+    /// The adjacent label announced by the platform editor.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
     }
 
     /// The unit after the number: "px", "%".
@@ -50,6 +62,14 @@ impl NumberField {
     /// The box has the keyboard.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    pub fn on_change(
+        mut self,
+        handler: impl Fn(&TextChange, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change = Some(Box::new(handler));
         self
     }
 
@@ -91,6 +111,9 @@ impl RenderOnce for NumberField {
         let mut field = TextInput::new("value", self.text)
             .align_end()
             .active(self.focused)
+            .select_on_focus()
+            .when_some(self.on_change, |f, h| f.on_change(h))
+            .when_some(self.label, TextInput::label)
             .when_some(self.suffix, TextInput::suffix)
             .when_some(self.on_focus, |f, h| f.on_focus(h))
             .w(px(62.0))

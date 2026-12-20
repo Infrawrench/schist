@@ -3,9 +3,8 @@
 //! The components live in `crates/ui` and know nothing about the
 //! workspace; what is here adapts them to it: handlers that take
 //! `&mut Workspace`, the dialog default-action slot, the dropdown's
-//! keyboard state, and the numeric fields that are edited by
-//! click-to-focus plus digit keys (see `Workspace::field_key`) because
-//! GPUI ships no text editor.
+//! keyboard state, and the numeric fields that share native editing,
+//! validation, and the keyboard fallback in `Workspace::field_key`.
 
 use crate::workspace::{Popup, Workspace};
 use gpui::{
@@ -160,7 +159,7 @@ pub fn button(
         .on_click(cx.listener(move |ws, _e, window, cx| on_click(ws, window, cx)))
 }
 
-/// Everything a [`num_field`] needs to draw itself.
+/// Everything a [`num_field_row`] needs to draw itself.
 ///
 /// State is passed in rather than read from the entity: these render
 /// *during* `Workspace::render`, where reading the entity panics on the
@@ -175,7 +174,8 @@ pub struct NumField {
 }
 
 /// A numeric field: click to focus and type digits, or use the ± buttons.
-pub fn num_field(
+pub fn num_field_row(
+    label: &'static str,
     field: NumField,
     on_change: impl Fn(&mut Workspace, f32) + Clone + 'static,
     cx: &mut Context<Workspace>,
@@ -193,14 +193,12 @@ pub fn num_field(
     } else {
         format!("{value:.2}")
     };
-    let shown = if focused && !buffer.is_empty() {
-        buffer
-    } else {
-        committed.clone()
-    };
+    let shown = if focused { buffer } else { committed.clone() };
     let dec = on_change.clone();
     let inc = on_change;
-    NumberField::new(id, shown)
+    let number = NumberField::new(id, shown)
+        .label(label)
+        .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .suffix(suffix)
         .focused(focused)
         .on_focus(cx.listener(move |ws, _e, _w, cx| {
@@ -214,7 +212,8 @@ pub fn num_field(
         .on_increment(cx.listener(move |ws, _e, _w, cx| {
             inc(ws, step);
             cx.notify();
-        }))
+        }));
+    field_row(label, number)
 }
 
 /// A checkbox with a label to its right, keyed by that label.
@@ -546,6 +545,12 @@ fn dropdown_impl<T: Clone + PartialEq + 'static>(
                 .child(
                     div().px_1().pb_1().flex_none().child(
                         TextInput::edit("dropdown-search", search)
+                            .navigate_with_arrows()
+                            .on_change(cx.listener(|ws, change: &schist_ui::TextChange, _, cx| {
+                                change.apply(&mut ws.dropdown_search);
+                                ws.dropdown.reset();
+                                cx.notify();
+                            }))
                             .placeholder(schist_i18n::t("common.search"))
                             .w_full()
                             .on_focus(cx.listener(|ws, press: &TextPress, _, cx| {

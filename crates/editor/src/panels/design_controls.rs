@@ -132,6 +132,9 @@ pub(super) fn field(
         .child(div().text_xs().flex_1().min_w_0().child(t(label)))
         .child(
             TextInput::new(id, shown)
+                .label(t(label))
+                .select_on_focus()
+                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .active(focused)
                 .when(inherited, |input| input.placeholder(t("design.inherited")))
                 .w(px(108.0))

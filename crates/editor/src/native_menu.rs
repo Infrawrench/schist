@@ -252,7 +252,7 @@ fn label_for(ws: &Workspace, label: &'static str, item: AppItem) -> String {
     let toggled = |on: bool, (off_key, on_key): (&str, &str)| t(if on { on_key } else { off_key });
     match item {
         AppItem::ToggleRulers => toggled(
-            ws.view.rulers,
+            ws.rulers_shown(),
             ("menu.view.show_rulers", "menu.view.hide_rulers"),
         ),
         AppItem::ToggleGrid => {

@@ -79,7 +79,7 @@ pub fn top_strip(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyEl
         .flex_none()
         .px_2()
         .py_1()
-        .bg(gpui::rgb(pal().chrome_bg))
+        .bg(ws.backdrop.tint(pal().chrome_bg))
         .border_b_1()
         .border_color(gpui::rgb(pal().chrome_edge))
         .child(gallery_button(
@@ -358,7 +358,7 @@ pub fn tray(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement
         .h(px(40.0))
         .flex_none()
         .px_2()
-        .bg(gpui::rgb(pal().tray_bg))
+        .bg(ws.backdrop.tint(pal().tray_bg))
         .border_t_1()
         .border_color(gpui::rgb(pal().chrome_edge))
         .children(info.edit.map(|edit| {
@@ -687,6 +687,9 @@ impl Workspace {
 }
 
 impl schist_gallery_ui::GalleryHost for Workspace {
+    fn caret_on(&self) -> bool {
+        Workspace::caret_on(self)
+    }
     fn reset_caret_phase(&mut self) {
         Workspace::reset_caret_phase(self);
     }

@@ -268,6 +268,16 @@ impl Render for StoryEditor {
                             .when(valid, |body| {
                                 body.child(
                                     ui::TextInput::edit("story-text", &self.edit)
+                                        .label(schist_i18n::t("design.story_editor"))
+                                        .on_change(cx.listener(
+                                            |editor, change: &schist_ui::TextChange, _, cx| {
+                                                if editor.sync(cx) {
+                                                    change.apply(&mut editor.edit);
+                                                    editor.marked = None;
+                                                    editor.commit(cx);
+                                                }
+                                            },
+                                        ))
                                         .w_full()
                                         .min_h(px(240.0))
                                         .flex_none()
@@ -285,7 +295,10 @@ impl Render for StoryEditor {
                             }),
                     ),
             )
-            .child(input)
+            .when(
+                valid && !(self.edit.active && schist_ui::native_text_fields(_window)),
+                |body| body.child(input),
+            )
     }
 }
 

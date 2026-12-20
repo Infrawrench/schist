@@ -77,6 +77,8 @@ pub(super) fn dialog(
         .child(ui::field_row(
             t("common.name"),
             TextInput::new("workspace-name", shown.clone())
+                .label(t("common.name"))
+                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .cursor(if focused {
                     state.field_cursor.min(shown.len())
                 } else {

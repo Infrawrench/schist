@@ -59,23 +59,21 @@ pub(super) fn preferences(
         ),
     ));
     let body = body
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("dialog.prefs.grid_spacing"),
-            ui::num_field(
-                ui::NumField {
-                    id: "pref-grid",
-                    value: view.grid_spacing,
-                    suffix: " px",
-                    step: 8.0,
-                    focused: state.focused_field == Some("pref-grid"),
-                    buffer: state.field_buffer.clone(),
-                },
-                |ws, delta| {
-                    ws.view.grid_spacing = (ws.view.grid_spacing + delta).clamp(2.0, 1024.0);
-                    ws.save_view_options();
-                },
-                cx,
-            ),
+            ui::NumField {
+                id: "pref-grid",
+                value: view.grid_spacing,
+                suffix: " px",
+                step: 8.0,
+                focused: state.focused_field == Some("pref-grid"),
+                buffer: state.field_buffer.clone(),
+            },
+            |ws, delta| {
+                ws.view.grid_spacing = (ws.view.grid_spacing + delta).clamp(2.0, 1024.0);
+                ws.save_view_options();
+            },
+            cx,
         ))
         .child(ui::field_row(
             t("dialog.prefs.snapping"),

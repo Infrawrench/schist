@@ -27,7 +27,7 @@ impl Workspace {
             .library
             .edit_backings
             .values()
-            .chain(self.library.pending_backing.iter().map(|(_, p)| p))
+            .chain(self.library.pending_backing.keys())
             .any(|p| p == &path)
         {
             self.status = t("variants.close").into();

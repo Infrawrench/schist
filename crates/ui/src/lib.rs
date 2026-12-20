@@ -58,6 +58,7 @@
 //! Icons are monochrome SVGs served by the host application's asset
 //! source under `icons/<name>.svg`; see [`icon`].
 
+mod backdrop;
 mod button;
 mod checkbox;
 mod chip;
@@ -66,6 +67,13 @@ mod layout;
 mod line_edit;
 mod link;
 mod list_item;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "windows",
+    target_arch = "wasm32"
+))]
+mod native_input;
 mod number_field;
 mod popover;
 mod radio;
@@ -77,6 +85,7 @@ mod text_input;
 mod theme;
 mod tooltip;
 
+pub use backdrop::WindowBackdrop;
 pub use button::{Button, ButtonColors, ButtonVariant, IconButton};
 pub use checkbox::Checkbox;
 pub use chip::{Badge, Chip, ChipColors};
@@ -92,12 +101,15 @@ pub use slider::{ProgressBar, Slider, TrackColors};
 pub use spinner::Spinner;
 pub use swatch::Swatch;
 pub use tab::Tab;
-pub use text_input::{OffsetHandler, TextInput, TextInputColors, TextPress, TextPressHandler};
+pub use text_input::{
+    ChangeHandler, OffsetHandler, TextChange, TextInput, TextInputColors, TextPress,
+    TextPressHandler,
+};
 pub use theme::{
     is_light, metrics, palette, set_light, touch, Metrics, Palette, DARK, DESKTOP_METRICS, LIGHT,
     TOUCH_METRICS,
 };
-pub use tooltip::{tip, Tooltip};
+pub use tooltip::{tip, toolbar_tip, Tooltip};
 
 /// What a component's `on_click` takes: fired on release, over the
 /// control, or from the keyboard (Enter or Space while focused).
@@ -105,6 +117,29 @@ pub type ClickHandler = Box<dyn Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gp
 
 /// A handler told a yes-or-no: a checkbox's new state, a row's hover.
 pub type BoolHandler = Box<dyn Fn(&bool, &mut gpui::Window, &mut gpui::App) + 'static>;
+
+/// Whether a focused text field in this window installs a platform
+/// control. A second input handler would compete for keyboard focus.
+pub fn native_text_fields(_window: &gpui::Window) -> bool {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_arch = "wasm32"
+    ))]
+    {
+        native_input::supported(_window)
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "windows",
+        target_arch = "wasm32"
+    )))]
+    {
+        false
+    }
+}
 
 /// A handler with no event payload, for the secondary gestures a
 /// component offers (a tab's middle-click close, for instance).
