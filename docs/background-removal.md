@@ -452,11 +452,11 @@ checks run before writing. A regression alternates tensor and plane inputs,
 including rejected malformed/non-finite inputs, to check for stale predictions.
 Validated model/session objects stay resident for up to five idle minutes so
 consecutive layer actions avoid rereading and hashing large source buffers.
-The macOS app starts loading and warming the installed pipeline on a dedicated
-thread after opening its window. Actions share an in-flight load; a real action
-stops further speculative warm-up. No weights are downloaded at startup, and
-the existing five-minute idle eviction still applies. This moves preparation
-ahead of the first action when the app has had time to finish warming up.
+The macOS app starts loading installed sessions on a dedicated thread after
+opening its window. Your first action shares any load in progress and stops
+the worker from starting another one. The app waits for that action before
+running a prediction. Startup downloads no weights. The five-minute idle
+timeout still applies.
 
 The general detector now removes eight identity layout operations during Rust
 graph preparation, allowing one GPU graph instead of three and eliminating a
@@ -574,7 +574,7 @@ photo. Normal desktop activity caused substantial timing variation:
 These pipeline totals exclude PNG output and source decoding. Both sides use
 the exact color-filter optimization, isolating the detector graph change.
 The earlier unmodified portrait baseline took 12.919 s for its fresh-process
-first action. With the new startup worker, cached preload took 10.493 s on a
+first action. With the original synthetic warm-up enabled, cached preload took 10.493 s on a
 background thread and the first action after completion took 4.146 s; the
 second optimized batch took 10.762 s preload and 7.251 s for its first action
 under heavier desktop load. The newly prepared detector took 74.761 s for

@@ -1579,11 +1579,11 @@ pub fn get(id: &str) -> Option<Arc<Model>> {
         target_os = "windows"
     ))]
     preload::foreground_started(id);
-    get_prepared(id, |_| {})
+    get_prepared(id)
 }
 
 #[cfg(not(schist_library))]
-fn get_prepared(id: &str, prepare: impl FnOnce(&Model)) -> Option<Arc<Model>> {
+fn get_prepared(id: &str) -> Option<Arc<Model>> {
     let spec = spec(id)?;
     #[cfg(all(any(target_os = "macos", target_os = "ios"), target_arch = "aarch64"))]
     let key = if native_onnx::requested(id) {
@@ -1606,11 +1606,9 @@ fn get_prepared(id: &str, prepare: impl FnOnce(&Model)) -> Option<Arc<Model>> {
         key
     };
     model_cache::get(cache(), key, || {
-        let model = load(spec)
+        load(spec)
             .map_err(|e| log::warn!("neural model {id}: {e:#}"))
-            .ok()?;
-        prepare(&model);
-        Some(model)
+            .ok()
     })
 }
 

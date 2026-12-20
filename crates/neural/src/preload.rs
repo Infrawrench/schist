@@ -39,10 +39,8 @@ fn models(installed: impl Fn(&str) -> bool) -> Vec<&'static str> {
 
 /// Start one background loading thread at GUI startup. Only already installed
 /// background models are used; this never downloads weights or reads photos.
-/// macOS warms resident GPU sessions; iOS only verifies/extracts compiled files
-/// to avoid retaining models or submitting GPU work at startup.
-/// Linux/Windows prepare CPU/GPU plans and opted-in CUDA weights without running
-/// inference at startup.
+/// Desktops load reusable sessions and plans. iOS only verifies/extracts
+/// compiled files. No platform runs a prediction at startup.
 /// The caller must drop the handle without joining to keep startup nonblocking.
 /// Desktop sessions retain their normal five-minute idle eviction policy.
 pub fn preload_background_removal() -> Option<JoinHandle<()>> {
@@ -71,24 +69,13 @@ fn prepare(id: &str) -> bool {
         .is_ok()
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 fn prepare(id: &str) -> bool {
+    // Keep this path load-only. A speculative Core ML prediction can
+    // abort in Metal while allocating its buffers, before the normal
+    // prediction error handling or CPU fallback can run.
     crate::with_adaptive_execution(|| {
-        let loaded = crate::get_prepared(id, |model| {
-            if let Err(error) = warm(model) {
-                // Failed warm-up retains the ordinary prediction fallback.
-                log::warn!("background model {id} warm-up: {error:#}");
-            }
-        });
-        crate::release(id);
-        loaded.is_some()
-    })
-}
-
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-fn prepare(id: &str) -> bool {
-    crate::with_adaptive_execution(|| {
-        let loaded = crate::get_prepared(id, |_| {});
+        let loaded = crate::get_prepared(id);
         crate::release(id);
         loaded.is_some()
     })
@@ -112,22 +99,6 @@ fn start_once(
             None
         }
     }
-}
-
-#[cfg(target_os = "macos")]
-fn warm(model: &crate::Model) -> anyhow::Result<()> {
-    let (w, h) = model.input_dims();
-    if model.channels() == 3 {
-        model.run(&vec![0.5; w * h * 3])?;
-    } else {
-        let colors = vec![0.5; w * h];
-        // A valid three-level trimap exercises the same graph as an edge tile.
-        let trimap: Vec<_> = (0..w * h)
-            .map(|i| ((i % w) * 3 / w).min(2) as f32 * 0.5)
-            .collect();
-        model.run_planes(&[&colors, &colors, &colors, &trimap])?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

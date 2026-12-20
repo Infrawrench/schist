@@ -200,10 +200,10 @@ sessions can be retained; a five-minute idle timeout also releases their validat
 source buffers. `SCHIST_NEURAL_CACHE` overrides the cache root.
 
 After opening the macOS window, the app starts one detached Rust thread to
-load the installed background-removal pipeline and run a synthetic prediction
-through each native model. No images are read and no model is downloaded.
-Apple Silicon warms both detectors when installed, the guide, opaque-core
-model and detail refiner; Intel warms the three compiled refiners. Without
+load the installed background-removal pipeline. The first prediction runs
+when you request background removal. Startup reads no images and downloads
+no models. Apple Silicon loads both installed detectors, the guide,
+opaque-core model and detail refiner. Intel loads the three compiled refiners. Without
 an installed foreground detector, startup does no model work. Cache loading
 uses a shared `OnceLock` per model/backend, so startup and an action share
 in-flight work without holding the global cache lock. Invalidation removes

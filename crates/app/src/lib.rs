@@ -505,9 +505,9 @@ pub fn main() {
         #[cfg(target_arch = "wasm32")]
         web::loading_done();
         cx.activate(true);
-        // Prepare background models on a dedicated worker; iOS only unpacks
-        // bundled assets, macOS warms GPU sessions, and Linux/Windows prepare
-        // their reusable inference plans without running predictions.
+        // Prepare background models on a dedicated worker. iOS only unpacks
+        // bundled assets. Desktops load reusable inference sessions and
+        // leave the first prediction for a user-initiated action.
         // Dropping its handle detaches it; the window never waits for models.
         #[cfg(any(
             target_os = "macos",
