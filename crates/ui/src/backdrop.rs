@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn grid_keeps_desktop_colour_and_bounds_its_contrast() {
-        let frame = WindowBackdrop { transmission: 0.18 };
+        let frame = WindowBackdrop { transmission: 0.17 };
         for (theme, grid) in [
             (&crate::theme::LIGHT, 0xffffff),
             (&crate::theme::DARK, 0x232323),
@@ -116,7 +116,7 @@ mod tests {
             };
             let on_black = composite(0);
             let on_white = composite(0xffffff);
-            assert!((on_white.r - on_black.r - 0.18).abs() < 0.001);
+            assert!((on_white.r - on_black.r - 0.17).abs() < 0.001);
             if grid == 0xffffff {
                 assert!(on_black.r >= 0.80);
             } else {

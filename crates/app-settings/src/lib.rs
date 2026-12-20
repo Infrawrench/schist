@@ -243,7 +243,7 @@ fn default_one() -> u8 {
 
 #[cfg(target_os = "macos")]
 fn default_window_opacity() -> u8 {
-    82
+    83
 }
 
 impl ViewOptions {
@@ -339,7 +339,7 @@ fn backdrop_opacity_defaults_for_old_preferences_and_respects_solid_windows() {
     let mut saved = serde_json::to_value(ViewOptions::default()).unwrap();
     saved.as_object_mut().unwrap().remove("window_opacity");
     let mut options: ViewOptions = serde_json::from_value(saved).unwrap();
-    assert_eq!(options.window_opacity(), 82);
+    assert_eq!(options.window_opacity(), 83);
     options.window_opacity = 0;
     assert_eq!(options.window_opacity(), ViewOptions::MIN_WINDOW_OPACITY);
     options.window_opacity = 100;

@@ -11,9 +11,9 @@ Painting emphasizes color, and Retouching emphasizes layers and history.
 On macOS a subtle blur shows through the title bar, toolbars, sidebars and
 the space between gallery thumbnails. The thumbnails, photo previews and
 editing canvas stay on solid backgrounds for color work. Adjust
-**Preferences → Background** to preview the effect. Set opacity to **100%**
-for a solid window. Full screen, **Reduce transparency** and **Increase
-contrast** also use solid backgrounds.
+**Preferences → Background** to preview the effect. Opacity starts at **83%**.
+Set it to **100%** for a solid window. Full screen, **Reduce transparency**
+and **Increase contrast** also use solid backgrounds.
 
 ## Photo Development
 
