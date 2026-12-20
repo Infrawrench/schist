@@ -64,6 +64,7 @@ pub struct Slider {
     ratio: f32,
     colors: Option<TrackColors>,
     style: StyleRefinement,
+    fine: bool,
     on_change: Option<RatioHandler>,
     on_release: Option<RatioHandler>,
 }
@@ -75,6 +76,7 @@ impl Slider {
             ratio: ratio.clamp(0.0, 1.0),
             colors: None,
             style: StyleRefinement::default(),
+            fine: false,
             on_change: None,
             on_release: None,
         }
@@ -83,6 +85,13 @@ impl Slider {
     /// Colours of the caller's own choosing.
     pub fn colors(mut self, colors: TrackColors) -> Self {
         self.colors = Some(colors);
+        self
+    }
+
+    /// A slim track and a round handle, with a taller hit area.
+    /// The mobile version already has a handle and keeps its touch size.
+    pub fn fine(mut self) -> Self {
+        self.fine = true;
         self
     }
 
@@ -168,29 +177,31 @@ impl RenderOnce for Slider {
         };
 
         let m = metrics();
+        let fine = self.fine && !touch();
+        let height = if fine { 20.0 } else { m.slider_h };
         let mut el = div()
             .relative()
             .flex_none()
             .w(px(m.slider_w))
-            .h(px(m.slider_h))
+            .h(px(height))
             .rounded_sm();
-        if !touch() {
+        if !touch() && !fine {
             el = el.bg(gpui::rgb(colors.track));
         }
         el.style().refine(&self.style);
         let mut el = el.id(self.id);
-        if touch() {
+        if touch() || fine {
             // A thin bar down the middle of the hit area, and a white
             // thumb whose left edge runs from 0 to (width - thumb).
-            let thumb = m.slider_h;
-            let bar_h = 6.0;
+            let thumb = if fine { 11. } else { m.slider_h };
+            let bar_h = if fine { 3. } else { 6. };
             el = el
                 .child(
                     div()
                         .absolute()
                         .left_0()
                         .right_0()
-                        .top(px((m.slider_h - bar_h) / 2.0))
+                        .top(px((height - bar_h) / 2.0))
                         .h(px(bar_h))
                         .rounded_full()
                         .bg(gpui::rgb(colors.track))
@@ -208,12 +219,14 @@ impl RenderOnce for Slider {
                 .child(
                     div()
                         .absolute()
-                        .top_0()
+                        .top(px((height - thumb) / 2.0))
                         .left(gpui::relative(ratio))
                         .ml(px(-thumb * ratio))
                         .size(px(thumb))
                         .rounded_full()
-                        .bg(gpui::rgb(0xFFFFFF))
+                        .bg(gpui::rgb(0xFAFAFA))
+                        .border_1()
+                        .border_color(gpui::rgba(0x00000042))
                         .shadow_sm(),
                 );
         } else {

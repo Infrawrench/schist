@@ -570,12 +570,11 @@ pub(crate) fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> imp
     } else {
         t("cloud.gallery.connecting").into()
     };
-    let caret_on = ws.caret_on();
     search_field(
-        &ws.cloud.search,
+        ws,
         placeholder,
-        caret_on,
         |ws| &mut ws.cloud.search,
+        Workspace::cloud_search_changed,
         |ws, _cx| ws.cloud.search.focus(),
         |ws, cx| {
             ws.cloud_search_clear(cx);
@@ -1917,6 +1916,7 @@ pub(crate) fn dialog(
         body = body.child(ui::field_row(
             label,
             TextInput::new(key, shown)
+                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .cursor(ws.field_cursor)
                 .selection(ws.field_selection())
                 .active(active)

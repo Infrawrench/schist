@@ -782,6 +782,12 @@ impl Workspace {
             .child(icon("search", 23.0, p.text_dim))
             .child(
                 TextInput::edit("spotlight-input", &self.spotlight.input)
+                    .navigate_with_arrows()
+                    .on_change(cx.listener(|ws, change: &schist_ui::TextChange, _, cx| {
+                        change.apply(&mut ws.spotlight.input);
+                        ws.spotlight_changed(cx);
+                        cx.notify();
+                    }))
                     .placeholder(t("common.search"))
                     .caret_on(self.caret_on())
                     .colors(TextInputColors {

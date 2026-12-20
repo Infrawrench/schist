@@ -42,7 +42,7 @@ impl Workspace {
             self.library
                 .edit_backings
                 .values()
-                .chain(self.library.pending_backing.iter().map(|(_, p)| p))
+                .chain(self.library.pending_backing.iter())
                 .any(|open| schist_gallery::variants::capture(open) == *path)
         }) {
             self.status = t("variants.close").into();

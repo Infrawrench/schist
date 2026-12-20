@@ -82,6 +82,14 @@ fn run(
     system_prompt: &str,
 ) -> Result<()> {
     let exe = std::env::current_exe().context(t("ai.error.locating_binary"))?;
+    // AppRun invokes the bundled dynamic loader explicitly. Linux then
+    // reports the loader as /proc/self/exe. Re-enter through AppRun so
+    // the bridge gets the same libraries and arguments as the editor.
+    #[cfg(target_os = "linux")]
+    let exe = std::env::var_os("APPDIR")
+        .map(std::path::PathBuf::from)
+        .filter(|dir| exe.starts_with(dir.join("usr/lib")))
+        .map_or(exe, |dir| dir.join("AppRun"));
     // The CLI is located on the login shell's PATH, not launchd's — the
     // builder's own `which` would only see what a Finder launch inherits
     // — and that PATH is passed on to the app-server's own children.

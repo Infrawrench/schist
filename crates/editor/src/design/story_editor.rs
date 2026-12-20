@@ -268,6 +268,15 @@ impl Render for StoryEditor {
                             .when(valid, |body| {
                                 body.child(
                                     ui::TextInput::edit("story-text", &self.edit)
+                                        .on_change(cx.listener(
+                                            |editor, change: &schist_ui::TextChange, _, cx| {
+                                                if editor.sync(cx) {
+                                                    change.apply(&mut editor.edit);
+                                                    editor.marked = None;
+                                                    editor.commit(cx);
+                                                }
+                                            },
+                                        ))
                                         .w_full()
                                         .min_h(px(240.0))
                                         .flex_none()

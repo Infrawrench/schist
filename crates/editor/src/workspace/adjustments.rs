@@ -3,6 +3,12 @@
 use super::*;
 use schist_i18n::tf;
 
+// Curves and Color Lookup have dedicated editors instead of sliders.
+fn has_controls(params: &schist_adjustments::Params) -> bool {
+    use schist_adjustments::Params;
+    matches!(params, Params::Curves(_) | Params::ColorLookup(_)) || !params.param_specs().is_empty()
+}
+
 impl Workspace {
     /// Open a filter's parameter dialog, pre-filled with its defaults.
     pub fn open_filter_dialog(&mut self, id: &'static str, cx: &mut Context<Self>) {
@@ -83,11 +89,7 @@ impl Workspace {
         )
         .into();
         self.after_change(cx);
-        // Anything with controls opens its dialog straight away; a Color
-        // Lookup layer has a table to load.
-        if !params.param_specs().is_empty()
-            || matches!(params, schist_adjustments::Params::ColorLookup(_))
-        {
+        if has_controls(&params) {
             let original = (serde_json::to_string(&params).ok(), Vec::new());
             self.open_modal(
                 Modal::Adjustment {
@@ -186,9 +188,7 @@ impl Workspace {
             .as_deref()
             .and_then(|j| serde_json::from_str(j).ok())
             .unwrap_or_else(|| schist_adjustments::parse_psd(data.kind, &data.raw));
-        if params.param_specs().is_empty()
-            && !matches!(params, schist_adjustments::Params::ColorLookup(_))
-        {
+        if !has_controls(&params) {
             self.status = tf!(
                 "workspace.adjustment.no_settings",
                 name = crate::ui::adjustment_name(params.kind())
@@ -205,5 +205,22 @@ impl Workspace {
             },
             cx,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn curves_open_their_editor_even_without_parameter_sliders() {
+        use schist_adjustments::Params;
+        use schist_core::AdjustmentKind;
+        for kind in [
+            AdjustmentKind::Curves,
+            AdjustmentKind::ColorLookup,
+            AdjustmentKind::Light,
+        ] {
+            assert!(super::has_controls(&Params::default_for(kind)));
+        }
+        assert!(!super::has_controls(&Params::Invert));
     }
 }

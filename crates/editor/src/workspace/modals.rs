@@ -11,6 +11,109 @@ fn modal_enter_confirms(field: Option<&str>, key: &str, mods: gpui::Modifiers) -
             && !mods.control)
 }
 
+fn textual_field(id: &str) -> bool {
+    id.starts_with("design-prop-")
+        || id == "spot-name"
+        || id == "layer-name"
+        || id == "brush-preset-name"
+        || id == "recorded-action-name"
+        || id == "recorded-action-layer"
+        || id == "workspace-name"
+        || id == "new-doc-name"
+        || id == "bucket-name"
+        || id == "bucket-query"
+        || id == "variant-name"
+        || id == "face-name"
+        || id == "person-name"
+        || id == file_picker::NAME_FIELD
+        || id == palettes::SEARCH_FIELD
+        || id.starts_with("metadata-")
+        || id.starts_with("geotag-")
+        || id.starts_with("smart-")
+        || id.starts_with("recipe-")
+        || id.starts_with("cloud-")
+}
+
+/// A complete replacement from a system editor goes through the same
+/// validation as a typed character. Partial numbers (e.g. "-.") are valid
+/// buffers while the field still owns focus.
+fn accepts_field_text(id: &str, text: &str) -> bool {
+    if textual_field(id) {
+        return true;
+    }
+    if id == "cp-hex" {
+        return text.len() <= 6 && text.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    numeric_accepts("", text)
+}
+
+/// The multi-field size forms share one buffer. Resolve the destination
+/// from the committed model so linked aspect ratios are reflected on Tab.
+fn adjacent_size_field(
+    modal: &Modal,
+    current: Option<&str>,
+    backwards: bool,
+) -> Option<(&'static str, String)> {
+    fn next<const N: usize>(
+        fields: [(&'static str, String); N],
+        current: Option<&str>,
+        backwards: bool,
+    ) -> Option<(&'static str, String)> {
+        let index = match current {
+            None if backwards => N - 1,
+            None => 0,
+            Some(id) => {
+                let at = fields.iter().position(|(key, _)| *key == id)?;
+                (at + if backwards { N - 1 } else { 1 }) % N
+            }
+        };
+        fields.into_iter().nth(index)
+    }
+    match modal {
+        Modal::NewDocument {
+            name,
+            width,
+            height,
+            resolution,
+            ..
+        } => next(
+            [
+                ("new-doc-name", name.clone()),
+                ("new-doc-w", width.to_string()),
+                ("new-doc-h", height.to_string()),
+                ("new-doc-dpi", resolution.to_string()),
+            ],
+            current,
+            backwards,
+        ),
+        Modal::ImageSize { width, height, .. } => next(
+            [
+                ("image-size-w", width.to_string()),
+                ("image-size-h", height.to_string()),
+            ],
+            current,
+            backwards,
+        ),
+        Modal::CanvasSize { width, height, .. } => next(
+            [
+                ("canvas-size-w", width.to_string()),
+                ("canvas-size-h", height.to_string()),
+            ],
+            current,
+            backwards,
+        ),
+        Modal::ContentAwareScale { width, height } => next(
+            [
+                ("cas-width", width.to_string()),
+                ("cas-height", height.to_string()),
+            ],
+            current,
+            backwards,
+        ),
+        _ => None,
+    }
+}
+
 impl Workspace {
     // ----- modals and numeric fields -----
 
@@ -407,6 +510,22 @@ impl Workspace {
             cx.stop_propagation();
             return true;
         }
+        let mods = ev.keystroke.modifiers;
+        if ev.keystroke.key == "tab" && !mods.control && !mods.platform && !mods.alt {
+            let current = self.focused_field;
+            self.commit_focused_field();
+            if let Some((id, value)) = self
+                .modal
+                .as_ref()
+                .and_then(|m| adjacent_size_field(m, current, mods.shift))
+            {
+                self.focus_field(id, value);
+                self.field_anchor = 0;
+            }
+            cx.notify();
+            cx.stop_propagation();
+            return true;
+        }
         if modal_enter_confirms(
             self.focused_field,
             &ev.keystroke.key,
@@ -434,6 +553,25 @@ impl Workspace {
         }
     }
 
+    pub(crate) fn field_changed(
+        &mut self,
+        change: &schist_ui::TextChange,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(id) = self.focused_field else { return };
+        if accepts_field_text(id, &change.text) {
+            self.field_fresh = false;
+            self.with_field_edit(|edit| change.apply(edit));
+            if !id.starts_with("design-prop-") {
+                self.commit_field_value(id);
+            }
+            self.apply_type_field(cx);
+        }
+        // Also redraw rejected edits, restoring the last valid value.
+        cx.notify();
+    }
+
     /// Feed a keystroke to the focused numeric field. Returns true when the
     /// field consumed it.
     ///
@@ -457,25 +595,7 @@ impl Workspace {
         // Design controls validate on commit. Treat their buffers as text so
         // names, Auto leading, feature syntax and section prefixes are editable,
         // with selection and clipboard support also available to numeric values.
-        let textual = id.starts_with("design-prop-")
-            || id == "spot-name"
-            || id == "layer-name"
-            || id == "brush-preset-name"
-            || id == "recorded-action-name"
-            || id == "workspace-name"
-            || id == "new-doc-name"
-            || id == "bucket-name"
-            || id == "bucket-query"
-            || id == "variant-name"
-            || id == "face-name"
-            || id == "person-name"
-            || id == file_picker::NAME_FIELD
-            || id == palettes::SEARCH_FIELD
-            || id.starts_with("metadata-")
-            || id.starts_with("geotag-")
-            || id.starts_with("smart-")
-            || id.starts_with("recipe-")
-            || id.starts_with("cloud-");
+        let textual = textual_field(id);
         let hex = id == "cp-hex";
         // The caret belongs to the textual fields; keep it on the rails
         // in case the buffer changed underneath it.
@@ -618,6 +738,7 @@ impl Workspace {
     }
 
     pub(super) fn commit_field(&mut self, id: &'static str) {
+        self.commit_photo_number(id);
         if self.design_mode() && id.starts_with("design-prop-") {
             let changed = crate::design::controls::commit(&mut self.design, id, &self.field_buffer);
             if changed
@@ -655,7 +776,7 @@ impl Workspace {
     }
 
     pub(super) fn commit_field_value(&mut self, id: &'static str) {
-        if id.starts_with("design-prop-") {
+        if id.starts_with("design-prop-") || id.starts_with("photo-") {
             return;
         }
         if id == "spot-name" {
@@ -1037,6 +1158,14 @@ impl Workspace {
 
     /// Enter: let the active tool commit its pending gesture.
     pub fn commit_gesture(&mut self, cx: &mut Context<Self>) {
+        if self
+            .focused_field
+            .is_some_and(|id| id.starts_with("photo-"))
+        {
+            self.commit_focused_field();
+            cx.notify();
+            return;
+        }
         if self.design_mode() {
             if self.focused_field.is_some() {
                 self.commit_focused_field();
@@ -1103,6 +1232,10 @@ impl Workspace {
     pub fn cancel_gesture(&mut self, cx: &mut Context<Self>) {
         #[cfg(target_arch = "wasm32")]
         self.cancel_browser_edits();
+        if self.cancel_photo_preview() {
+            cx.notify();
+            return;
+        }
         // Escape reaches here as the CancelGesture action, ahead of the
         // canvas key listener the rename normally types through.
         if self.layer_rename.is_some() {
@@ -1154,6 +1287,9 @@ impl Workspace {
             && (self.modal.is_some()
                 || self.type_field_option().is_some()
                 || self.focused_field == Some(palettes::SEARCH_FIELD)
+                || self
+                    .focused_field
+                    .is_some_and(|id| id.starts_with("photo-"))
                 || self.design_mode())
         {
             self.focused_field = None;
@@ -1246,5 +1382,67 @@ mod metadata_keyboard_tests {
                 mods
             ));
         }
+    }
+}
+
+#[cfg(test)]
+mod native_field_tests {
+    use super::accepts_field_text;
+    #[test]
+    fn replacements_preserve_text_and_validate_entire_numeric_buffers() {
+        for field in [
+            "new-doc-name",
+            "recorded-action-layer",
+            "design-prop-prefix",
+            "metadata-title",
+        ] {
+            assert!(accepts_field_text(field, "写真 🌻"));
+        }
+        for number in ["", "-", "-.", "-12.5", ".25"] {
+            assert!(accepts_field_text("new-doc-w", number));
+        }
+        for invalid in ["1.2.3", "20px", "1-0", "2\n5", "1e6"] {
+            assert!(!accepts_field_text("new-doc-w", invalid));
+        }
+        assert!(accepts_field_text("cp-hex", "Fe09Bc"));
+        assert!(!accepts_field_text("cp-hex", "1234567"));
+        assert!(!accepts_field_text("cp-hex", "z"));
+    }
+}
+
+#[cfg(test)]
+mod size_field_tests {
+    use super::*;
+    #[test]
+    fn tab_cycles_through_the_committed_measurements_in_both_directions() {
+        let modal = Modal::NewDocument {
+            name: "Été".into(),
+            width: 1920,
+            height: 1080,
+            resolution: 144.0,
+            mode: ColorMode::Rgb,
+            depth: Depth::Eight,
+            background: NewDocBackground::White,
+        };
+        let fields = [
+            ("new-doc-name", "Été"),
+            ("new-doc-w", "1920"),
+            ("new-doc-h", "1080"),
+            ("new-doc-dpi", "144"),
+        ];
+        for i in 0..fields.len() {
+            for (backwards, at) in [(false, (i + 1) % 4), (true, (i + 3) % 4)] {
+                let (name, value) = fields[at];
+                assert_eq!(
+                    adjacent_size_field(&modal, Some(fields[i].0), backwards),
+                    Some((name, value.to_string()))
+                );
+            }
+        }
+        assert_eq!(
+            adjacent_size_field(&modal, None, true).unwrap().0,
+            "new-doc-dpi"
+        );
+        assert!(adjacent_size_field(&modal, Some("other"), false).is_none());
     }
 }

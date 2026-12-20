@@ -237,7 +237,9 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
         // the web (the flows that open them are compiled out), so these
         // arms only satisfy the exhaustiveness check there.
         #[cfg(not(target_arch = "wasm32"))]
-        Modal::HeifSupport { path } => heif_support(ws, path, cx).into_any_element(),
+        Modal::HeifSupport { path, original } => {
+            heif_support(ws, path, original, cx).into_any_element()
+        }
         #[cfg(target_arch = "wasm32")]
         Modal::HeifSupport { .. } => return None,
         #[cfg(not(target_arch = "wasm32"))]

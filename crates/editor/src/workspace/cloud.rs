@@ -237,6 +237,7 @@ pub(crate) struct CloudState {
     asset_pages: Vec<AssetPage>,
     /// Photos within one viewport of the grid, recorded by cell probes.
     pub(super) grid_wanted: HashSet<String>,
+    pub(super) strip_wanted: HashSet<String>,
     pub total: u64,
     pub query: AssetQuery,
     /// The selected assets, in the order they were picked; the last is
@@ -373,6 +374,7 @@ impl Default for CloudState {
             assets: vec![],
             asset_pages: Vec::new(),
             grid_wanted: HashSet::new(),
+            strip_wanted: HashSet::new(),
             total: 0,
             query: AssetQuery {
                 limit: PAGE_SIZE,
@@ -443,6 +445,7 @@ impl CloudState {
         self.load_error = None;
         self.grid.handle.set_offset(point(px(0.0), px(0.0)));
         self.grid_wanted.clear();
+        self.strip_wanted.clear();
         if !keep {
             self.assets.clear();
             self.total = 0;
@@ -606,13 +609,15 @@ impl CloudState {
             .chain(
                 self.assets
                     .iter()
-                    .filter(|asset| self.grid_wanted.contains(&asset.id))
+                    .filter(|asset| {
+                        (self.show && self.grid_wanted.contains(&asset.id))
+                            || self.strip_wanted.contains(&asset.id)
+                    })
                     .chain(
                         self.map_assets
                             .iter()
-                            .filter(|a| self.map_wanted.contains(&a.id)),
+                            .filter(|a| self.show && self.map_wanted.contains(&a.id)),
                     )
-                    .filter(|_| self.show)
                     .map(|a| (a.id.clone(), a.revision, a.thumbnail_url.clone())),
             )
             .chain(
@@ -878,6 +883,7 @@ impl Workspace {
         self.cloud.assets.clear();
         self.cloud.asset_pages.clear();
         self.cloud.grid_wanted.clear();
+        self.cloud.strip_wanted.clear();
         self.cloud.people = None;
         self.cloud.people_target = None;
         self.cloud.thumbnails.clear();
@@ -1426,6 +1432,7 @@ impl Workspace {
                 self.cloud.assets.clear();
                 self.cloud.asset_pages.clear();
                 self.cloud.grid_wanted.clear();
+                self.cloud.strip_wanted.clear();
                 self.cloud.folders.clear();
                 self.cloud.buckets.clear();
                 self.cloud.thumbnails.clear();
@@ -1659,6 +1666,7 @@ impl Workspace {
         }
         let id = doc.id;
         let generation = u64::from(doc.dirty);
+        self.remember_gallery_order();
         self.open_in_tab(doc, true);
         self.cloud_set_visible(false);
         self.cloud.docs.insert(
@@ -1677,7 +1685,7 @@ impl Workspace {
             },
         );
         self.cloud_join(id);
-        cx.notify();
+        self.enter_gallery_editor(cx);
         Ok(())
     }
     pub(crate) fn cloud_open(&mut self, asset: Asset, cx: &mut Context<Self>) {
@@ -1691,14 +1699,7 @@ impl Workspace {
             if self.cloud.reopen_document(id) {
                 self.cloud_join(id);
             }
-            if self.doc.as_ref().is_some_and(|d| d.id == id) {
-                self.cloud_set_visible(false);
-            } else if let Some(i) = self.background_tabs.iter().position(|t| t.doc.id == id) {
-                let index = if i >= self.active_tab { i + 1 } else { i };
-                self.select_tab(index, cx);
-                self.cloud_set_visible(false);
-            }
-            cx.notify();
+            self.reopen_gallery_document(id, cx);
             return;
         }
         let Some(c) = &self.cloud.client else {

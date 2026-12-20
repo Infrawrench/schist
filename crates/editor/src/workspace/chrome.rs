@@ -355,7 +355,7 @@ impl Workspace {
         // Sampling this tiny image can composite tiles across the entire
         // document. During a drag that includes off-screen damage on every
         // frame, competing with the canvas for both CPU and GPU time.
-        if self.pointer_down {
+        if self.pointer_down || self.photo_view.draft.is_some() {
             return self.nav_thumb.as_ref().map(|(_, image)| image.clone());
         }
         let revision = doc.revision;

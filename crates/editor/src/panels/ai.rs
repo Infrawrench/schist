@@ -185,6 +185,11 @@ fn prompt_box(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
         .children(ws.ai.model_menu.then(|| model_menu(ws, cx)))
         .child(
             TextInput::edit("ai-input", &ws.ai.input)
+                .submit_on_enter()
+                .on_change(cx.listener(|ws, change: &schist_ui::TextChange, _, cx| {
+                    change.apply(&mut ws.ai.input);
+                    cx.notify();
+                }))
                 .caret_on(caret_on)
                 .placeholder(if ws.gallery_open() {
                     t("panel.ai.placeholder_gallery")

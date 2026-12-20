@@ -62,17 +62,25 @@ pub fn status_bar(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEleme
         .border_color(gpui::rgb(palette().panel_edge))
         .text_size(px(m.small_text))
         .text_color(gpui::rgb(palette().text_dim))
-        .child(div().min_w(px(0.0)).truncate().child(title))
-        .child(zoom)
-        .when(!ws.design_mode(), |d| d.child(brush))
+        .when(!ws.photo_workspace(), |d| {
+            d.child(div().min_w(px(0.0)).truncate().child(title))
+                .child(zoom)
+                .when(!ws.design_mode(), |d| d.child(brush))
+        })
         .child(if ws.action_recorder.recording {
             t("actions.recording_indicator")
         } else {
             ""
         })
-        .child(div().flex_grow())
+        .when(!ws.photo_workspace(), |d| d.child(div().flex_grow()))
         .children(tool_job_progress(ws, cx))
-        .child(div().min_w(px(0.0)).truncate().child(ws.status.clone()))
+        .child(
+            div()
+                .min_w(px(0.0))
+                .truncate()
+                .when(ws.photo_workspace(), |d| d.flex_grow())
+                .child(ws.status.clone()),
+        )
         .when(
             ws.tool_jobs.missing_model && ws.tool_jobs.progress().is_none(),
             |d| {
