@@ -19,6 +19,7 @@ fn field(
         value.clone()
     };
     TextInput::new(id, shown.clone())
+        .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .cursor(if focused {
             state.field_cursor.min(shown.len())
         } else {

@@ -329,6 +329,7 @@ pub(crate) fn dialog(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::A
                 // One box per item, so their element ids do not collide.
                 let element_id = SharedString::from(format!("cloud-generation-input-{id}"));
                 let control = TextInput::new(element_id, shown)
+                    .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                     .cursor(ws.field_cursor)
                     .selection(ws.field_selection())
                     .active(focused)

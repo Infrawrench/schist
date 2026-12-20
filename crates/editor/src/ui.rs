@@ -3,9 +3,8 @@
 //! The components live in `crates/ui` and know nothing about the
 //! workspace; what is here adapts them to it: handlers that take
 //! `&mut Workspace`, the dialog default-action slot, the dropdown's
-//! keyboard state, and the numeric fields that are edited by
-//! click-to-focus plus digit keys (see `Workspace::field_key`) because
-//! GPUI ships no text editor.
+//! keyboard state, and the numeric fields that share native editing,
+//! validation, and the keyboard fallback in `Workspace::field_key`.
 
 use crate::workspace::{Popup, Workspace};
 use gpui::{
@@ -193,14 +192,11 @@ pub fn num_field(
     } else {
         format!("{value:.2}")
     };
-    let shown = if focused && !buffer.is_empty() {
-        buffer
-    } else {
-        committed.clone()
-    };
+    let shown = if focused { buffer } else { committed.clone() };
     let dec = on_change.clone();
     let inc = on_change;
     NumberField::new(id, shown)
+        .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .suffix(suffix)
         .focused(focused)
         .on_focus(cx.listener(move |ws, _e, _w, cx| {
@@ -546,6 +542,12 @@ fn dropdown_impl<T: Clone + PartialEq + 'static>(
                 .child(
                     div().px_1().pb_1().flex_none().child(
                         TextInput::edit("dropdown-search", search)
+                            .navigate_with_arrows()
+                            .on_change(cx.listener(|ws, change: &schist_ui::TextChange, _, cx| {
+                                change.apply(&mut ws.dropdown_search);
+                                ws.dropdown.reset();
+                                cx.notify();
+                            }))
                             .placeholder(schist_i18n::t("common.search"))
                             .w_full()
                             .on_focus(cx.listener(|ws, press: &TextPress, _, cx| {

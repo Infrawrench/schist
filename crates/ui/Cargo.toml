@@ -9,3 +9,24 @@ description = "Schist's widget kit: the chrome components the panels and dialogs
 [dependencies]
 schist-i18n.workspace = true
 gpui.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_arch = "wasm32"))'.dependencies]
+futures.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+raw-window-handle = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "NSGeometry", "NSNotification", "NSRange", "NSString",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+    "std", "NSCell", "NSColor", "NSControl", "NSEvent", "NSFont", "NSResponder",
+    "NSText", "NSTextField", "NSTextInputClient", "NSTextView", "NSView", "NSWindow",
+] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.127"
+web-sys = { version = "0.3", features = [
+    "Window", "Document", "Element", "Event", "EventTarget", "Node", "HtmlElement",
+    "HtmlInputElement", "HtmlTextAreaElement", "CssStyleDeclaration", "KeyboardEvent",
+] }

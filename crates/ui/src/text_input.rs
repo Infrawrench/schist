@@ -1,20 +1,7 @@
-//! A text box: one line by default, or a paragraph.
-//!
-//! The box only draws. Its text, caret and selection are the caller's
-//! state -- usually a [`crate::LineEdit`], which also answers the
-//! keystrokes -- and it takes the keyboard on the *press*, like every
-//! click-to-focus field, through [`TextInput::on_focus`]. Every text
-//! box in the application looks and behaves like the gallery's search
-//! box, which is where this began.
-//!
-//! The text is one shaped run, which is what lets a press say *where*
-//! in the text it landed: the handler is given a [`TextPress`] carrying
-//! the byte offset under the pointer, so a click puts the caret there
-//! rather than at the end, a drag ([`TextInput::on_select_to`]) sweeps
-//! a selection out, and a double click takes a word. The caret is
-//! painted over the run at the caret offset, and the selection is a
-//! highlight on the run's own glyphs, so it is exactly as tall as the
-//! line and is clipped to the box rather than spilling past its edge.
+//! Shared text field. While focused, a platform editor owns text entry,
+//! selection, composition and undo where available. The lightweight GPUI
+//! layout provides the resting text, suffix, clear button, initial press
+//! position and a fallback for platforms without a native host.
 
 use crate::{metrics, on_press, palette, tip, ClickHandler, IconButton, LineEdit, PressHandler};
 use gpui::prelude::FluentBuilder as _;
@@ -59,6 +46,26 @@ pub type TextPressHandler = Box<dyn Fn(&TextPress, &mut Window, &mut App) + 'sta
 /// has been dragged to. By reference, like every other event a handler
 /// is given, so `cx.listener` can build one.
 pub type OffsetHandler = Box<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
+
+/// One replacement from the platform editor. Offsets are UTF-8 byte
+/// boundaries, just like the rest of the widget kit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextChange {
+    pub text: String,
+    pub selection: Range<usize>,
+}
+
+impl TextChange {
+    /// Apply the complete edit at once. Replaying individual key events
+    /// breaks composed text and pastes containing command characters.
+    pub fn apply(&self, edit: &mut LineEdit) {
+        edit.text.clone_from(&self.text);
+        edit.anchor = self.selection.start;
+        edit.cursor = self.selection.end;
+    }
+}
+
+pub type ChangeHandler = Box<dyn Fn(&TextChange, &mut Window, &mut App) + 'static>;
 
 /// Explicit colours for a [`TextInput`], for chrome that keeps its own
 /// palette (the gallery).
@@ -108,6 +115,7 @@ pub struct TextInput {
     cursor: Option<usize>,
     selection: Option<Range<usize>>,
     select_all: bool,
+    select_on_focus: bool,
     active: bool,
     caret_on: bool,
     multiline: bool,
@@ -117,6 +125,9 @@ pub struct TextInput {
     colors: Option<TextInputColors>,
     tooltip: Option<(SharedString, Option<SharedString>)>,
     style: StyleRefinement,
+    on_change: Option<ChangeHandler>,
+    submit: bool,
+    arrows: bool,
     on_focus: Option<TextPressHandler>,
     on_select_to: Option<OffsetHandler>,
     on_clear: Option<ClickHandler>,
@@ -130,6 +141,7 @@ impl TextInput {
             cursor: None,
             selection: None,
             select_all: false,
+            select_on_focus: false,
             active: false,
             caret_on: true,
             multiline: false,
@@ -139,6 +151,9 @@ impl TextInput {
             colors: None,
             tooltip: None,
             style: StyleRefinement::default(),
+            on_change: None,
+            submit: false,
+            arrows: false,
             on_focus: None,
             on_select_to: None,
             on_clear: None,
@@ -174,6 +189,13 @@ impl TextInput {
     /// holds a value typing replaces outright.
     pub fn selected(mut self, selected: bool) -> Self {
         self.select_all = selected;
+        self
+    }
+
+    /// A value field starts with its existing digits selected. Once mounted,
+    /// keep the platform editor's selection even when live updates re-render.
+    pub fn select_on_focus(mut self) -> Self {
+        self.select_on_focus = true;
         self
     }
 
@@ -227,6 +249,29 @@ impl TextInput {
     /// A hover label, with an optional shortcut hint after it.
     pub fn tooltip(mut self, label: impl Into<SharedString>, hint: Option<SharedString>) -> Self {
         self.tooltip = Some((label.into(), hint));
+        self
+    }
+
+    /// Bind the system editor to the owner's buffer. Enter, Tab and Escape
+    /// continue through the existing dialog/command routing.
+    pub fn on_change(
+        mut self,
+        handler: impl Fn(&TextChange, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_change = Some(Box::new(handler));
+        self
+    }
+
+    /// Use Enter to submit even in a multiline prompt. Shift+Enter still
+    /// inserts a newline.
+    pub fn submit_on_enter(mut self) -> Self {
+        self.submit = true;
+        self
+    }
+
+    /// Pass Up/Down to a result list or numeric stepper.
+    pub fn navigate_with_arrows(mut self) -> Self {
+        self.arrows = true;
         self
     }
 
@@ -329,16 +374,24 @@ impl RenderOnce for TextInput {
             _ => None,
         }
         .filter(|range| !range.is_empty());
-        let run = StyledText::new(text.clone()).with_highlights(selection.map(|range| {
-            (
-                range,
-                HighlightStyle {
-                    color: Some(gpui::rgb(colors.selection_text).into()),
-                    background_color: Some(gpui::rgb(colors.selection).into()),
-                    ..Default::default()
-                },
-            )
-        }));
+        #[cfg(any(target_os = "macos", target_arch = "wasm32"))]
+        let native =
+            self.active && self.on_change.is_some() && crate::native_input::supported(_window);
+        #[cfg(not(any(target_os = "macos", target_arch = "wasm32")))]
+        let native = false;
+
+        let run = StyledText::new(text.clone()).with_highlights(
+            selection.clone().filter(|_| !native).map(|range| {
+                (
+                    range,
+                    HighlightStyle {
+                        color: Some(gpui::rgb(colors.selection_text).into()),
+                        background_color: Some(gpui::rgb(colors.selection).into()),
+                        ..Default::default()
+                    },
+                )
+            }),
+        );
         let layout = run.layout().clone();
 
         // The press and the drag, both read against that layout.
@@ -377,10 +430,34 @@ impl RenderOnce for TextInput {
                 content.flex_col().whitespace_normal()
             })
             .when(self.align_end, |d| d.justify_end())
-            .when(!self.align_end, |d| d.justify_start())
-            .child(run)
-            .children(empty.then(|| ghost(self.placeholder.clone(), colors.placeholder)));
-        if self.active && self.caret_on {
+            .when(!self.align_end, |d| d.justify_start());
+        if native {
+            // Measure the same run to keep growing paragraph boxes stable.
+            // Only the system editor draws its contents and handles input.
+            #[cfg(any(target_os = "macos", target_arch = "wasm32"))]
+            {
+                let field = crate::native_input::Field {
+                    text: text.clone(),
+                    select_on_focus: self.select_on_focus,
+                    selection: selection.unwrap_or_else(|| clamp(&text, cursor..cursor)),
+                    placeholder: self.placeholder.clone(),
+                    multiline: self.multiline,
+                    submit: self.submit,
+                    arrows: self.arrows,
+                    align_end: self.align_end,
+                    colors,
+                };
+                content = content
+                    .min_h(px(m.text * LINE_HEIGHT))
+                    .child(div().invisible().child(run))
+                    .child(crate::native_input::editor(field, self.on_change.unwrap()));
+            }
+        } else {
+            content = content
+                .child(run)
+                .children(empty.then(|| ghost(self.placeholder.clone(), colors.placeholder)));
+        }
+        if self.active && self.caret_on && !native {
             content = content.child(caret(layout, cursor, colors.text, self.align_end));
         }
         el = el.child(content);

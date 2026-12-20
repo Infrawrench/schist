@@ -428,12 +428,11 @@ fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoEleme
     } else {
         t("library.search.placeholder").into()
     };
-    let caret_on = ws.caret_on();
     search_field(
-        &ws.library.search,
+        ws,
         placeholder,
-        caret_on,
         |ws| &mut ws.library.search,
+        Workspace::gallery_search_changed,
         |ws, cx| {
             ws.library.search.focus();
             // Focusing the box is the signal to start loading the
@@ -2692,7 +2691,7 @@ pub(super) fn bucket_field(
     cx: &mut Context<Workspace>,
 ) -> TextInput {
     let focused = ws.focused_field == Some(id);
-    let typed = if focused && !ws.field_buffer.is_empty() {
+    let typed = if focused {
         ws.field_buffer.clone()
     } else {
         value
@@ -2702,12 +2701,9 @@ pub(super) fn bucket_field(
     // While the field is empty the caret sits alone at the start, the
     // placeholder ghosted behind it, the way every real input does it.
     // It blinks, and the arrow keys move it.
-    let cursor = if ws.field_buffer.is_empty() {
-        typed.len()
-    } else {
-        ws.field_cursor.min(typed.len())
-    };
+    let cursor = ws.field_cursor.min(typed.len());
     TextInput::new(id, typed.clone())
+        .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .cursor(cursor)
         .selection(ws.field_selection())
         .active(focused)
@@ -2810,7 +2806,7 @@ pub(crate) fn bucket_name_dialog(
             .clone()
             .unwrap_or_else(|| t("library.bucket.the_drawn_area").to_string())
     });
-    let live_query = if ws.focused_field == Some("bucket-query") && !ws.field_buffer.is_empty() {
+    let live_query = if ws.focused_field == Some("bucket-query") {
         ws.field_buffer.clone()
     } else {
         query

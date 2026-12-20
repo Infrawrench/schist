@@ -66,6 +66,8 @@ mod layout;
 mod line_edit;
 mod link;
 mod list_item;
+#[cfg(any(target_os = "macos", target_arch = "wasm32"))]
+mod native_input;
 mod number_field;
 mod popover;
 mod radio;
@@ -92,12 +94,15 @@ pub use slider::{ProgressBar, Slider, TrackColors};
 pub use spinner::Spinner;
 pub use swatch::Swatch;
 pub use tab::Tab;
-pub use text_input::{OffsetHandler, TextInput, TextInputColors, TextPress, TextPressHandler};
+pub use text_input::{
+    ChangeHandler, OffsetHandler, TextChange, TextInput, TextInputColors, TextPress,
+    TextPressHandler,
+};
 pub use theme::{
     is_light, metrics, palette, set_light, touch, Metrics, Palette, DARK, DESKTOP_METRICS, LIGHT,
     TOUCH_METRICS,
 };
-pub use tooltip::{tip, Tooltip};
+pub use tooltip::{tip, toolbar_tip, Tooltip};
 
 /// What a component's `on_click` takes: fired on release, over the
 /// control, or from the keyboard (Enter or Space while focused).

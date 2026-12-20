@@ -191,6 +191,7 @@ fn brush_popover(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElemen
         )
         .child(
             TextInput::new(NAME, name.clone())
+                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .active(focused)
                 .cursor(if focused { ws.field_cursor } else { name.len() })
                 .selection(if focused { ws.field_selection() } else { 0..0 })
