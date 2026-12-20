@@ -126,6 +126,14 @@ impl Workspace {
             log::warn!("unknown command {id}");
         }
         if succeeded {
+            // A history step can return to the saved state without going
+            // through Save. An older autosave would resurrect the undone
+            // change on the next launch, even after a clean quit.
+            if matches!(id, "edit.undo" | "edit.redo")
+                && self.doc.as_ref().is_some_and(|doc| !doc.dirty)
+            {
+                self.clear_recovery();
+            }
             if id.starts_with("edit.paste") {
                 let active_layer = self.doc.as_ref().and_then(|doc| doc.active_layer);
                 if active_layer != active_layer_before {
