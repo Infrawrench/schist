@@ -488,15 +488,6 @@ impl Workspace {
             self.load_palette(path, cx);
             return;
         }
-        // A page layout document is not a raster one, and the two halves
-        // of the workspace are separate: an IDML opened here has to land
-        // in Design Mode, not be decoded as pixels. Asked before the
-        // status line is set, because the answer changes which half the
-        // window is about to be.
-        if crate::design::available() && self.path_is_layout(&path) {
-            self.load_layout_file(path, cx);
-            return;
-        }
         #[cfg(not(target_arch = "wasm32"))]
         if schist_gallery::is_video(&path) {
             self.open_video(path, cx);
@@ -519,84 +510,44 @@ impl Workspace {
         .into();
         cx.notify();
         let codecs = self.registry.shared_codecs();
-        cx.spawn(async move |this, cx| {
-            let decode_path = path.clone();
-            let result = cx
-                .background_executor()
-                .spawn(async move { decode_file(&codecs, &decode_path) })
-                .await;
-            this.update(cx, |ws, cx| {
-                ws.finish_load(path, original, result, cx);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// Whether a file on disk is a page layout document.
-    ///
-    /// The bytes are read here rather than on the background thread, which
-    /// is a second read of a file that may be large. The probe is cheap
-    /// and the alternative is handing a page to the raster decoder and
-    /// showing the user a grey rectangle the size of a page.
-    fn path_is_layout(&self, path: &std::path::Path) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        let Ok(bytes) = std::fs::read(path) else {
-            return false;
+        // Gallery requests always refer to a photo or its sidecar.
+        let layouts = if original.is_none() && crate::design::available() {
+            self.registry.shared_layout_codecs()
+        } else {
+            Vec::new()
         };
-        // A browser path is an invented name over an in-memory map, and
-        // the bytes arrived when the file was picked, so there is nothing
-        // to read here; the background read answers instead.
-        #[cfg(target_arch = "wasm32")]
-        let bytes = Vec::new();
-        let extension = path.extension().and_then(|extension| extension.to_str());
-        self.registry.layout_codec_for(&bytes, extension).is_some()
-    }
-
-    /// Read a page layout document and show it in Design Mode.
-    fn load_layout_file(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        self.status = tf!(
-            "workspace.docs.opening",
-            name = crate::ui::shown_path(&path)
-        )
-        .into();
-        cx.notify();
-        let codecs = self.registry.shared_layout_codecs();
-        let session = self.design.session.clone();
-        let request = Arc::new(());
-        self.design.lifecycle.load = request.clone();
+        // Only a new layout request supersedes an earlier layout. Dropping
+        // photos alongside an IDML file must still open all the photos.
+        let layout_path = layout_for_extension(&layouts, &path).is_some();
+        if layout_path {
+            self.design.lifecycle.load = Arc::new(());
+        }
+        let request = self.design.lifecycle.load.clone();
         cx.spawn(async move |this, cx| {
             let decode_path = path.clone();
             let result = cx
                 .background_executor()
-                .spawn(async move { decode_layout_file(&codecs, &decode_path) })
+                .spawn(async move { decode_asset(&codecs, &layouts, &decode_path) })
                 .await;
             this.update(cx, |ws, cx| {
-                if !Arc::ptr_eq(&session, &ws.design.session)
-                    || !Arc::ptr_eq(&request, &ws.design.lifecycle.load)
+                if (layout_path || matches!(result, Ok(LoadedAsset::Layout(..))))
+                    && !Arc::ptr_eq(&request, &ws.design.lifecycle.load)
                 {
                     return;
                 }
                 match result {
-                    Ok(Some((document, skipped))) => ws.request_design_transition(
+                    Ok(LoadedAsset::Layout(document, skipped)) => ws.request_design_transition(
                         crate::design::lifecycle::Transition::Open {
                             path,
-                            document: Box::new(document),
+                            document,
                             skipped,
                         },
                         cx,
                     ),
-                    Ok(None) => {
-                        ws.status = schist_i18n::t("design.layout_unreadable").into();
-                        cx.notify();
-                    }
-                    Err(error) => {
-                        ws.status =
-                            tf!("workspace.docs.open_failed", error = error.to_string()).into();
-                        cx.notify();
-                    }
+                    Ok(LoadedAsset::Photo(doc)) => ws.finish_load(path, original, Ok(*doc), cx),
+                    Err(error) => ws.finish_load(path, original, Err(error), cx),
                 }
+                cx.notify();
             })
             .ok();
         })

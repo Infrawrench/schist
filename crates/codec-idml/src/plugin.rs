@@ -11,7 +11,7 @@
 //! but Design Mode off should not offer to open a document it has no way
 //! to show.
 
-use crate::{container, designmap, export, import};
+use crate::{container, export, import};
 use schist_layout::LayoutDocument;
 use schist_plugin_api::LayoutCodecPlugin;
 
@@ -32,13 +32,7 @@ impl LayoutCodecPlugin for IdmlCodec {
     }
 
     fn probe(&self, bytes: &[u8]) -> bool {
-        // An IDML package is a ZIP, so a file that is not one is not this
-        // format. The media type inside is the real test, and it is the
-        // first part of the package, so this is cheap.
-        container::read(bytes)
-            .ok()
-            .and_then(|package| package.text("mimetype").map(str::trim).map(str::to_owned))
-            .is_some_and(|declared| declared == designmap::MIMETYPE)
+        container::has_idml_mimetype(bytes)
     }
 
     fn read_layout(&self, bytes: &[u8]) -> anyhow::Result<(LayoutDocument, Vec<String>)> {
@@ -100,6 +94,26 @@ mod tests {
             b"image/vnd.adobe.photoshop".to_vec(),
         )]);
         assert!(!codec().probe(&other));
+    }
+
+    #[test]
+    fn sniffing_the_media_type_leaves_other_parts_for_the_importer() {
+        let mut bytes = container::write(&[
+            ("mimetype".into(), container::MIMETYPE.as_bytes().to_vec()),
+            ("designmap.xml".into(), b"<Document/>".to_vec()),
+        ]);
+        // The second local header is corrupt. Reading any part beyond the
+        // media type fails, but the file can still be routed to Design.
+        let second = bytes
+            .windows(4)
+            .enumerate()
+            .filter(|(_, w)| *w == container::LOCAL_SIG.to_le_bytes())
+            .nth(1)
+            .unwrap()
+            .0;
+        bytes[second] = 0;
+        assert!(codec().probe(&bytes));
+        assert!(codec().read_layout(&bytes).is_err());
     }
 
     #[test]

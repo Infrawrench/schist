@@ -139,6 +139,35 @@ impl Package {
     }
 }
 
+/// Sniff only the media type. An unrelated ZIP (for example a Krita
+/// image) may contain hundreds of megabytes of compressed pixel data.
+/// The importer validates all other parts once a layout is opened.
+pub(crate) fn has_idml_mimetype(bytes: &[u8]) -> bool {
+    if !bytes.starts_with(&LOCAL_SIG.to_le_bytes()) {
+        return false;
+    }
+    let Ok((mut at, count)) = end_of_central_directory(bytes) else {
+        return false;
+    };
+    for _ in 0..count {
+        let Ok(CentralEntry { entry, next }) = read_central_entry(bytes, at) else {
+            return false;
+        };
+        if entry.name == MIMETYPE_PART {
+            // Leave room for whitespace and for DEFLATE overhead.
+            if entry.size > 256 || entry.compressed_size > 512 {
+                return false;
+            }
+            return read_part(bytes, &entry)
+                .ok()
+                .and_then(|part| String::from_utf8(part).ok())
+                .is_some_and(|declared| declared.trim() == MIMETYPE);
+        }
+        at = next;
+    }
+    false
+}
+
 /// Read a package.
 pub fn read(bytes: &[u8]) -> Result<Package, ContainerError> {
     let entries = read_directory(bytes)?;

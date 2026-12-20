@@ -2164,18 +2164,19 @@ fn install_faces(faces: &[crate::fonts::Face]) -> Result<usize, String> {
     Ok(installed)
 }
 
+// Browser paths refer to the bytes already held by the picker or drop.
+#[cfg(target_arch = "wasm32")]
+use crate::web::read_file as read_document_bytes;
+#[cfg(not(target_arch = "wasm32"))]
+use std::fs::read as read_document_bytes;
+
 /// Read and decode a document file. Blocking and potentially seconds of
 /// work for a large layered file, so it runs on a background thread.
 fn decode_file(
     codecs: &[Arc<dyn schist_plugin_api::CodecPlugin>],
     path: &std::path::Path,
 ) -> anyhow::Result<Document> {
-    #[cfg(not(target_arch = "wasm32"))]
-    let bytes = std::fs::read(path)?;
-    // Browser paths are invented names over an in-memory map; the bytes
-    // arrived when the file was picked or dropped.
-    #[cfg(target_arch = "wasm32")]
-    let bytes = crate::web::read_file(path)?;
+    let bytes = read_document_bytes(path)?;
     decode_bytes(codecs, path, &bytes)
 }
 
@@ -2209,57 +2210,44 @@ fn decode_bytes(
     Ok(doc)
 }
 
-/// Read a page layout document off disk.
-///
-/// `Ok(None)` means the file is not one after all: the extension said so
-/// and the media type disagreed, which is the user's file being wrong
-/// rather than ours, and the caller falls through to the raster path.
-#[cfg(not(target_arch = "wasm32"))]
-fn decode_layout_file(
-    codecs: &[Arc<dyn schist_plugin_api::LayoutCodecPlugin>],
-    path: &std::path::Path,
-) -> anyhow::Result<Option<(schist_layout::LayoutDocument, Vec<String>)>> {
-    let bytes = std::fs::read(path)?;
-    let extension = path.extension().and_then(|extension| extension.to_str());
-    let Some(codec) = codecs.iter().find(|codec| codec.probe(&bytes)).or_else(|| {
-        let extension = extension?.to_ascii_lowercase();
-        codecs
-            .iter()
-            .find(|codec| codec.extensions().contains(&extension.as_str()))
-    }) else {
-        return Ok(None);
-    };
-    let (mut document, skipped) = codec.read_layout(&bytes)?;
-    document.name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| schist_i18n::t("common.untitled").into());
-    Ok(Some((document, skipped)))
+enum LoadedAsset {
+    Photo(Box<Document>),
+    Layout(Box<schist_layout::LayoutDocument>, Vec<String>),
 }
 
-/// The browser half of [`decode_layout_file`], where the bytes are already
-/// in memory under an invented name.
-#[cfg(target_arch = "wasm32")]
-fn decode_layout_file(
-    codecs: &[Arc<dyn schist_plugin_api::LayoutCodecPlugin>],
+fn layout_for_extension<'a>(
+    layouts: &'a [Arc<dyn schist_plugin_api::LayoutCodecPlugin>],
     path: &std::path::Path,
-) -> anyhow::Result<Option<(schist_layout::LayoutDocument, Vec<String>)>> {
-    let bytes = crate::web::read_file(path)?;
-    let extension = path.extension().and_then(|extension| extension.to_str());
-    let Some(codec) = codecs.iter().find(|codec| codec.probe(&bytes)).or_else(|| {
-        let extension = extension?.to_ascii_lowercase();
-        codecs
-            .iter()
-            .find(|codec| codec.extensions().contains(&extension.as_str()))
-    }) else {
-        return Ok(None);
-    };
-    let (mut document, skipped) = codec.read_layout(&bytes)?;
-    document.name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| schist_i18n::t("common.untitled").into());
-    Ok(Some((document, skipped)))
+) -> Option<&'a Arc<dyn schist_plugin_api::LayoutCodecPlugin>> {
+    let ext = path.extension()?.to_str()?;
+    layouts
+        .iter()
+        .find(|c| c.extensions().iter().any(|e| ext.eq_ignore_ascii_case(e)))
+}
+
+/// Probe and decode the same bytes on the worker. A layout can be
+/// identified by its contents even if the file has been renamed.
+fn decode_asset(
+    codecs: &[Arc<dyn schist_plugin_api::CodecPlugin>],
+    layouts: &[Arc<dyn schist_plugin_api::LayoutCodecPlugin>],
+    path: &std::path::Path,
+) -> anyhow::Result<LoadedAsset> {
+    let bytes = read_document_bytes(path)?;
+    let codec = layouts
+        .iter()
+        .find(|c| c.probe(&bytes))
+        .or_else(|| layout_for_extension(layouts, path));
+    if let Some(codec) = codec {
+        let (mut document, skipped) = codec.read_layout(&bytes)?;
+        document.name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| schist_i18n::t("common.untitled").into());
+        return Ok(LoadedAsset::Layout(Box::new(document), skipped));
+    }
+    Ok(LoadedAsset::Photo(Box::new(decode_bytes(
+        codecs, path, &bytes,
+    )?)))
 }
 
 /// Fetch a model over HTTP. Blocking, so it runs on a background thread.
@@ -2351,6 +2339,50 @@ mod tests {
     use super::{builtin_index, hex_field_after, numeric_accepts, PNG_CODEC_ID};
     use schist_plugin_api::{PluginManifest, PluginRegistry};
     use std::time::{Duration, SystemTime};
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn opening_a_layout_uses_the_contents_and_respects_registration() {
+        let mut registry = PluginRegistry::new();
+        registry.register_layout_codec(Box::new(schist_codec_idml::IdmlCodec));
+        let layouts = registry.shared_layout_codecs();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("renamed.zip");
+        let exported = schist_codec_idml::export::write(&schist_layout::blank_a4());
+        std::fs::write(&path, exported.bytes).unwrap();
+        assert!(super::layout_for_extension(&layouts, &path).is_none());
+        assert!(super::layout_for_extension(&layouts, &path.with_extension("IDML")).is_some());
+        assert!(super::decode_asset(&[], &[], &path).is_err());
+        let super::LoadedAsset::Layout(document, skipped) =
+            super::decode_asset(&[], &layouts, &path).unwrap()
+        else {
+            panic!("expected a layout");
+        };
+        assert_eq!(document.name, "renamed.zip");
+        assert_eq!(document.pages.len(), 1);
+        assert!(skipped.is_empty());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn opening_a_photo_with_design_enabled_keeps_its_raster_tab() {
+        let mut registry = PluginRegistry::new();
+        schist_codecs_common::CommonCodecsPlugin.register(&mut registry);
+        registry.register_layout_codec(Box::new(schist_codec_idml::IdmlCodec));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("reference.png");
+        image::RgbaImage::new(3, 2).save(&path).unwrap();
+        let super::LoadedAsset::Photo(document) = super::decode_asset(
+            &registry.shared_codecs(),
+            &registry.shared_layout_codecs(),
+            &path,
+        )
+        .unwrap() else {
+            panic!("expected a photo");
+        };
+        assert_eq!(document.title, "reference.png");
+        assert_eq!(document.path, Some(path));
+    }
 
     /// Copying to the system clipboard and exporting slices both look the
     /// PNG codec up by id, and both looked for `"png"` -- which nothing is
