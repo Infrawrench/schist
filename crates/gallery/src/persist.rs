@@ -19,6 +19,10 @@ pub enum BucketFile {
         photos: Vec<PathBuf>,
         #[serde(default)]
         query: Option<String>,
+        /// A content/place query whose matches are left out of the smart
+        /// portion of the bucket. Older libraries simply have no exclusion.
+        #[serde(default)]
+        exclude_query: Option<String>,
         #[serde(default)]
         area: Option<(GeoBounds, String)>,
         /// A smart album's rules over the indexed metadata. Libraries
@@ -52,6 +56,12 @@ impl BucketFile {
     pub fn query(&self) -> Option<&str> {
         match self {
             BucketFile::Rich { query, .. } => query.as_deref(),
+            BucketFile::Plain(..) => None,
+        }
+    }
+    pub fn exclude_query(&self) -> Option<&str> {
+        match self {
+            BucketFile::Rich { exclude_query, .. } => exclude_query.as_deref(),
             BucketFile::Plain(..) => None,
         }
     }
@@ -252,6 +262,7 @@ mod tests {
         assert!(restored.exclude_nsfw());
         assert_eq!(restored.photos(), &[PathBuf::from("/a.jpg")]);
         assert!(restored.query().is_none());
+        assert!(restored.exclude_query().is_none());
     }
 
     #[test]
@@ -273,6 +284,7 @@ mod tests {
                 exclude_nsfw: false,
                 photos: Vec::new(),
                 query: None,
+                exclude_query: Some("screenshot".into()),
                 area: None,
                 filter: Some(rules.clone()),
             }],
@@ -285,6 +297,7 @@ mod tests {
         let text = serde_json::to_string(&file).unwrap();
         let back: LibraryFile = serde_json::from_str(&text).unwrap();
         assert_eq!(back.buckets[0].filter(), Some(&rules));
+        assert_eq!(back.buckets[0].exclude_query(), Some("screenshot"));
         assert!(back.slideshow.is_some_and(|s| s.shuffle));
         // A bucket without rules writes no `filter` key at all, so a file
         // read by an older build looks exactly as it did.
@@ -293,6 +306,7 @@ mod tests {
             exclude_nsfw: false,
             photos: Vec::new(),
             query: None,
+            exclude_query: None,
             area: None,
             filter: None,
         };
@@ -307,11 +321,13 @@ mod tests {
             if name == "Trip" && photos == &[PathBuf::from("/a.jpg")]));
         let rich: Vec<BucketFile> = serde_json::from_str(
             r#"[{"name": "NYC dogs", "query": "dog",
+                 "exclude_query": "screenshot",
                  "area": [{"south": 40.0, "west": -75.0, "north": 41.0, "east": -73.0}, "New York City"]}]"#,
         )
         .expect("rich shape");
         assert_eq!(rich[0].name(), "NYC dogs");
         assert_eq!(rich[0].query(), Some("dog"));
+        assert_eq!(rich[0].exclude_query(), Some("screenshot"));
         assert!(rich[0]
             .area()
             .is_some_and(|(b, place)| place == "New York City" && b.contains(40.7, -74.0)));
