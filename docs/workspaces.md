@@ -40,7 +40,9 @@ Development layout, Schist respects its display and inspector settings.
   map to pan or scroll over it to zoom. Click the place name or the diagonal
   arrows to open a larger map centered on the shot. Use the pin to recenter
   and **Esc** to return to the previous sidebar view. Schist loads visible
-  map tiles from OpenStreetMap and draws the pin locally.
+  map tiles from OpenStreetMap and draws the pin locally. Tile requests
+  reveal the area in view to the map server. The photo stays on your device
+  when you view the map.
 
 The inspector also shows an RGB histogram, photo metadata, layers, and
 history. Choosing an editing tool reveals its controls. Hand, Zoom, and Grid

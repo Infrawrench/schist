@@ -201,6 +201,12 @@ impl TextInput {
             .when(edit.multiline, TextInput::multiline)
     }
 
+    /// The current value, including a deliberately empty edit. Previews
+    /// should use this rather than the placeholder or last saved text.
+    pub fn value(&self) -> &str {
+        &self.text
+    }
+
     /// Where the caret is, as a byte offset; the end of the text unless
     /// told otherwise.
     pub fn cursor(mut self, cursor: usize) -> Self {

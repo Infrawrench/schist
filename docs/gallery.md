@@ -298,30 +298,25 @@ reads at launch. Selection and grouping belong to a window and are the
 one thing it cannot see. Every tool does what a click would, in front of the
 user; photos are named by path throughout.
 
-A bucket can also fill itself. The New/Edit Bucket dialog (right-click
-▸ Edit bucket…) takes an optional **rule**: a search query ("dog on a
-beach" — same engine and same 0.15 floor as the search box, place
-names understood the same fuzzy way), a **Hide** query whose matches
-are subtracted ("dog on a beach, but not screenshots"), an **area** drawn on the same
-navigable map the import filter uses, or any combination of these. Every
-inclusive condition must hold and no Hide condition may match. A smart bucket
-(marked ✦ in the sidebar) re-scores whenever the
-index moves, so it keeps itself current as photos are imported, edited
-and indexed; its header says what the rule is, and its contents are
-the hand-added photos in drop order followed by the matches, best
-first. Hand-adds still work on top of a rule; removing a matched photo
-doesn't (the rule would just put it back), which is why the menu only
-offers it for hand-added ones, and why "Clear" on a smart bucket is
-"Clear added photos". A query rule waits politely when the Search
-models aren't installed — it matches nothing rather than everything —
-while an area rule works standalone from EXIF alone. Rules persist;
-the matches are recomputed each session.
+A bucket can fill itself. Right-click a local bucket and choose **Edit
+bucket…**. For example, enter “dog on a beach” in **Search** and
+“screenshot” in **Hide**. Draw a boundary on the map to narrow the results
+to one stretch of coast. The summary follows your edits as you type.
+Leaving **Search** empty starts with all indexed photos. **Hide** removes
+matching photos from the automatic results.
+
+Smart buckets (✦) keep all matching photos, even past the search box's
+200-result limit. Both fields can match filenames, variant names, metadata
+and places without the Search models. The models add visual matches.
+Schist saves the rules and updates the results as the index changes.
+Photos you add by hand stay at the front in drop order, even if they
+match **Hide**. **Clear added photos** removes just those additions.
 
 Negative smart-bucket matching was inspired by
 [Rachel (@chaotictransfem)](https://x.com/chaotictransfem/status/2102145408944263393)'s
-one-off positive/negative image classifier idea. If the Search models are not
-installed and neither metadata nor a place can answer a negative query, the
-smart portion stays empty rather than admitting photos it was meant to hide.
+one-off positive/negative image classifier idea. If Schist cannot evaluate
+a **Hide** query using the available text, places or models, the automatic
+results stay empty to avoid including photos you meant to hide.
 
 The grid drives from the keyboard too: arrow keys move the selection —
 left/right by one photo, up/down by a visual row, worked out from the

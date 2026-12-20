@@ -321,52 +321,6 @@ struct SearchSnapshot {
     positions: Arc<Vec<(PathBuf, (f64, f64))>>,
 }
 
-/// The paths a smart-bucket query considers a match. Negative rules use the
-/// same embedding, place boost, threshold and metadata fallback as positive
-/// rules, so “match this, not that” has one meaning on both sides.
-fn smart_query_paths(
-    snapshot: &SearchSnapshot,
-    query: &str,
-    answer: &CachedQuery,
-) -> Option<FxHashSet<PathBuf>> {
-    let mut scored: FxHashMap<&PathBuf, f32> = FxHashMap::default();
-    if let Some(text) = &answer.text {
-        for (path, vector) in snapshot.vectors.iter() {
-            let score = vector
-                .iter()
-                .zip(text.iter())
-                .map(|(a, b)| a * b)
-                .sum::<f32>();
-            scored.insert(path, score);
-        }
-    }
-    if let Some(place) = &answer.place {
-        for (path, (lat, lon)) in snapshot.positions.iter() {
-            let affinity = library_geo::geo_affinity(place, *lat, *lon);
-            if affinity > 0.0 {
-                *scored.entry(path).or_insert(0.0) += GEO_BOOST * affinity;
-            }
-        }
-    }
-    let floor = if answer.text.is_some() {
-        SEARCH_FLOOR
-    } else {
-        GEO_BOOST * 0.3
-    };
-    let mut matched: FxHashSet<PathBuf> = scored
-        .into_iter()
-        .filter(|(_, score)| *score >= floor)
-        .map(|(path, _)| path.clone())
-        .collect();
-    let words: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
-    for (path, text) in snapshot.metadata_text.iter() {
-        if !words.is_empty() && words.iter().all(|word| text.contains(word.as_str())) {
-            matched.insert(path.clone());
-        }
-    }
-    (answer.text.is_some() || answer.place.is_some() || !matched.is_empty()).then_some(matched)
-}
-
 pub struct Library {
     pub(super) similar: super::library_similar::SimilarReview,
     /// The GPX geotagging session: loaded tracks, capture times and the map.
@@ -1867,6 +1821,37 @@ impl SearchSnapshot {
         people_hits: &[(String, Vec<PathBuf>)],
         scope: Option<&FxHashSet<PathBuf>>,
     ) -> Vec<(PathBuf, f32)> {
+        let scores = self.scores(query, answer, people_hits, scope);
+        Self::ordered(scores)
+            .into_iter()
+            .take(SEARCH_KEPT)
+            .map(|(path, score)| (path.clone(), score))
+            .collect()
+    }
+
+    fn ordered(scores: FxHashMap<&PathBuf, f32>) -> Vec<(&PathBuf, f32)> {
+        let mut ordered: Vec<_> = scores.into_iter().collect();
+        ordered.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        ordered
+    }
+
+    // A bucket keeps all matches. An unevaluable negative query is
+    // different from one that was evaluated and excluded nothing.
+    fn bucket_scores(&self, query: &str, answer: &CachedQuery) -> Option<FxHashMap<&PathBuf, f32>> {
+        let scores = self.scores(query, answer, &[], None);
+        (answer.text.is_some() || answer.place.is_some() || !scores.is_empty()).then_some(scores)
+    }
+
+    /// Search, inclusion and exclusion use the same score thresholds and
+    /// normalized text. Combining scores by path avoids scanning the whole
+    /// result list again for every filename, caption or variant hit.
+    fn scores<'a>(
+        &'a self,
+        query: &str,
+        answer: &CachedQuery,
+        people_hits: &'a [(String, Vec<PathBuf>)],
+        scope: Option<&FxHashSet<PathBuf>>,
+    ) -> FxHashMap<&'a PathBuf, f32> {
         // Scores keyed by borrowed path; only what survives
         // the cut gets cloned. The scope applies before the
         // cut, so a bucket's matches are never crowded out
@@ -1902,7 +1887,9 @@ impl SearchSnapshot {
         }
         for path in self.metadata_hits(query) {
             if in_scope(path) {
-                *scored.entry(path).or_insert(0.0) += PERSON_BOOST;
+                // A weak visual resemblance must never erase a literal hit.
+                let score = scored.entry(path).or_insert(0.0);
+                *score = score.max(0.0) + PERSON_BOOST;
             }
         }
         let floor = if answer.text.is_some() {
@@ -1915,16 +1902,8 @@ impl SearchSnapshot {
             // Only literal filename, metadata and people matches remain.
             PERSON_BOOST * 0.5
         };
-        let mut scored: Vec<_> = scored
-            .into_iter()
-            .filter(|(_, score)| *score >= floor)
-            .collect();
-        scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-        scored.truncate(SEARCH_KEPT);
+        scored.retain(|_, score| *score >= floor);
         scored
-            .into_iter()
-            .map(|(path, score)| (path.clone(), score))
-            .collect()
     }
 
     /// Scan the shared, normalized text in the ranking task. A filename,
@@ -3615,69 +3594,26 @@ impl Workspace {
                         filter,
                     } in rules
                     {
-                        let answer = match (&query, cached) {
-                            (Some(q), None) => {
-                                // Same engine as the search box, cached
-                                // in the same place.
-                                let answer = CachedQuery {
-                                    text: schist_neural::embed::embed_text(q).map(Arc::new),
-                                    place: library_geo::find_place(q),
-                                };
-                                fresh.push((q.clone(), answer.clone()));
-                                Some(answer)
-                            }
-                            (_, cached) => cached,
+                        let mut resolve = |q: &str, cached: Option<CachedQuery>| {
+                            cached.unwrap_or_else(|| {
+                                let answer = CachedQuery::for_text(q);
+                                fresh.push((q.to_owned(), answer.clone()));
+                                answer
+                            })
                         };
-                        let exclude_answer = match (&exclude_query, cached_exclude) {
-                            (Some(q), None) => {
-                                let answer = CachedQuery {
-                                    text: schist_neural::embed::embed_text(q).map(Arc::new),
-                                    place: library_geo::find_place(q),
-                                };
-                                fresh.push((q.clone(), answer.clone()));
-                                Some(answer)
-                            }
-                            (_, cached) => cached,
-                        };
-                        let readable = answer
-                            .as_ref()
-                            .is_some_and(|a| a.text.is_some() || a.place.is_some());
-                        let (mut matched, by_score) = if readable {
-                            // Score exactly as the search box does, but
-                            // keep everything above the floor — a
-                            // bucket holds all its matches, not a
-                            // screenful.
-                            let answer = answer.unwrap();
-                            let mut scored: FxHashMap<&PathBuf, f32> = FxHashMap::default();
-                            if let Some(text) = &answer.text {
-                                for (path, v) in snapshot.vectors.iter() {
-                                    let s =
-                                        v.iter().zip(text.iter()).map(|(a, b)| a * b).sum::<f32>();
-                                    scored.insert(path, s);
-                                }
-                            }
-                            if let Some(place) = &answer.place {
-                                for (path, (lat, lon)) in snapshot.positions.iter() {
-                                    let affinity = library_geo::geo_affinity(place, *lat, *lon);
-                                    if affinity > 0.0 {
-                                        *scored.entry(path).or_insert(0.0) += GEO_BOOST * affinity;
-                                    }
-                                }
-                            }
-                            let floor = if answer.text.is_some() {
-                                SEARCH_FLOOR
+                        let (mut matched, by_score) = if let Some(query) = &query {
+                            let answer = resolve(query, cached);
+                            let scores = snapshot.bucket_scores(query, &answer).unwrap_or_default();
+                            let ranked = answer.text.is_some() || answer.place.is_some();
+                            let paths: Vec<PathBuf> = if ranked {
+                                SearchSnapshot::ordered(scores)
+                                    .into_iter()
+                                    .map(|(p, _)| p.clone())
+                                    .collect()
                             } else {
-                                GEO_BOOST * 0.3
+                                scores.into_keys().cloned().collect()
                             };
-                            let mut scored: Vec<(&PathBuf, f32)> =
-                                scored.into_iter().filter(|(_, s)| *s >= floor).collect();
-                            scored.sort_by(|a, b| b.1.total_cmp(&a.1));
-                            (scored.into_iter().map(|(p, _)| p.clone()).collect(), true)
-                        } else if query.is_some() {
-                            // A query the engine cannot read yet — the
-                            // models aren't installed and it names no
-                            // place. Match nothing, not everything.
-                            (Vec::new(), false)
+                            (paths, ranked)
                         } else if filter.is_some() {
                             // A smart album: every photo is a candidate,
                             // and its rules are the clip below.
@@ -3687,18 +3623,6 @@ impl Workspace {
                             // candidate. An area or negative query clips this set below.
                             (snapshot.paths.as_ref().clone(), false)
                         };
-                        if let Some(query) = &query {
-                            let words: Vec<_> =
-                                query.split_whitespace().map(str::to_lowercase).collect();
-                            for (path, text) in snapshot.metadata_text.iter() {
-                                if !words.is_empty()
-                                    && words.iter().all(|w| text.contains(w.as_str()))
-                                    && !matched.contains(path)
-                                {
-                                    matched.push(path.clone());
-                                }
-                            }
-                        }
                         if let Some(area) = area {
                             let at: FxHashMap<&PathBuf, (f64, f64)> = snapshot
                                 .positions
@@ -3710,13 +3634,10 @@ impl Workspace {
                                     .is_some_and(|(lat, lon)| area.contains(*lat, *lon))
                             });
                         }
-                        if let (Some(exclude_query), Some(answer)) =
-                            (&exclude_query, exclude_answer.as_ref())
-                        {
-                            if let Some(excluded) =
-                                smart_query_paths(&snapshot, exclude_query, answer)
-                            {
-                                matched.retain(|path| !excluded.contains(path));
+                        if let Some(exclude) = &exclude_query {
+                            let answer = resolve(exclude, cached_exclude);
+                            if let Some(excluded) = snapshot.bucket_scores(exclude, &answer) {
+                                matched.retain(|path| !excluded.contains_key(path));
                             } else {
                                 // A negative rule that cannot be evaluated must not leak the
                                 // very photos it was created to withhold.
@@ -3749,10 +3670,12 @@ impl Workspace {
                         if !by_score {
                             // Unscored matches show newest first, like
                             // the grid.
-                            matched.sort_by_key(|p| {
-                                std::cmp::Reverse(
-                                    ws.library.taken.get(p).cloned().unwrap_or_default(),
-                                )
+                            matched.sort_by(|a, b| {
+                                ws.library
+                                    .taken
+                                    .get(b)
+                                    .cmp(&ws.library.taken.get(a))
+                                    .then_with(|| a.cmp(b))
                             });
                         }
                         if let Some(bucket) = ws.library.buckets.get_mut(index) {
@@ -5608,7 +5531,12 @@ mod tests {
             place: None,
         };
         assert_eq!(
-            smart_query_paths(&snapshot, "screen", &visual).unwrap(),
+            snapshot
+                .bucket_scores("screen", &visual)
+                .unwrap()
+                .into_keys()
+                .cloned()
+                .collect::<FxHashSet<_>>(),
             [screenshot.clone()].into_iter().collect()
         );
         let metadata_only = CachedQuery {
@@ -5616,10 +5544,55 @@ mod tests {
             place: None,
         };
         assert_eq!(
-            smart_query_paths(&snapshot, "screenshot", &metadata_only).unwrap(),
+            snapshot
+                .bucket_scores("screenshot", &metadata_only)
+                .unwrap()
+                .into_keys()
+                .cloned()
+                .collect::<FxHashSet<_>>(),
             [screenshot].into_iter().collect()
         );
-        assert!(smart_query_paths(&snapshot, "unknown", &metadata_only).is_none());
+        assert!(snapshot.bucket_scores("unknown", &metadata_only).is_none());
+    }
+
+    #[test]
+    fn bucket_rules_keep_every_literal_hit_once_even_when_the_grid_is_limited() {
+        let paths: Vec<_> = (0..SEARCH_KEPT + 20)
+            .map(|i| PathBuf::from(format!("coast-{i:04}.jpg")))
+            .collect();
+        let snapshot = SearchSnapshot {
+            paths: Arc::new(paths.clone()),
+            metadata_text: Arc::new(
+                paths
+                    .iter()
+                    .map(|p| (p.clone(), "coast beach".to_owned()))
+                    .collect(),
+            ),
+            vectors: Arc::new(vec![
+                (paths[0].clone(), Arc::new(vec![-1.0])),
+                (paths[1].clone(), Arc::new(vec![1.0])),
+            ]),
+            positions: Arc::new(Vec::new()),
+        };
+        let answer = CachedQuery {
+            text: Some(Arc::new(vec![1.0])),
+            place: None,
+        };
+        let scored = snapshot.bucket_scores("BEACH coast", &answer).unwrap();
+        assert_eq!(scored.len(), paths.len());
+        assert!(scored.contains_key(&paths[0]));
+        let grid = snapshot.rank("BEACH coast", &answer, &[], None);
+        assert_eq!(grid.len(), SEARCH_KEPT);
+        assert_eq!(grid[0].0, paths[1]);
+        assert_eq!(grid[1].0, paths[0]);
+        assert_eq!(
+            grid,
+            SearchSnapshot::ordered(scored)
+                .into_iter()
+                .take(SEARCH_KEPT)
+                .map(|(p, s)| (p.clone(), s))
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]

@@ -2534,22 +2534,25 @@ pub(crate) fn bucket_name_dialog(
             ),
         }
     };
-    let name_field = bucket_field("bucket-name", name, name_fallback, ws, cx);
+    let name_field =
+        bucket_field("bucket-name", name, name_fallback, ws, cx).label(t("common.name"));
     let query_field = bucket_field(
         "bucket-query",
-        query.clone(),
+        query,
         t("library.bucket.query_placeholder").to_string(),
         ws,
         cx,
-    );
+    )
+    .label(t("common.search"));
     let exclude_query_field = (!cloud).then(|| {
         bucket_field(
             "bucket-exclude-query",
-            exclude_query.clone(),
+            exclude_query,
             t("library.bucket.query_placeholder").to_string(),
             ws,
             cx,
         )
+        .label(t("common.hide"))
     });
     // What the rule adds up to right now, so nothing is set silently —
     // the map keeps its boundary between dialogs by design, and this
@@ -2561,18 +2564,11 @@ pub(crate) fn bucket_name_dialog(
             .clone()
             .unwrap_or_else(|| t("library.bucket.the_drawn_area").to_string())
     });
-    let live_query = if ws.focused_field == Some("bucket-query") {
-        ws.field_buffer.clone()
-    } else {
-        query
-    };
-    let live_exclude_query =
-        if ws.focused_field == Some("bucket-exclude-query") && !ws.field_buffer.is_empty() {
-            ws.field_buffer.clone()
-        } else {
-            exclude_query
-        };
-    let rule_line = match (live_query.trim(), live_exclude_query.trim(), &area_name) {
+    let include = query_field.value().trim();
+    let exclude = exclude_query_field
+        .as_ref()
+        .map_or("", |field| field.value().trim());
+    let rule_line = match (include, exclude, &area_name) {
         ("", "", None) => t("library.bucket.rule_none").to_string(),
         (q, "", None) => tf!("library.bucket.rule_query", query = q),
         ("", "", Some(area)) => tf!("library.bucket.rule_area", area = area),

@@ -932,21 +932,18 @@ pub(crate) fn person_name_dialog(
     cx: &mut Context<Workspace>,
 ) -> impl IntoElement {
     let field = bucket_field("person-name", name, t("common.name").to_string(), ws, cx);
-    let live = if ws.focused_field == Some("person-name") {
-        ws.field_buffer.clone()
-    } else {
-        ws.library
-            .people
-            .get(index)
-            .map(|p| p.name.clone())
-            .unwrap_or_default()
-    };
+    let live = field.value().trim();
     let merges = ws
         .library
         .people
         .iter()
         .enumerate()
-        .any(|(i, p)| i != index && p.name.eq_ignore_ascii_case(live.trim()));
+        .any(|(i, p)| i != index && p.name.eq_ignore_ascii_case(live));
+    let message = if merges {
+        tf!("library.people.merge_warning", name = live)
+    } else {
+        t("library.people.merge_note").to_owned()
+    };
     let body = div()
         .flex()
         .flex_col()
@@ -956,11 +953,7 @@ pub(crate) fn person_name_dialog(
             div()
                 .text_size(px(11.0))
                 .text_color(gpui::rgb(crate::ui::palette().text_dim))
-                .child(if merges {
-                    tf!("library.people.merge_warning", name = live.trim())
-                } else {
-                    t("library.people.merge_note").into()
-                }),
+                .child(message),
         );
     let actions = div()
         .flex()
