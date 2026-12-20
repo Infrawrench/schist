@@ -5,6 +5,22 @@ use super::*;
 use schist_app_settings::workspaces::{PhotoDisplay, PhotoInspector, PhotoLayout};
 use schist_core::DocumentId;
 
+/// Navigation from the filmstrip may be superseded before decoding finishes.
+/// An explicit open is always kept, even if a later open finishes first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GalleryTarget {
+    Photo,
+    Editor,
+    Preview,
+}
+
+/// Keep the capture and destination attached to a possible HEIF retry.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GalleryOpen {
+    pub(super) original: PathBuf,
+    pub(super) target: GalleryTarget,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum PhotoSource {
     #[cfg(not(target_arch = "wasm32"))]
@@ -16,6 +32,11 @@ pub(crate) enum PhotoSource {
 pub(crate) struct PhotoView {
     /// Only documents actually opened from a gallery use its temporary layout.
     gallery_docs: FxHashSet<DocumentId>,
+    /// Per-document overrides leave saved workspaces and other tabs intact.
+    full_docs: FxHashSet<DocumentId>,
+    /// Only one clean, implicitly opened photo needs to stay decoded.
+    preview: Option<DocumentId>,
+    requested: Option<PhotoSource>,
     layout: PhotoLayout,
     pub(super) hide_inspector: bool,
     pub(super) rulers: bool,
@@ -34,11 +55,20 @@ pub(crate) struct PhotoView {
 }
 
 impl PhotoView {
+    fn navigation_index(&self) -> Option<usize> {
+        self.requested
+            .as_ref()
+            .and_then(|source| self.order.iter().position(|item| item == source))
+            .or(self.selected)
+    }
+
     fn automatic(&self, id: Option<DocumentId>, saved_photo: bool) -> bool {
-        !saved_photo && id.is_some_and(|id| self.gallery_docs.contains(&id))
+        !saved_photo
+            && id.is_some_and(|id| self.gallery_docs.contains(&id) && !self.full_docs.contains(&id))
     }
 
     pub(super) fn begin_gallery(&mut self, order: Vec<PhotoSource>) {
+        self.requested = None;
         self.layout = PhotoLayout {
             enabled: true,
             ..Default::default()
@@ -54,12 +84,20 @@ impl PhotoView {
 
     pub(super) fn forget(&mut self, id: DocumentId) -> Option<Arc<RenderImage>> {
         self.gallery_docs.remove(&id);
+        self.full_docs.remove(&id);
+        if self.preview == Some(id) {
+            self.preview = None;
+        }
         if self.gallery_docs.is_empty() {
             self.order.clear();
             self.selected = None;
         }
         self.thumbnails.remove(&id).map(|(_, image)| image)
     }
+}
+
+fn can_release_preview(doc: &Document) -> bool {
+    !doc.dirty && !doc.history.can_undo() && !doc.history.can_redo()
 }
 
 impl Workspace {
@@ -88,7 +126,12 @@ impl Workspace {
     }
 
     pub(crate) fn photo_workspace(&self) -> bool {
-        !self.design_mode() && self.photo_layout().enabled
+        !self.design_mode()
+            && self.photo_layout().enabled
+            && !self
+                .doc
+                .as_ref()
+                .is_some_and(|doc| self.photo_view.full_docs.contains(&doc.id))
     }
 
     pub(crate) fn rulers_shown(&self) -> bool {
@@ -140,6 +183,7 @@ impl Workspace {
     pub(super) fn reopen_gallery_document(
         &mut self,
         id: DocumentId,
+        target: GalleryTarget,
         cx: &mut Context<Self>,
     ) -> bool {
         let index = if self.doc.as_ref().is_some_and(|doc| doc.id == id) {
@@ -154,18 +198,67 @@ impl Workspace {
             self.gallery_back_to_editor(cx);
         }
         self.select_tab(index, cx);
-        self.enter_gallery_editor(cx);
+        self.enter_gallery_editor(target, false, cx);
         true
     }
 
     /// Called *after* a successful open, including when an already-open
     /// sidecar was selected. A failed decode cannot change a tab's layout.
-    pub(super) fn enter_gallery_editor(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
-        self.photo_view.gallery_docs.insert(doc.id);
+    pub(super) fn enter_gallery_editor(
+        &mut self,
+        target: GalleryTarget,
+        new: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(id) = self.doc.as_ref().map(|doc| doc.id) else {
+            return;
+        };
+        self.photo_view.requested = None;
+        self.photo_view.gallery_docs.insert(id);
         self.photo_view.layout.enabled = true;
         self.set_mode(crate::design::WorkspaceMode::Photo, cx);
-        self.photo_tab_changed(cx);
+
+        let previous = self.photo_view.preview.take();
+        if target == GalleryTarget::Preview && (new || previous == Some(id)) {
+            self.photo_view.preview = Some(id);
+        }
+        if target == GalleryTarget::Editor {
+            self.full_editor(cx);
+        } else {
+            self.photo_view.full_docs.remove(&id);
+            self.photo_tab_changed(cx);
+        }
+        // Wait for a successful replacement before releasing the previous
+        // preview. Never close an explicit tab or discard either undo stack.
+        if let Some(old) = previous.filter(|old| *old != id) {
+            if let Some(parked) = self.background_tabs.iter().position(|tab| {
+                tab.doc.id == old
+                    && can_release_preview(&tab.doc)
+                    && self.photo_source(old).is_some()
+                    && self
+                        .cloud
+                        .docs
+                        .get(&old)
+                        .is_none_or(|d| !d.detached && !d.sending && d.saved == d.generation)
+            }) {
+                self.close_tab(parked + usize::from(parked >= self.active_tab), cx);
+            }
+        }
+    }
+
+    pub(super) fn accept_gallery_open(
+        &mut self,
+        target: GalleryTarget,
+        source: PhotoSource,
+    ) -> bool {
+        if target != GalleryTarget::Preview {
+            return true;
+        }
+        if self.photo_view.requested.as_ref() != Some(&source) {
+            return false;
+        }
+        self.photo_view.requested = None;
+        self.photo_workspace() && !self.gallery_open()
     }
 
     pub(super) fn photo_tab_changed(&mut self, cx: &mut Context<Self>) {
@@ -203,6 +296,9 @@ impl Workspace {
 
     pub(super) fn stop_gallery_layout(&mut self, cx: &mut Context<Self>) {
         self.photo_view.gallery_docs.clear();
+        self.photo_view.full_docs.clear();
+        self.photo_view.preview = None;
+        self.photo_view.requested = None;
         self.photo_view.order.clear();
         self.photo_view.selected = None;
         self.photo_view.tool_options = false;
@@ -214,14 +310,21 @@ impl Workspace {
     }
 
     pub(crate) fn full_editor(&mut self, cx: &mut Context<Self>) {
-        if self.view.photo_layout.enabled {
-            let mut next = self.view.clone();
-            next.photo_layout.enabled = false;
-            if !self.commit_workspace_view(next, cx) {
-                return;
-            }
+        let Some(id) = self.doc.as_ref().map(|doc| doc.id) else {
+            return;
+        };
+        self.commit_focused_field();
+        self.cancel_photo_preview();
+        self.photo_view.full_docs.insert(id);
+        self.photo_view.requested = None;
+        if self.photo_view.preview == Some(id) {
+            self.photo_view.preview = None;
         }
-        self.stop_gallery_layout(cx);
+        if let Some(tool) = self.photo_view.previous_tool.take() {
+            self.activate_tool(tool, cx);
+        }
+        self.pending_fit = true;
+        cx.notify();
     }
 
     pub(crate) fn set_photo_display(&mut self, display: PhotoDisplay, cx: &mut Context<Self>) {
@@ -308,6 +411,7 @@ impl Workspace {
             return false;
         }
         let (index, count) = self.photo_position();
+        let index = self.photo_view.navigation_index().unwrap_or(index);
         match key.key.as_str() {
             "left" if index > 0 => self.show_photo(index - 1, cx),
             "right" if index + 1 < count => self.show_photo(index + 1, cx),
@@ -317,26 +421,45 @@ impl Workspace {
         true
     }
 
+    pub(crate) fn open_photo_in_editor(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.open_photo_at(index, GalleryTarget::Editor, cx);
+    }
+
     pub(crate) fn show_photo(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.open_photo_at(index, GalleryTarget::Preview, cx);
+    }
+
+    fn open_photo_at(&mut self, index: usize, target: GalleryTarget, cx: &mut Context<Self>) {
+        self.photo_view.requested = None;
         if self.photo_view.selected.is_none() {
             if index < self.tab_count() {
                 self.select_tab(index, cx);
+                if target == GalleryTarget::Editor {
+                    self.full_editor(cx);
+                }
             }
             return;
         }
         if self.photo_view.selected == Some(index) {
+            if target == GalleryTarget::Editor {
+                self.full_editor(cx);
+            }
             return;
         }
-        match self.photo_view.order.get(index).cloned() {
+        let source = self.photo_view.order.get(index).cloned();
+        if target == GalleryTarget::Preview {
+            self.photo_view.requested = source.clone();
+        }
+        match source {
             #[cfg(not(target_arch = "wasm32"))]
             Some(PhotoSource::Local(path)) => {
                 if !self.view.gallery_hide_nsfw || !self.library.is_flagged(&path) {
-                    self.open_from_gallery(path, cx);
+                    self.open_gallery_photo(path, target, cx);
                 }
             }
             Some(PhotoSource::Cloud(id)) => {
                 if let Some(asset) = self.cloud.assets.iter().find(|asset| asset.id == id) {
-                    self.cloud_open(asset.clone(), cx);
+                    self.cloud_open_in(asset.clone(), target, cx);
                 }
             }
             None => {}
@@ -344,10 +467,18 @@ impl Workspace {
     }
 
     pub(crate) fn photo_gallery(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(
-            self.doc.as_ref().and_then(|d| self.photo_source(d.id)),
-            Some(PhotoSource::Cloud(_))
-        ) {
+        self.photo_view.requested = None;
+        let source = self.doc.as_ref().and_then(|d| self.photo_source(d.id));
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(PhotoSource::Local(path)) = &source {
+            if self.library.selected.last() != Some(path) {
+                self.library.select_single(path.clone());
+            }
+        }
+        if let Some(PhotoSource::Cloud(id)) = source {
+            if self.cloud.selected.last() != Some(&id) {
+                self.cloud_select_single(id);
+            }
             self.cloud_set_visible(true);
             cx.notify();
         } else {
@@ -494,6 +625,9 @@ mod tests {
         assert!(!photo.automatic(Some(id), false));
         photo.gallery_docs.insert(id);
         assert!(photo.automatic(Some(id), false));
+        photo.full_docs.insert(id);
+        assert!(!photo.automatic(Some(id), false));
+        photo.full_docs.remove(&id);
         assert!(!photo.automatic(Some(id), true));
         assert!(!photo.automatic(Some(DocumentId(11)), false));
         assert!(!photo.automatic(None, false));
@@ -504,6 +638,39 @@ mod tests {
         assert!(photo.forget(id).is_none());
         assert!(!photo.automatic(Some(id), false));
         assert!(photo.order.is_empty());
+    }
+
+    #[test]
+    fn rapid_navigation_steps_from_the_requested_photo() {
+        let mut view = PhotoView::default();
+        view.begin_gallery(vec![
+            PhotoSource::Cloud("one".into()),
+            PhotoSource::Cloud("two".into()),
+        ]);
+        view.selected = Some(0);
+        assert_eq!(view.navigation_index(), Some(0));
+        view.requested = Some(view.order[1].clone());
+        assert_eq!(view.navigation_index(), Some(1));
+        assert_eq!(view.selected, Some(0));
+        view.begin_gallery(Vec::new());
+        assert_eq!(view.navigation_index(), None);
+    }
+
+    #[test]
+    fn browsing_cannot_discard_edits_or_either_history_stack() {
+        use schist_core::{Layer, LayerPath};
+        let mut doc = Document::new("preview", 8, 8, Depth::Eight);
+        doc.mark_saved();
+        assert!(can_release_preview(&doc));
+        let mut edit = doc.begin_edit("test");
+        edit.insert_layer(LayerPath(vec![0]), Layer::new_raster("second"));
+        edit.commit();
+        assert!(!can_release_preview(&doc));
+        doc.undo().unwrap();
+        assert!(!doc.dirty && !can_release_preview(&doc));
+        doc.redo().unwrap();
+        doc.mark_saved();
+        assert!(!doc.dirty && !can_release_preview(&doc));
     }
 
     #[test]

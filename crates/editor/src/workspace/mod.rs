@@ -149,6 +149,8 @@ pub(crate) mod library_variants;
 mod library_view;
 mod modals;
 mod notes;
+pub(crate) mod photo_adjustments;
+pub(crate) mod photo_view;
 #[cfg(target_os = "ios")]
 mod photos_save;
 mod recovery;
@@ -161,9 +163,8 @@ mod styles;
 mod tethered_cloud;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod versions;
+pub use photo_view::{GalleryOpen, GalleryTarget};
 // The software keyboard's way in, on the platforms that have one.
-pub(crate) mod photo_adjustments;
-pub(crate) mod photo_view;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 mod text_input;
 mod tiles;
@@ -1182,6 +1183,7 @@ pub enum ContextTarget {
     History,
     Color,
     Navigator,
+    Photo(usize),
     Canvas,
 }
 
@@ -1383,7 +1385,7 @@ pub enum Modal {
     /// opening `path`.
     HeifSupport {
         path: PathBuf,
-        original: Option<PathBuf>,
+        original: Option<GalleryOpen>,
     },
     /// More than one camera is reachable: ask which to import from.
     CameraImport {

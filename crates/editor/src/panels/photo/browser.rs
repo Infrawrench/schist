@@ -249,6 +249,17 @@ fn thumbnail(
                     d.cursor_pointer()
                         .hover(|d| d.bg(gpui::rgba(0xffffff17)))
                         .tooltip(ui::tip(caption.clone(), None))
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |ws, event: &gpui::MouseDownEvent, _, cx| {
+                                ws.open_context_menu(
+                                    ContextTarget::Photo(index),
+                                    event.position,
+                                    cx,
+                                );
+                                cx.stop_propagation();
+                            }),
+                        )
                         .on_click(cx.listener(move |ws, event: &gpui::ClickEvent, _, cx| {
                             if event.click_count() == 2
                                 && ws.photo_layout().display == PhotoDisplay::Browser

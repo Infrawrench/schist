@@ -120,7 +120,7 @@ pub(super) enum Job {
     Opened {
         epoch: u64,
         asset: Asset,
-        download: DownloadedAsset,
+        download: Result<DownloadedAsset, String>,
     },
     Downloaded {
         epoch: u64,
@@ -228,6 +228,7 @@ pub(crate) struct CloudState {
     pub show: bool,
     pub message: String,
     pub thumbnails: HashMap<String, (u64, Arc<RenderImage>)>,
+    opening: HashMap<String, GalleryTarget>,
     pub(super) face_previews: HashMap<(gpui::ImageId, [u32; 4]), Arc<RenderImage>>,
     thumbnail_jobs: HashSet<(String, u64)>,
     thumbnail_active: usize,
@@ -366,6 +367,7 @@ impl Default for CloudState {
             show: false,
             message: t("cloud.msg.not_signed_in").into(),
             thumbnails: HashMap::new(),
+            opening: HashMap::new(),
             face_previews: HashMap::new(),
             thumbnail_jobs: HashSet::new(),
             thumbnail_active: 0,
@@ -776,6 +778,7 @@ impl Workspace {
             return;
         }
         self.cloud.epoch += 1;
+        self.cloud.opening.clear();
         let epoch = self.cloud.epoch;
         self.cloud.cancel.store(true, Ordering::Relaxed);
         self.cloud.cancel = Arc::new(AtomicBool::new(false));
@@ -865,6 +868,7 @@ impl Workspace {
         #[cfg(not(target_arch = "wasm32"))]
         self.camera_sync_sign_out();
         self.cloud.epoch += 1;
+        self.cloud.opening.clear();
         self.cloud.cancel.store(true, Ordering::Relaxed);
         self.cloud.generation.cancel.store(true, Ordering::Relaxed);
         self.cloud.generation = Default::default();
@@ -1263,12 +1267,28 @@ impl Workspace {
                     mut asset,
                     download,
                 } if epoch == self.cloud.epoch => {
+                    let Some(target) = self.cloud.opening.remove(&asset.id) else {
+                        continue;
+                    };
+                    if !self.accept_gallery_open(
+                        target,
+                        photo_view::PhotoSource::Cloud(asset.id.clone()),
+                    ) {
+                        continue;
+                    }
+                    let download = match download {
+                        Ok(download) => download,
+                        Err(error) => {
+                            self.cloud_error(error);
+                            continue;
+                        }
+                    };
                     asset.name = download.suggested_name(&asset.name);
                     asset.revision = download.revision;
                     if let Some(mime) = &download.content_type {
                         asset.mime_type = mime.clone();
                     }
-                    if let Err(e) = self.cloud_install(asset, download.bytes, cx) {
+                    if let Err(e) = self.cloud_install(asset, download.bytes, target, cx) {
                         self.cloud_error(tf!("cloud.error.open_document", error = e));
                     }
                 }
@@ -1422,6 +1442,7 @@ impl Workspace {
                 self.camera_sync_sign_out();
                 self.cloud.disconnect();
                 self.cloud.epoch += 1;
+                self.cloud.opening.clear();
                 self.cloud.cancel.store(true, Ordering::Relaxed);
                 self.cloud.gallery.close();
                 self.cloud.workflows = Default::default();
@@ -1643,7 +1664,13 @@ impl Workspace {
                 .map(|t| &mut t.doc)
         }
     }
-    fn cloud_install(&mut self, asset: Asset, data: Vec<u8>, cx: &mut Context<Self>) -> Result<()> {
+    fn cloud_install(
+        &mut self,
+        asset: Asset,
+        data: Vec<u8>,
+        target: GalleryTarget,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         let mut doc = self
             .registry
             .codecs()
@@ -1685,10 +1712,18 @@ impl Workspace {
             },
         );
         self.cloud_join(id);
-        self.enter_gallery_editor(cx);
+        self.enter_gallery_editor(target, true, cx);
         Ok(())
     }
     pub(crate) fn cloud_open(&mut self, asset: Asset, cx: &mut Context<Self>) {
+        self.cloud_open_in(asset, GalleryTarget::Photo, cx);
+    }
+    pub(super) fn cloud_open_in(
+        &mut self,
+        asset: Asset,
+        target: GalleryTarget,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(id) = self
             .cloud
             .docs
@@ -1699,7 +1734,7 @@ impl Workspace {
             if self.cloud.reopen_document(id) {
                 self.cloud_join(id);
             }
-            self.reopen_gallery_document(id, cx);
+            self.reopen_gallery_document(id, target, cx);
             return;
         }
         let Some(c) = &self.cloud.client else {
@@ -1708,19 +1743,21 @@ impl Workspace {
         let handle = c.handle.clone();
         let sender = self.cloud.sender.clone();
         let epoch = self.cloud.epoch;
+        if self
+            .cloud
+            .opening
+            .insert(asset.id.clone(), target)
+            .is_some()
+        {
+            return;
+        }
         self.cloud.message = tf!("cloud.status.opening", name = asset.name);
         remote::runtime::spawn(async move {
             let result = handle.download_asset_async(&asset.id, None, None).await;
-            let job = match result {
-                Ok(download) => Job::Opened {
-                    epoch,
-                    asset,
-                    download,
-                },
-                Err(e) => Job::Error {
-                    epoch,
-                    error: e.to_string(),
-                },
+            let job = Job::Opened {
+                epoch,
+                asset,
+                download: result.map_err(|error| error.to_string()),
             };
             let _ = sender.send(job);
         });

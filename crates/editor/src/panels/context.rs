@@ -22,6 +22,7 @@ pub(super) enum ContextAction {
     SwapColors,
     DefaultColors,
     ClearGuides,
+    OpenPhoto(usize),
 }
 
 pub(super) fn context_entries(target: ContextTarget) -> Vec<ContextEntry> {
@@ -61,6 +62,7 @@ pub(super) fn context_entries(target: ContextTarget) -> Vec<ContextEntry> {
             App(t("menu.view.fit_on_screen"), ZoomFit),
             App(t("panel.navigator.actual_pixels"), ZoomActual),
         ],
+        ContextTarget::Photo(index) => vec![App(t("dialog.open.open_in_editor"), OpenPhoto(index))],
         ContextTarget::Canvas => vec![
             Cmd("select.all"),
             Cmd("select.deselect"),
@@ -90,6 +92,7 @@ pub(super) fn run_context_action(
             }
             ws.after_change(cx);
         }
+        ContextAction::OpenPhoto(index) => ws.open_photo_in_editor(index, cx),
         ContextAction::ZoomFit => {
             ws.fit_to_view();
             cx.notify();

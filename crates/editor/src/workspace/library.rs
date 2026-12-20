@@ -386,7 +386,7 @@ pub struct Library {
     ticker: bool,
     /// Originals being decoded. Avoid duplicate tabs and protect captures
     /// from moves or deletions until the open completes.
-    pub(super) pending_backing: FxHashSet<PathBuf>,
+    pub(super) pending_backing: FxHashMap<PathBuf, GalleryTarget>,
     /// Original image path per open document that came from the gallery,
     /// so a save can refresh that image's thumbnail.
     pub(super) edit_backings: FxHashMap<schist_core::DocumentId, PathBuf>,
@@ -632,7 +632,7 @@ impl Library {
             thumb_frame: 0,
             queue: Vec::new(),
             ticker: false,
-            pending_backing: FxHashSet::default(),
+            pending_backing: FxHashMap::default(),
             edit_backings: FxHashMap::default(),
             map: library_geo::MapState::default(),
             world_map: library_geo::MapState::world(),
@@ -4448,6 +4448,15 @@ impl Workspace {
     /// and either way the document saves to the sidecar, never over the
     /// original.
     pub fn open_from_gallery(&mut self, original: PathBuf, cx: &mut Context<Self>) {
+        self.open_gallery_photo(original, GalleryTarget::Photo, cx);
+    }
+
+    pub(super) fn open_gallery_photo(
+        &mut self,
+        original: PathBuf,
+        target: GalleryTarget,
+        cx: &mut Context<Self>,
+    ) {
         #[cfg(not(target_arch = "wasm32"))]
         if schist_gallery::is_video(&original) {
             self.open_video(original, cx);
@@ -4459,15 +4468,15 @@ impl Workspace {
             .iter()
             .find_map(|(id, path)| (path == &original).then_some(*id))
         {
-            if self.reopen_gallery_document(id, cx) {
+            if self.reopen_gallery_document(id, target, cx) {
                 return;
             }
         }
         let Some(psd) = backing_psd(&original) else {
             return;
         };
-        let target = if psd.exists() { psd } else { original.clone() };
-        self.load_asset(target, Some(original), cx);
+        let file = if psd.exists() { psd } else { original.clone() };
+        self.load_asset(file, Some(GalleryOpen { original, target }), cx);
     }
 
     /// The original travels with the async request. A failed load, or a
@@ -4475,10 +4484,10 @@ impl Workspace {
     pub(super) fn finish_load_bookkeeping(
         &mut self,
         loaded: &Path,
-        original: Option<PathBuf>,
+        original: Option<GalleryOpen>,
         cx: &mut Context<Self>,
     ) {
-        let Some(original) = original else {
+        let Some(GalleryOpen { original, target }) = original else {
             self.note_recent(loaded);
             return;
         };
@@ -4490,7 +4499,7 @@ impl Workspace {
         doc.path = backing_psd(&original);
         doc.title = schist_gallery::variants::display_name(&original);
         self.library.edit_backings.insert(doc.id, original);
-        self.enter_gallery_editor(cx);
+        self.enter_gallery_editor(target, true, cx);
     }
 
     /// Before a save lands on a gallery sidecar: make sure its hidden

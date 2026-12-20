@@ -1344,6 +1344,15 @@ pub(crate) fn context_menu(
             let acting = ws.cloud_acting(&id);
             let n = acting.len();
             if let Some(asset) = ws.cloud_asset(&id) {
+                let full = asset.clone();
+                row(
+                    &mut rows,
+                    t("dialog.open.open_in_editor").into(),
+                    std::rc::Rc::new(move |ws, _, cx| {
+                        ws.cloud_open_in(full.clone(), GalleryTarget::Editor, cx)
+                    }),
+                    cx,
+                );
                 row(
                     &mut rows,
                     t("common.edit").into(),

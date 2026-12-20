@@ -472,7 +472,7 @@ impl Workspace {
     pub(super) fn load_asset(
         &mut self,
         path: PathBuf,
-        original: Option<PathBuf>,
+        original: Option<GalleryOpen>,
         cx: &mut Context<Self>,
     ) {
         if palettes::is_palette(&path) {
@@ -495,7 +495,14 @@ impl Workspace {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(original) = &original {
-            if !self.library.pending_backing.insert(original.clone()) {
+            // A later explicit request can promote a pending filmstrip
+            // preview to a full edit without starting another decode.
+            if self
+                .library
+                .pending_backing
+                .insert(original.original.clone(), original.target)
+                .is_some()
+            {
                 return;
             }
         }
@@ -675,14 +682,25 @@ impl Workspace {
     pub(super) fn finish_load(
         &mut self,
         path: PathBuf,
-        original: Option<PathBuf>,
+        original: Option<GalleryOpen>,
         result: anyhow::Result<Document>,
         cx: &mut Context<Self>,
     ) {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(original) = &original {
-            self.library.pending_backing.remove(original);
-        }
+        let original = if let Some(mut request) = original {
+            if let Some(target) = self.library.pending_backing.remove(&request.original) {
+                request.target = target;
+            }
+            if !self.accept_gallery_open(
+                request.target,
+                photo_view::PhotoSource::Local(request.original.clone()),
+            ) {
+                return;
+            }
+            Some(request)
+        } else {
+            None
+        };
         match result {
             Ok(doc) => {
                 // A capture opens into its development workflow. A PSD/PSB
@@ -744,7 +762,7 @@ impl Workspace {
     pub fn download_heif_support(
         &mut self,
         path: PathBuf,
-        original: Option<PathBuf>,
+        original: Option<GalleryOpen>,
         cx: &mut Context<Self>,
     ) {
         if self.heif_download {
@@ -777,7 +795,9 @@ impl Workspace {
             this.update(cx, |ws, cx| {
                 ws.heif_download = false;
                 match (installed, original) {
-                    (Ok(()), Some(original)) => ws.open_from_gallery(original, cx),
+                    (Ok(()), Some(request)) => {
+                        ws.open_gallery_photo(request.original, request.target, cx)
+                    }
                     // From the gallery, the ask was thumbnails, not this
                     // one file in the editor: retry the failed thumbs
                     // and stay where the user is.

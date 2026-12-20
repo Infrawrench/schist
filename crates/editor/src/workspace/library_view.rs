@@ -2979,8 +2979,20 @@ fn gallery_context_menu(
             );
         }
         GalleryContext::Photo(path) => {
-            // The right-click handler put this photo in the selection,
-            // so the selection is what every action takes.
+            // Opening in the full editor targets the clicked photo,
+            // even when the other actions apply to a multi-selection.
+            if !schist_gallery::is_video(&path) {
+                let open = path.clone();
+                row(
+                    t("dialog.open.open_in_editor").into(),
+                    &mut rows,
+                    cx,
+                    std::rc::Rc::new(move |ws, _, cx| {
+                        ws.open_gallery_photo(open.clone(), GalleryTarget::Editor, cx);
+                    }),
+                );
+                sep(&mut rows);
+            }
             let acting = ws.library.selected.clone();
             let n = acting.len();
             if acting.iter().any(|p| !schist_gallery::is_video(p)) {
