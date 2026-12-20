@@ -31,10 +31,15 @@ impl Callbacks {
         )));
     }
 
-    fn command(&self, selector: Sel, multi: bool) -> bool {
-        let flags = NSEvent::modifierFlags_class();
+    fn command(&self, view: &NSTextView, selector: Sel, multi: bool) -> bool {
+        // Read modifiers from the keystroke itself. By the time AppKit
+        // dispatches a command, Shift may already have been released.
+        let flags = view
+            .window()
+            .and_then(|window| window.currentEvent())
+            .map_or_else(NSEvent::modifierFlags_class, |event| event.modifierFlags());
         let modifiers = Modifiers {
-            shift: flags.contains(NSEventModifierFlags::Shift),
+            shift: selector == sel!(insertBacktab:) || flags.contains(NSEventModifierFlags::Shift),
             platform: flags.contains(NSEventModifierFlags::Command),
             control: flags.contains(NSEventModifierFlags::Control),
             alt: flags.contains(NSEventModifierFlags::Option),
@@ -79,8 +84,8 @@ define_class!(
         }
 
         #[unsafe(method(control:textView:doCommandBySelector:))]
-        unsafe fn field_command(&self, _: &NSControl, _: &NSTextView, selector: Sel) -> bool {
-            self.ivars().command(selector, false)
+        unsafe fn field_command(&self, _: &NSControl, view: &NSTextView, selector: Sel) -> bool {
+            self.ivars().command(view, selector, false)
         }
     }
 
@@ -95,8 +100,8 @@ define_class!(
 
     unsafe impl NSTextViewDelegate for Delegate {
         #[unsafe(method(textView:doCommandBySelector:))]
-        unsafe fn paragraph_command(&self, _: &NSTextView, selector: Sel) -> bool {
-            self.ivars().command(selector, true)
+        unsafe fn paragraph_command(&self, view: &NSTextView, selector: Sel) -> bool {
+            self.ivars().command(view, selector, true)
         }
     }
 );
