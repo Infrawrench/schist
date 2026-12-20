@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = መስኮት መእተዊ ተዓጽዩ
 cloud.auth.available_at = ደበና ኣብ try.schist.app ይርከብ
 
 cloud.sidebar.folders = ኣቃፊታት
+cloud.sidebar.on_device = ኣብዚ መሳርሒ
+cloud.sidebar.offline = ካብ መስመር ወጻኢ
 cloud.sidebar.buckets = ስብስባት
 cloud.sidebar.people = ሰባት
 cloud.sidebar.new_folder = + ሓድሽ ኣቃፊ…
@@ -86,6 +88,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = ስእልታት ድለ…
 cloud.gallery.map_filter_drawn_area = ፊልተር ካርታ፦ ዝተሳእለ ከባቢ
 cloud.gallery.download = ምውራድ…
+cloud.gallery.upload_folder = ኣቃፊ ስቐል…
 cloud.gallery.photos_unavailable = ስእልታት ኣይርከቡን
 cloud.gallery.edited_note = ተመሓይሹ — ምምሕያሻት ኣብ Schist Cloud ይነብሩ
 cloud.gallery.screening_uploads.one = {n} ዝተሰቕለ ይፍተሽ ኣሎ…

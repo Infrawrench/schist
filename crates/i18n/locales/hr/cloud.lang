@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Prozor za prijavu zatvoren
 cloud.auth.available_at = Oblak je dostupan na try.schist.app
 
 cloud.sidebar.folders = MAPE
+cloud.sidebar.on_device = Na ovom uređaju
+cloud.sidebar.offline = Izvan mreže
 cloud.sidebar.buckets = SKUPINE
 cloud.sidebar.people = OSOBE
 cloud.sidebar.new_folder = + Nova mapa…
@@ -87,6 +89,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Pretraži fotografije…
 cloud.gallery.map_filter_drawn_area = Filtar karte: nacrtano područje
 cloud.gallery.download = Preuzmi…
+cloud.gallery.upload_folder = Prenesi mapu…
 cloud.gallery.photos_unavailable = Fotografije nisu dostupne
 cloud.gallery.edited_note = uređeno — uređivanja se čuvaju u usluzi Schist Cloud
 cloud.gallery.screening_uploads.one = Provjera {n} prijenosa…

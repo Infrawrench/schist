@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Кіру терезесі жабылды
 cloud.auth.available_at = Бұлт try.schist.app мекенжайында қолжетімді
 
 cloud.sidebar.folders = ҚАЛТАЛАР
+cloud.sidebar.on_device = Осы құрылғыда
+cloud.sidebar.offline = Офлайн
 cloud.sidebar.buckets = ЖИНАҚТАР
 cloud.sidebar.people = АДАМДАР
 cloud.sidebar.new_folder = + Жаңа қалта…
@@ -86,6 +88,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Фотосуреттерді іздеу…
 cloud.gallery.map_filter_drawn_area = Карта сүзгісі: сызылған аймақ
 cloud.gallery.download = Жүктеп алу…
+cloud.gallery.upload_folder = Қалтаны жүктеп салу…
 cloud.gallery.photos_unavailable = Фотосуреттер қолжетімсіз
 cloud.gallery.edited_note = өңделген — өңдеулер Schist Cloud ішінде сақталады
 cloud.gallery.screening_uploads.one = {n} жүктеме тексерілуде…

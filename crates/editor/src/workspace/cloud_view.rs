@@ -30,7 +30,7 @@ use schist_cloud::{
     Asset, Bucket, Filters, Folder, Rule, Scope, Value,
 };
 use schist_i18n::{t, tf, tn};
-use schist_ui::{Heading, Radio, TextInput};
+use schist_ui::{Heading, ProgressBar, Radio, TextInput};
 use std::collections::BTreeMap;
 
 /// A drag of remote items — assets or a folder — headed for a bucket.
@@ -589,7 +589,7 @@ pub(crate) fn tray_info(ws: &Workspace) -> TrayInfo {
     let lead = ws.cloud_lead_asset();
     let one = ws.cloud.selected.len() == 1;
     let mut notes = Vec::new();
-    if ws.cloud.screening.pending > 0 {
+    if ws.gallery_compact && ws.cloud.screening.pending > 0 {
         notes.push(tn(
             "cloud.gallery.screening_uploads",
             ws.cloud.screening.pending,
@@ -805,6 +805,75 @@ pub(crate) fn edit_cloud_bucket(ws: &mut Workspace, bucket: Bucket, cx: &mut Con
     );
 }
 
+/// Show the most immediate work first. Screening and face detection run
+/// after an upload and have their own counts, independent of transfer bytes.
+#[derive(Debug, PartialEq)]
+struct LibraryActivity {
+    label: String,
+    fraction: Option<f32>,
+    busy: bool,
+}
+
+fn library_activity(cloud: &super::cloud::CloudState) -> Option<LibraryActivity> {
+    let mut fraction = None;
+    let label = if !cloud.connected {
+        if !cloud.loaded && cloud.load_error.is_none() {
+            return None; // The cloud root already shows its initial spinner.
+        }
+        t("cloud.sidebar.offline").to_string()
+    } else if let Some((done, total, label)) = &cloud.progress {
+        if *total > 0 {
+            fraction = Some((*done as f32 / *total as f32).min(1.0));
+        }
+        label.clone()
+    } else if cloud.screening.pending > 0 {
+        tn("cloud.gallery.screening_uploads", cloud.screening.pending)
+    } else if cloud.docs.values().any(|doc| !doc.detached && doc.sending) {
+        t("cloud.status.saving").to_string()
+    } else if let Some(people) = cloud.people.as_ref().filter(|p| p.pending > 0) {
+        tn("cloud.people.finding_faces", people.pending)
+    } else {
+        return None;
+    };
+    Some(LibraryActivity {
+        label,
+        fraction,
+        busy: cloud.connected,
+    })
+}
+
+fn activity_row(activity: LibraryActivity) -> impl IntoElement {
+    div()
+        .id("cloud-library-activity")
+        .flex_none()
+        .flex()
+        .flex_col()
+        .pl(px(20.0))
+        .pr_2()
+        .py_1()
+        .gap_1()
+        .text_size(px(11.0))
+        .text_color(gpui::rgb(pal().text_dim))
+        .tooltip(crate::ui::tip(activity.label.clone(), None))
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .children(
+                    activity
+                        .busy
+                        .then(|| chrome::loading_spinner("cloud-library-busy")),
+                )
+                .child(div().min_w_0().truncate().child(activity.label)),
+        )
+        .children(activity.fraction.map(|ratio| {
+            ProgressBar::new(ratio)
+                .colors(chrome::track_colors())
+                .h(px(3.0))
+        }))
+}
+
 /// The Schist Cloud rows of the FOLDERS list: the library itself as a
 /// root, its folders as a tree beneath it, the page links — or, signed
 /// out, the way in.
@@ -829,6 +898,7 @@ pub(crate) fn folder_rows(
     }
     let showing = ws.cloud.show;
     let scope = ws.cloud.query.scope.clone();
+    let activity = library_activity(&ws.cloud);
     // The whole library, the root the folders hang from.
     {
         let selected = showing && scope == Scope::Library;
@@ -842,10 +912,11 @@ pub(crate) fn folder_rows(
             0,
         )
         .children(
-            (ws.cloud.library_total.is_none() && ws.cloud.is_loading())
+            (activity.is_none() && ws.cloud.library_total.is_none() && ws.cloud.is_loading())
                 .then(|| chrome::loading_spinner("cloud-library-loading")),
         )
         .on_press(cx, |ws, _e: &chrome::Press, _w, cx| {
+            ws.cloud.query.filters.person_id = None;
             ws.cloud_browse(Scope::Library, cx)
         })
         .on_mouse_down(
@@ -860,6 +931,9 @@ pub(crate) fn folder_rows(
             }),
         );
         rows.push(droppable(row, None, None, cx).into_any_element());
+    }
+    if let Some(activity) = activity {
+        rows.push(activity_row(activity).into_any_element());
     }
     // The camera-roll backup's line, under the root it feeds.
     #[cfg(not(target_arch = "wasm32"))]
@@ -898,6 +972,7 @@ pub(crate) fn folder_rows(
             depth + 1,
         )
         .on_press(cx, move |ws, _e: &chrome::Press, _w, cx| {
+            ws.cloud.query.filters.person_id = None;
             ws.cloud_browse(
                 Scope::Folder {
                     id: browse.clone(),
@@ -959,6 +1034,7 @@ pub(crate) fn bucket_rows(
             0,
         )
         .on_press(cx, move |ws, _e: &chrome::Press, _w, cx| {
+            ws.cloud.query.filters.person_id = None;
             ws.cloud_browse(Scope::Bucket { id: browse.clone() }, cx)
         })
         .on_mouse_down(
@@ -1076,6 +1152,9 @@ fn empty_reason(ws: &Workspace) -> String {
     }
     if ws.cloud.query.filters.bounds.is_some() {
         return t("cloud.gallery.empty_map_filter").into();
+    }
+    if ws.cloud.query.filters.person_id.is_some() {
+        return t("library.gallery.empty_person").into();
     }
     match &ws.cloud.query.scope {
         Scope::Bucket { id } => {
@@ -2005,7 +2084,7 @@ pub(super) fn browser_gallery(ws: &mut Workspace, cx: &mut Context<Workspace>) -
         ))
         .child(sidebar_caption(t("cloud.sidebar.buckets")))
         .children(bucket_rows(ws, cx))
-        .children(super::cloud_people::rows(ws, true, cx))
+        .children(super::cloud_people::rows(ws, cx))
         .child(sidebar_link(
             t("cloud.sidebar.new_bucket"),
             |ws, _w, cx| new_cloud_bucket(ws, cx),
@@ -2058,6 +2137,43 @@ pub(super) fn browser_gallery(ws: &mut Workspace, cx: &mut Context<Workspace>) -
 #[cfg(test)]
 mod grouping_tests {
     use super::*;
+
+    #[test]
+    fn sidebar_activity_tracks_actual_work_and_disappears_when_idle() {
+        let mut cloud = super::super::cloud::CloudState::default();
+        assert_eq!(library_activity(&cloud), None);
+        cloud.connected = true;
+        cloud.loaded = true;
+        cloud.people = Some(schist_cloud::People {
+            enabled: true,
+            pending: 3,
+            failed: 1,
+            ..Default::default()
+        });
+        cloud.screening.pending = 7;
+        cloud.progress = Some((2, 8, "Transfer".into()));
+        let activity = library_activity(&cloud).unwrap();
+        assert!(activity.busy);
+        assert_eq!(activity.label, "Transfer");
+        assert_eq!(activity.fraction, Some(0.25));
+        cloud.connected = false;
+        assert!(!library_activity(&cloud).unwrap().busy);
+        cloud.connected = true;
+        cloud.progress = Some((0, 0, "Checking".into()));
+        assert!(library_activity(&cloud).unwrap().fraction.is_none());
+        cloud.progress = None;
+        assert_eq!(
+            library_activity(&cloud).unwrap().label,
+            tn("cloud.gallery.screening_uploads", 7)
+        );
+        cloud.screening.pending = 0;
+        assert_eq!(
+            library_activity(&cloud).unwrap().label,
+            tn("cloud.people.finding_faces", 3)
+        );
+        cloud.people.as_mut().unwrap().pending = 0;
+        assert_eq!(library_activity(&cloud), None);
+    }
 
     #[test]
     fn places_match_local_ordering_with_unlocated_photos_last() {

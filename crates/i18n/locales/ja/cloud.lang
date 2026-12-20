@@ -77,6 +77,8 @@ cloud.auth.available_at = クラウドは try.schist.app で利用できます
 
 # サイドバーのクラウドの行
 cloud.sidebar.folders = フォルダー
+cloud.sidebar.on_device = このデバイス上
+cloud.sidebar.offline = オフライン
 cloud.sidebar.buckets = コレクション
 cloud.sidebar.people = 人物
 cloud.sidebar.new_folder = + 新規フォルダー…
@@ -104,6 +106,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = 写真を検索…
 cloud.gallery.map_filter_drawn_area = マップフィルター：描画した範囲
 cloud.gallery.download = ダウンロード…
+cloud.gallery.upload_folder = フォルダーをアップロード…
 cloud.gallery.photos_unavailable = 写真を利用できません
 cloud.gallery.edited_note = 編集済み — 編集内容は Schist Cloud にあります
 cloud.gallery.screening_uploads.other = {n} 件のアップロードを審査中…

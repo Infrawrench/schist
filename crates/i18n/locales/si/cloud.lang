@@ -60,6 +60,8 @@ cloud.auth.sign_in_window_closed = පිවිසුම් කවුළුව �
 cloud.auth.available_at = Cloud try.schist.app හි ලබාගත හැක
 
 cloud.sidebar.folders = ෆෝල්ඩර
+cloud.sidebar.on_device = මෙම උපාංගයේ
+cloud.sidebar.offline = නොබැඳියි
 cloud.sidebar.buckets = එකතු
 cloud.sidebar.people = පුද්ගලයන්
 cloud.sidebar.new_folder = + නව ෆෝල්ඩරයක්…
@@ -87,6 +89,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = ඡායාරූප සොයන්න…
 cloud.gallery.map_filter_drawn_area = සිතියම් පෙරහන: ඇඳි ප්‍රදේශය
 cloud.gallery.download = බාගන්න…
+cloud.gallery.upload_folder = ෆෝල්ඩරය උඩුගත කරන්න…
 cloud.gallery.photos_unavailable = ඡායාරූප ලබාගත නොහැක
 cloud.gallery.edited_note = සංස්කරණය කර ඇත — සංස්කරණ Schist Cloud හි ඇත
 cloud.gallery.screening_uploads.one = උඩුගත කිරීම {n}ක් පරීක්ෂා කරමින්…

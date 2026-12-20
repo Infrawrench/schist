@@ -63,6 +63,8 @@ cloud.auth.available_at = Cloud is beskikber op try.schist.app
 
 # Sydbalke
 cloud.sidebar.folders = MAPPEN
+cloud.sidebar.on_device = Op dit apparaat
+cloud.sidebar.offline = Offline
 cloud.sidebar.buckets = BAKKEN
 cloud.sidebar.people = MINSKEN
 cloud.sidebar.new_folder = + Nije map…
@@ -91,6 +93,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Foto's sykje…
 cloud.gallery.map_filter_drawn_area = Kaartfilter: tekene gebiet
 cloud.gallery.download = Ynlade…
+cloud.gallery.upload_folder = Map oplade…
 cloud.gallery.photos_unavailable = Foto's net beskikber
 cloud.gallery.edited_note = bewurke — de bewurkingen steane yn Schist Cloud
 cloud.gallery.screening_uploads.one = {n} upload kontrolearje…

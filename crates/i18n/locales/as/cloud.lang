@@ -80,6 +80,8 @@ cloud.auth.available_at = ক্লাউড try.schist.app-ত উপলব্�
 
 # The sidebar's cloud rows
 cloud.sidebar.folders = ফ'ল্ডাৰসমূহ
+cloud.sidebar.on_device = এই ডিভাইচত
+cloud.sidebar.offline = অফলাইন
 cloud.sidebar.buckets = বাকেটসমূহ
 cloud.sidebar.people = মানুহ
 cloud.sidebar.new_folder = + নতুন ফ'ল্ডাৰ…
@@ -108,6 +110,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = ফটো সন্ধান কৰক…
 cloud.gallery.map_filter_drawn_area = মানচিত্ৰ ফিল্টাৰ: অঁকা অঞ্চল
 cloud.gallery.download = ডাউনল'ড কৰক…
+cloud.gallery.upload_folder = ফ'ল্ডাৰ আপল'ড কৰক…
 cloud.gallery.photos_unavailable = ফটো উপলব্ধ নহয়
 cloud.gallery.edited_note = সম্পাদিত — সম্পাদনাবোৰ Schist Cloud-ত আছে
 cloud.gallery.screening_uploads.one = {n}টা আপল'ড পৰীক্ষা কৰা হৈছে…

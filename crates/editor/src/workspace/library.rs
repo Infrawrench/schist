@@ -475,10 +475,12 @@ pub struct Library {
     /// The sidebar's counts, computed once per change rather than once
     /// per frame, with the key they were computed for.
     people_summary: Option<(SummaryKey, PeopleSummary)>,
+    /// Fingerprint of the current scan, used only to validate cached counts.
+    people_scan: u64,
     /// Last launch's whole-library counts, shown until the index
     /// snapshot has been read back — otherwise the numbers creep up
     /// batch by batch as the caches are re-read, which reads as a leak.
-    summary_seed: Option<PeopleSummary>,
+    summary_seed: Option<(u64, PeopleSummary)>,
     /// What was last written to the summary file, so it is rewritten
     /// only when the numbers moved.
     summary_written: Option<PeopleSummary>,
@@ -596,19 +598,24 @@ impl Library {
         let file = LibraryFile::load();
         let people = file.people;
         // Last launch's counts, lined up with this launch's people by name.
-        let summary_seed = PeopleSummaryFile::load().map(|saved| PeopleSummary {
-            photo_counts: people
-                .iter()
-                .map(|p| {
-                    saved
-                        .photo_counts
+        let summary_seed = PeopleSummaryFile::load().and_then(|saved| {
+            Some((
+                saved.scan?,
+                PeopleSummary {
+                    photo_counts: people
                         .iter()
-                        .find(|(name, _)| name.eq_ignore_ascii_case(&p.name))
-                        .map(|(_, n)| *n)
-                        .unwrap_or(0)
-                })
-                .collect(),
-            unnamed_faces: saved.unnamed_faces,
+                        .map(|p| {
+                            saved
+                                .photo_counts
+                                .iter()
+                                .find(|(name, _)| name.eq_ignore_ascii_case(&p.name))
+                                .map(|(_, n)| *n)
+                                .unwrap_or(0)
+                        })
+                        .collect(),
+                    unnamed_faces: saved.unnamed_faces,
+                },
+            ))
         });
         // An iOS folder that is gone is gone for good (there are no
         // volumes to remount), and one saved by an older install under
@@ -734,6 +741,7 @@ impl Library {
             by_path: FxHashMap::default(),
             people_rev: 0,
             people_summary: None,
+            people_scan: 0,
             summary_seed,
             summary_written: None,
             index_restored: false,
@@ -1290,6 +1298,26 @@ impl Library {
             .flat_map(|s| s.entries.iter())
             .filter(|e| self.passes_map(&e.path))
             .count()
+    }
+
+    /// A restored login may choose the gallery source, never open the gallery
+    /// over a document, a local album, or an import already in progress.
+    pub(super) fn browsing_library(&self) -> bool {
+        self.open
+            && self.bucket_filter.is_none()
+            && self.person_filter.is_none()
+            && self.viewer.is_none()
+            && self.video.is_none()
+            && self.comparison.is_none()
+            && self.slideshow.is_none()
+            && !self.tethered.open
+            && !self.similar.open
+            && !self.importing
+            && !self.map_view
+            && self.map_filter.is_none()
+            && self.culling_filter == Default::default()
+            && !self.search.active
+            && self.search.text.is_empty()
     }
 
     /// Whether the gallery's spatial and culling filters let a photo through.
@@ -1929,6 +1957,18 @@ impl Library {
     /// Take a fresh scan on board, and rebuild the by-path index the
     /// per-frame lookups lean on. The only way `sections` should be set.
     pub fn set_sections(&mut self, sections: Vec<Section>) {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        // A saved count for a removed folder can otherwise survive forever
+        // when there is nothing left to index. Scan order is deterministic.
+        let mut scan = DefaultHasher::new();
+        for entry in sections.iter().flat_map(|section| &section.entries) {
+            (&entry.path, entry.mtime).hash(&mut scan);
+        }
+        let scan = scan.finish();
+        if self.people_scan != scan {
+            self.people_scan = scan;
+            self.summary_written = None;
+        }
         self.by_path = sections
             .iter()
             .flat_map(|s| s.entries.iter())
@@ -2412,7 +2452,7 @@ impl Library {
     ) -> usize {
         self.faces
             .iter()
-            .filter(|(path, _)| self.scope_allows(scope, path))
+            .filter(|(path, _)| self.by_path.contains_key(*path) && self.scope_allows(scope, path))
             .map(|(path, faces)| {
                 let taken = claimed.get(path.as_path());
                 faces
@@ -2449,9 +2489,11 @@ impl Library {
             && self.culling_filter == Default::default();
         // Until the indexer has caught up, the live count would be a
         // fraction of the truth climbing towards it: show last time's.
-        if !self.index_caught_up && unscoped {
-            if let Some(seed) = &self.summary_seed {
-                return seed.clone();
+        if !self.index_caught_up && unscoped && !self.by_path.is_empty() {
+            if let Some((scan, seed)) = &self.summary_seed {
+                if *scan == self.people_scan {
+                    return seed.clone();
+                }
             }
         }
         let scope = self.scope();
@@ -2465,6 +2507,7 @@ impl Library {
         self.people_summary = Some((key, summary.clone()));
         if unscoped && self.index_caught_up && self.summary_written.as_ref() != Some(&summary) {
             let file = PeopleSummaryFile {
+                scan: Some(self.people_scan),
                 unnamed_faces: summary.unnamed_faces,
                 photo_counts: self
                     .people
@@ -3177,6 +3220,15 @@ fn copy_dcim(
 }
 
 impl Workspace {
+    pub(super) fn prefer_cloud_gallery(&mut self) {
+        if self.cloud.account.is_some()
+            && self.library.folders.is_empty()
+            && self.library.browsing_library()
+        {
+            self.cloud.show = true;
+        }
+    }
+
     /// Show or hide the gallery. Opening rescans the watched folders, so
     /// files added outside Schist appear without a manual refresh.
     pub fn toggle_gallery(&mut self, cx: &mut Context<Self>) {
@@ -3184,6 +3236,7 @@ impl Workspace {
         self.open_popup = None;
         self.open_submenu.clear();
         if self.library.open {
+            self.prefer_cloud_gallery();
             self.library_rescan(cx);
             // Warm up device discovery, so an iPhone plugged in before
             // the Import click is already on the list. The search
@@ -4105,6 +4158,13 @@ impl Workspace {
             self.library.folders.sort();
             self.library.save();
         }
+        if self.cloud.show {
+            self.cloud.show = false;
+            self.library.folder_filter = None;
+            self.library.bucket_filter = None;
+            self.library.person_filter = None;
+            self.library.map_view = false;
+        }
         self.library.open = true;
         self.library_rescan(cx);
         cx.notify();
@@ -4143,6 +4203,10 @@ impl Workspace {
         self.library.folders.retain(|f| f != folder);
         if self.library.folder_filter.as_deref() == Some(folder) {
             self.library.folder_filter = None;
+        }
+        if self.library.folders.is_empty() {
+            self.library.person_filter = None;
+            self.prefer_cloud_gallery();
         }
         self.library.save();
         self.library_rescan(cx);
@@ -5227,10 +5291,13 @@ mod tests {
         // Launch state: nothing indexed yet, last time's numbers on file.
         lib.index_restored = false;
         lib.index_caught_up = false;
-        lib.summary_seed = Some(PeopleSummary {
-            photo_counts: vec![4],
-            unnamed_faces: 9,
-        });
+        lib.summary_seed = Some((
+            lib.people_scan,
+            PeopleSummary {
+                photo_counts: vec![4],
+                unnamed_faces: 9,
+            },
+        ));
         assert_eq!(lib.people_summary().unnamed_faces, 9);
         assert_eq!(lib.people_summary().photo_counts, vec![4]);
         assert!(
@@ -5253,6 +5320,30 @@ mod tests {
         assert_eq!(live.unnamed_faces, 1);
         assert_eq!(live.photo_counts, vec![1]);
         assert_eq!(lib.summary_written, Some(live));
+    }
+
+    #[test]
+    fn people_counts_ignore_removed_and_replaced_photos_even_before_indexing() {
+        let mut lib = library_with(&["/p/a.jpg"]);
+        lib.index_caught_up = false;
+        lib.summary_seed = Some((
+            lib.people_scan,
+            PeopleSummary {
+                photo_counts: vec![],
+                unnamed_faces: 443,
+            },
+        ));
+        lib.faces
+            .insert("/p/a.jpg".into(), vec![found(face_at(0.1), None)]);
+        assert_eq!(lib.people_summary().unnamed_faces, 443);
+        let mut sections = lib.sections.clone();
+        sections[0].entries[0].path = "/p/b.jpg".into();
+        lib.set_sections(sections);
+        assert_eq!(lib.people_summary().unnamed_faces, 0);
+        assert!(lib.unnamed_photos().is_empty());
+        lib.set_sections(vec![]);
+        assert_eq!(lib.people_summary().unnamed_faces, 0);
+        assert_eq!(lib.unnamed_face_count(), 0);
     }
 
     #[test]

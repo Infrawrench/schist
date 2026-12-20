@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Aanmeldvinster geslote
 cloud.auth.available_at = Cloud is besjikbaar op try.schist.app
 
 cloud.sidebar.folders = MAPPE
+cloud.sidebar.on_device = Op dit apparaat
+cloud.sidebar.offline = Offline
 cloud.sidebar.buckets = VERZAMELINGE
 cloud.sidebar.people = MINSE
 cloud.sidebar.new_folder = + Nuuje map…
@@ -85,6 +87,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Foto's zeuke…
 cloud.gallery.map_filter_drawn_area = Kaartfilter: geteikend gebied
 cloud.gallery.download = Downloade…
+cloud.gallery.upload_folder = Map uploade…
 cloud.gallery.photos_unavailable = Foto's neet besjikbaar
 cloud.gallery.edited_note = bewèrk — de bewèrkinge staon in Schist Cloud
 cloud.gallery.screening_uploads.other = Uploads controlere; aantal: {n}…

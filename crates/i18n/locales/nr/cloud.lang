@@ -63,6 +63,8 @@ cloud.auth.available_at = Ilifu liyatholakala ku-try.schist.app
 
 # Sidebar
 cloud.sidebar.folders = AMAFOLDA
+cloud.sidebar.on_device = Edivayisini le
+cloud.sidebar.offline = Akukho kuthungelelwano
 cloud.sidebar.buckets = AMABHAKEDE
 cloud.sidebar.people = ABANTU
 cloud.sidebar.new_folder = + Ifolda etja…
@@ -91,6 +93,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Funa iinthombe…
 cloud.gallery.map_filter_drawn_area = Isihlungi semebhe: indawo edwetjiweko
 cloud.gallery.download = Dawuniloda…
+cloud.gallery.upload_folder = Layitjhela ifolda…
 cloud.gallery.photos_unavailable = Iinthombe azitholakali
 cloud.gallery.edited_note = kuhleliwe — amatjhuguluko ahlala ku-Schist Cloud
 cloud.gallery.screening_uploads.one = Kuhlolwa {n} okulayitjhelweko…

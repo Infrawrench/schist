@@ -90,7 +90,7 @@ pub fn top_strip(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyEl
         .child(toolbar_tool(
             "gallery-folder",
             "group-new",
-            t("library.strip.add_folder"),
+            folder_label(cloud),
             false,
             strip_actions::add_folder,
             cx,
@@ -196,6 +196,15 @@ pub fn top_strip(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyEl
         .child(middle)
         .child(right)
         .into_any_element()
+}
+
+/// Make the destination explicit, especially when Cloud opens at launch.
+fn folder_label(cloud: bool) -> &'static str {
+    if cloud {
+        t("cloud.gallery.upload_folder")
+    } else {
+        t("library.strip.add_folder")
+    }
 }
 
 /// Keep search on the main row on phones. The active map filter and
@@ -312,7 +321,7 @@ pub fn gallery_more_menu(
     };
     row(
         &mut rows,
-        t("library.strip.add_folder"),
+        folder_label(ws.cloud.show),
         strip_actions::add_folder,
         cx,
     );

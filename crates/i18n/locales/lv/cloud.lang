@@ -63,6 +63,8 @@ cloud.auth.available_at = Mākonis ir pieejams vietnē try.schist.app
 
 # Sānjosla
 cloud.sidebar.folders = MAPES
+cloud.sidebar.on_device = Šajā ierīcē
+cloud.sidebar.offline = Bezsaistē
 cloud.sidebar.buckets = KOLEKCIJAS
 cloud.sidebar.people = CILVĒKI
 cloud.sidebar.new_folder = + Jauna mape…
@@ -92,6 +94,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Meklēt fotoattēlus…
 cloud.gallery.map_filter_drawn_area = Kartes filtrs: iezīmētais apgabals
 cloud.gallery.download = Lejupielādēt…
+cloud.gallery.upload_folder = Augšupielādēt mapi…
 cloud.gallery.photos_unavailable = Fotoattēli nav pieejami
 cloud.gallery.edited_note = labots — labojumi glabājas Schist Cloud
 cloud.gallery.screening_uploads.zero = Pārbauda {n} augšupielāžu…

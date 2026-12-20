@@ -63,6 +63,8 @@ cloud.auth.available_at = Skýið er tiltækt á try.schist.app
 
 # Skýjaraðir hliðarstikunnar
 cloud.sidebar.folders = MÖPPUR
+cloud.sidebar.on_device = Í þessu tæki
+cloud.sidebar.offline = Ótengt
 cloud.sidebar.buckets = FÖTUR
 cloud.sidebar.people = FÓLK
 cloud.sidebar.new_folder = + Ný mappa…
@@ -91,6 +93,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Leita í myndum…
 cloud.gallery.map_filter_drawn_area = Kortsía: teiknað svæði
 cloud.gallery.download = Sækja…
+cloud.gallery.upload_folder = Hlaða upp möppu…
 cloud.gallery.photos_unavailable = Myndir ekki tiltækar
 cloud.gallery.edited_note = breytt — breytingarnar eru geymdar í Schist Cloud
 cloud.gallery.screening_uploads.one = Yfirfer {n} upphleðslu…

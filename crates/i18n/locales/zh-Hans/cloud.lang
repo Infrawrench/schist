@@ -67,6 +67,8 @@ cloud.auth.available_at = 云端服务位于 try.schist.app
 
 # 边栏中的云端行
 cloud.sidebar.folders = 文件夹
+cloud.sidebar.on_device = 在此设备上
+cloud.sidebar.offline = 离线
 cloud.sidebar.buckets = 集合
 cloud.sidebar.people = 人物
 cloud.sidebar.new_folder = + 新建文件夹…
@@ -94,6 +96,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = 搜索照片…
 cloud.gallery.map_filter_drawn_area = 地图过滤：已绘制区域
 cloud.gallery.download = 下载…
+cloud.gallery.upload_folder = 上传文件夹…
 cloud.gallery.photos_unavailable = 照片不可用
 cloud.gallery.edited_note = 已编辑 — 编辑内容保存在 Schist Cloud 中
 cloud.gallery.screening_uploads.other = 正在审核 {n} 个上传…

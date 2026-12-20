@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Fasitere ro nghena ri pfariwile
 cloud.auth.available_at = Cloud yi kumeka eka try.schist.app
 
 cloud.sidebar.folders = TIFOLDARA
+cloud.sidebar.on_device = Eka xitirhisiwa lexi
+cloud.sidebar.offline = A ku na inthanete
 cloud.sidebar.buckets = MINTLAWA
 cloud.sidebar.people = VANHU
 cloud.sidebar.new_folder = + Foldara leyintshwa…
@@ -86,6 +88,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Lava swifaniso…
 cloud.gallery.map_filter_drawn_area = Filitara ya mepe: ndhawu leyi dirowiweke
 cloud.gallery.download = Dawuniloda…
+cloud.gallery.upload_folder = Layicha foldara…
 cloud.gallery.photos_unavailable = Swifaniso a swi kumeki
 cloud.gallery.edited_note = swi hleriwile — leswi hleriweke swi le ka Schist Cloud
 cloud.gallery.screening_uploads.one = Ku kamberiwa leswi layichiweke swin'we ({n})…

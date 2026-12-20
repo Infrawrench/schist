@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Saio-hasierako leihoa itxi da
 cloud.auth.available_at = Hodeia try.schist.app helbidean dago erabilgarri
 
 cloud.sidebar.folders = KARPETAK
+cloud.sidebar.on_device = Gailu honetan
+cloud.sidebar.offline = Lineaz kanpo
 cloud.sidebar.buckets = MULTZOAK
 cloud.sidebar.people = PERTSONAK
 cloud.sidebar.new_folder = + Karpeta berria…
@@ -86,6 +88,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Bilatu argazkiak…
 cloud.gallery.map_filter_drawn_area = Mapa-iragazkia: marraztutako eremua
 cloud.gallery.download = Deskargatu…
+cloud.gallery.upload_folder = Kargatu karpeta…
 cloud.gallery.photos_unavailable = Argazkiak ez daude erabilgarri
 cloud.gallery.edited_note = editatuta — edizioak Schist Cloud-en daude
 cloud.gallery.screening_uploads.one = Karga {n} aztertzen…

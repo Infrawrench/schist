@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Donni fenɛtiri datugura
 cloud.auth.available_at = Cloud bɛ sɔrɔ try.schist.app la
 
 cloud.sidebar.folders = FƆLDƐRIW
+cloud.sidebar.on_device = Nin minɛn kan
+cloud.sidebar.offline = Ɛntɛrinɛti tɛ yen
 cloud.sidebar.buckets = BAKƐW
 cloud.sidebar.people = MƆGƆW
 cloud.sidebar.new_folder = + Fɔldɛri kura…
@@ -85,6 +87,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Fotow ɲini…
 cloud.gallery.map_filter_drawn_area = Karti sɛgɛsɛgɛlan: yɔrɔ min dana
 cloud.gallery.download = Telesarize…
+cloud.gallery.upload_folder = Fɔldɛri telesarize…
 cloud.gallery.photos_unavailable = Fotow tɛ sɔrɔ
 cloud.gallery.edited_note = Labɛnnen — labɛnniw bɛ Schist Cloud la
 cloud.gallery.screening_uploads.other = Telesarizeli hakɛ {n} bɛ sɛgɛsɛgɛ…

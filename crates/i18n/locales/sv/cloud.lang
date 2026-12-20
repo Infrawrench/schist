@@ -67,6 +67,8 @@ cloud.auth.available_at = Molnet finns på try.schist.app
 
 # Sidopanelens molnrader
 cloud.sidebar.folders = MAPPAR
+cloud.sidebar.on_device = På den här enheten
+cloud.sidebar.offline = Offline
 cloud.sidebar.buckets = HINKAR
 cloud.sidebar.people = PERSONER
 cloud.sidebar.new_folder = + Ny mapp…
@@ -95,6 +97,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Sök foton…
 cloud.gallery.map_filter_drawn_area = Kartfilter: ritat område
 cloud.gallery.download = Ladda ner…
+cloud.gallery.upload_folder = Ladda upp mapp…
 cloud.gallery.photos_unavailable = Foton otillgängliga
 cloud.gallery.edited_note = redigerad — ändringarna finns i Schist Cloud
 cloud.gallery.screening_uploads.one = Granskar {n} uppladdning…

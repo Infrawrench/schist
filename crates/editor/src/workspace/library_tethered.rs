@@ -67,6 +67,7 @@ impl Workspace {
         schist_tethered::cancel_android();
         self.library.tethered.open = false;
         self.library.tethered.selected = None;
+        self.prefer_cloud_gallery();
         cx.notify();
     }
     fn tethered_begin(&mut self) -> Option<Arc<AtomicBool>> {

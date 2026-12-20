@@ -63,6 +63,8 @@ cloud.auth.available_at = ક્લાઉડ try.schist.app પર ઉપલબ�
 
 # Sidebar
 cloud.sidebar.folders = ફોલ્ડર
+cloud.sidebar.on_device = આ ઉપકરણ પર
+cloud.sidebar.offline = ઑફલાઇન
 cloud.sidebar.buckets = બકેટ
 cloud.sidebar.people = લોકો
 cloud.sidebar.new_folder = + નવું ફોલ્ડર…
@@ -91,6 +93,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = ફોટા શોધો…
 cloud.gallery.map_filter_drawn_area = નકશો ફિલ્ટર: દોરેલો વિસ્તાર
 cloud.gallery.download = ડાઉનલોડ કરો…
+cloud.gallery.upload_folder = ફોલ્ડર અપલોડ કરો…
 cloud.gallery.photos_unavailable = ફોટા ઉપલબ્ધ નથી
 cloud.gallery.edited_note = સંપાદિત — સંપાદનો Schist Cloudમાં રહે છે
 cloud.gallery.screening_uploads.one = {n} અપલોડ તપાસી રહ્યું છે…

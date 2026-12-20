@@ -52,6 +52,7 @@ impl Workspace {
             message.push_str(&tn("library.import.n_failed", failed as u64));
         }
         self.status = message.into();
+        self.cloud.show = false;
         self.library.open = true;
         self.library_rescan(cx);
         cx.notify();

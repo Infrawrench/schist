@@ -67,6 +67,8 @@ cloud.auth.available_at = Die Cloud ist unter try.schist.app verfügbar
 
 # Die Cloud-Zeilen der Seitenleiste
 cloud.sidebar.folders = ORDNER
+cloud.sidebar.on_device = Auf diesem Gerät
+cloud.sidebar.offline = Offline
 cloud.sidebar.buckets = SAMMLUNGEN
 cloud.sidebar.people = PERSONEN
 cloud.sidebar.new_folder = + Neuer Ordner…
@@ -95,6 +97,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Fotos suchen…
 cloud.gallery.map_filter_drawn_area = Kartenfilter: gezeichneter Bereich
 cloud.gallery.download = Herunterladen…
+cloud.gallery.upload_folder = Ordner hochladen…
 cloud.gallery.photos_unavailable = Fotos nicht verfügbar
 cloud.gallery.edited_note = bearbeitet — die Änderungen liegen in Schist Cloud
 cloud.gallery.screening_uploads.one = {n} Upload wird geprüft…

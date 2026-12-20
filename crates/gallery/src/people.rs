@@ -205,6 +205,10 @@ pub fn name_matches_query(name: &str, query: &str) -> bool {
 /// person simply shows nothing until the live count arrives).
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PeopleSummaryFile {
+    /// Identifies the scan these counts came from. Older summaries without
+    /// a matching scan must wait for a fresh count.
+    #[serde(default)]
+    pub scan: Option<u64>,
     pub unnamed_faces: usize,
     #[serde(default)]
     pub photo_counts: Vec<(String, usize)>,
@@ -477,6 +481,7 @@ mod tests {
     #[test]
     fn the_summary_file_round_trips_through_json() {
         let file = PeopleSummaryFile {
+            scan: Some(42),
             unnamed_faces: 7,
             photo_counts: vec![("Ann".into(), 3), ("Bob".into(), 1)],
         };
@@ -487,6 +492,7 @@ mod tests {
         );
         // An older file without counts still reads.
         let bare: PeopleSummaryFile = serde_json::from_str(r#"{"unnamed_faces": 2}"#).unwrap();
+        assert_eq!(bare.scan, None);
         assert_eq!(bare.unnamed_faces, 2);
         assert!(bare.photo_counts.is_empty());
     }

@@ -63,6 +63,8 @@ cloud.auth.available_at = Su cloud est a disponimentu in try.schist.app
 
 # Barra laterale
 cloud.sidebar.folders = CARTELLAS
+cloud.sidebar.on_device = In custu dispositivu
+cloud.sidebar.offline = Fora de lìnia
 cloud.sidebar.buckets = GRUPOS
 cloud.sidebar.people = PERSONES
 cloud.sidebar.new_folder = + Cartella noa…
@@ -91,6 +93,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Chirca fotografias…
 cloud.gallery.map_filter_drawn_area = Filtru de sa mapa: àrea disinnada
 cloud.gallery.download = Iscàrriga…
+cloud.gallery.upload_folder = Càrriga una cartella…
 cloud.gallery.photos_unavailable = Fotografias non a disponimentu
 cloud.gallery.edited_note = modificada — is modìficas sunt in Schist Cloud
 cloud.gallery.screening_uploads.one = Controllende {n} carrigamentu…

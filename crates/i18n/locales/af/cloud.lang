@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Aanmeldvenster gesluit
 cloud.auth.available_at = Wolk is by try.schist.app beskikbaar
 
 cloud.sidebar.folders = VOUERS
+cloud.sidebar.on_device = Op hierdie toestel
+cloud.sidebar.offline = Vanlyn
 cloud.sidebar.buckets = VERSAMELINGS
 cloud.sidebar.people = MENSE
 cloud.sidebar.new_folder = + Nuwe vouer…
@@ -86,6 +88,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Soek foto's…
 cloud.gallery.map_filter_drawn_area = Kaartfilter: getekende gebied
 cloud.gallery.download = Laai af…
+cloud.gallery.upload_folder = Laai vouer op…
 cloud.gallery.photos_unavailable = Foto's nie beskikbaar nie
 cloud.gallery.edited_note = gewysig — die wysigings leef in Schist Cloud
 cloud.gallery.screening_uploads.one = Keur {n} oplaai…

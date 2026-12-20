@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Giriş penjiresi ýapyldy
 cloud.auth.available_at = Bulut try.schist.app salgysynda elýeterlidir
 
 cloud.sidebar.folders = BUKJALAR
+cloud.sidebar.on_device = Bu enjamda
+cloud.sidebar.offline = Oflayn
 cloud.sidebar.buckets = TOPLUMLAR
 cloud.sidebar.people = ADAMLAR
 cloud.sidebar.new_folder = + Täze bukja…
@@ -86,6 +88,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Suratlary gözlemek…
 cloud.gallery.map_filter_drawn_area = Karta süzgüji: çyzylan meýdan
 cloud.gallery.download = Göçürip almak…
+cloud.gallery.upload_folder = Bukjany ýüklemek…
 cloud.gallery.photos_unavailable = Suratlar elýeterli däl
 cloud.gallery.edited_note = redaktirlendi — düzedişler Schist Cloud-da saklanýar
 cloud.gallery.screening_uploads.one = {n} ýükleme barlanýar…

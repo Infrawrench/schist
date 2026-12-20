@@ -60,6 +60,8 @@ cloud.auth.sign_in_window_closed = შესვლის ფანჯარა �
 cloud.auth.available_at = ღრუბელი ხელმისაწვდომია მისამართზე try.schist.app
 
 cloud.sidebar.folders = საქაღალდეები
+cloud.sidebar.on_device = ამ მოწყობილობაზე
+cloud.sidebar.offline = კავშირის გარეშე
 cloud.sidebar.buckets = კოლექციები
 cloud.sidebar.people = ადამიანები
 cloud.sidebar.new_folder = + ახალი საქაღალდე…
@@ -87,6 +89,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = ფოტოების ძიება…
 cloud.gallery.map_filter_drawn_area = რუკის ფილტრი: შემოხაზული არე
 cloud.gallery.download = ჩამოტვირთვა…
+cloud.gallery.upload_folder = საქაღალდის ატვირთვა…
 cloud.gallery.photos_unavailable = ფოტოები მიუწვდომელია
 cloud.gallery.edited_note = შეცვლილია — ცვლილებები Schist Cloud-ში ინახება
 cloud.gallery.screening_uploads.one = მოწმდება {n} ატვირთვა…

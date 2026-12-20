@@ -63,6 +63,8 @@ cloud.auth.available_at = Үүлэн үйлчилгээ try.schist.app дээр 
 
 # Хажуу самбарын үүлэн мөрүүд
 cloud.sidebar.folders = ХАВТАСНУУД
+cloud.sidebar.on_device = Энэ төхөөрөмж дээр
+cloud.sidebar.offline = Офлайн
 cloud.sidebar.buckets = ЦУГЛУУЛГУУД
 cloud.sidebar.people = ХҮМҮҮС
 cloud.sidebar.new_folder = + Шинэ хавтас…
@@ -91,6 +93,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Фото зураг хайх…
 cloud.gallery.map_filter_drawn_area = Газрын зургийн шүүлтүүр: зурсан бүс
 cloud.gallery.download = Татах…
+cloud.gallery.upload_folder = Хавтас байршуулах…
 cloud.gallery.photos_unavailable = Фото зургууд боломжгүй
 cloud.gallery.edited_note = зассан — засварууд Schist Cloud-д бий
 cloud.gallery.screening_uploads.one = Байршуулсан {n} зургийг шалгаж байна…

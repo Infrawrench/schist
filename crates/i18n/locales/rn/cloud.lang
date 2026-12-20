@@ -63,6 +63,8 @@ cloud.auth.available_at = Igicu kiboneka kuri try.schist.app
 
 # Sidebar
 cloud.sidebar.folders = UBUBIKO
+cloud.sidebar.on_device = Kuri iki gikoresho
+cloud.sidebar.offline = Nta murongo
 cloud.sidebar.buckets = IMIGWI
 cloud.sidebar.people = ABANTU
 cloud.sidebar.new_folder = + Ububiko bushasha…
@@ -90,6 +92,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Kurondera amafoto…
 cloud.gallery.map_filter_drawn_area = Akayunguruzo k'ikarata: akarere kacapwe
 cloud.gallery.download = Kuvoma…
+cloud.gallery.upload_folder = Kurungika ububiko…
 cloud.gallery.photos_unavailable = Amafoto ntaboneka
 cloud.gallery.edited_note = vyarahinduwe — amahinduka ari muri Schist Cloud
 cloud.gallery.screening_uploads.other = Ibivuye kurungikwa biriko birasuzumwa: {n}…

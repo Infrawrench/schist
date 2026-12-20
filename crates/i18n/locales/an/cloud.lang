@@ -66,6 +66,8 @@ cloud.auth.available_at = O nuvol ye disponible en try.schist.app
 
 # Ringleras d'o nuvol en a barra lateral
 cloud.sidebar.folders = CARPETAS
+cloud.sidebar.on_device = En iste dispositivo
+cloud.sidebar.offline = Sin connexión
 cloud.sidebar.buckets = COLECCIONS
 cloud.sidebar.people = PERSONAS
 cloud.sidebar.new_folder = + Nueva carpeta…
@@ -94,6 +96,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Mirar fotos…
 cloud.gallery.map_filter_drawn_area = Filtro d'o mapa: aria dibuixada
 cloud.gallery.download = Descargar…
+cloud.gallery.upload_folder = Puyar carpeta…
 cloud.gallery.photos_unavailable = Fotos no disponibles
 cloud.gallery.edited_note = editada — as edicions viven en Schist Cloud
 cloud.gallery.screening_uploads.one = Se ye revisando {n} puyada…

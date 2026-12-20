@@ -65,6 +65,8 @@ cloud.auth.available_at = ڪلائوڊ try.schist.app تي موجود آهي
 
 # پاسي واري پٽي
 cloud.sidebar.folders = فولڊر
+cloud.sidebar.on_device = هن ڊوائيس تي
+cloud.sidebar.offline = آف لائن
 cloud.sidebar.buckets = بڪيٽ
 cloud.sidebar.people = ماڻهو
 cloud.sidebar.new_folder = + نئون فولڊر…
@@ -93,6 +95,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = تصويرون ڳوليو…
 cloud.gallery.map_filter_drawn_area = نقشي جو فلٽر: ٺاهيل علائقو
 cloud.gallery.download = ڊائون لوڊ ڪريو…
+cloud.gallery.upload_folder = فولڊر اپ لوڊ ڪريو…
 cloud.gallery.photos_unavailable = تصويرون دستياب ناهن
 cloud.gallery.edited_note = سنواريل — ترميمون Schist Cloud ۾ رهن ٿيون
 cloud.gallery.screening_uploads.one = {n} اپ لوڊ جي جاچ ٿي رهي آهي…

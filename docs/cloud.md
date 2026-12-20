@@ -71,12 +71,13 @@ Android's job can restore the encrypted login and run without an activity.
 
 ## Gallery and documents
 
-After sign-in the gallery sidebar lists the cloud alongside the local library:
-under FOLDERS, a ☁ **Schist Cloud** root with the cloud folders as a tree
-beneath it; under BUCKETS, the cloud buckets with the same ☁ badge. Signing in
-does not change the screen — an open image stays open, and the rows simply
-appear. **+ Add folder…** and **+ New bucket** ask whether you mean this
-computer or Schist Cloud once a cloud is signed in. Clicking a cloud row shows
+After sign-in, **Schist Cloud** heads the folder tree. With no watched folders,
+the gallery opens directly to your cloud photos. An open document stays open.
+If you also have watched folders, **On This Device** shows your originals and
+expands their folder list. Cloud buckets have a ☁ badge. **+ Add folder…**
+and **+ New bucket** ask whether you mean this computer or Schist Cloud.
+The toolbar says **Upload Folder…** when the destination is Cloud.
+Clicking a cloud row shows
 that remote library in the same
 grid the local gallery uses — thumbnails under month headers, or under folder
 headers with the sidebar's Group By chips — with the same selection, arrow keys,
@@ -103,14 +104,20 @@ the camera. On iOS and Android the system photo/media picker feeds the same
 cloud upload path. **Upload
 files…** and **Upload folder…** remain available on cloud folder context menus.
 
-The sidebar's VIEW, GROUP BY and PEOPLE sections stay whichever room is up.
+The sidebar's VIEW and GROUP BY controls work in both libraries.
 World Map plots every located photo in the folder, bucket or search on show
 (not just the current page, up to 5000) by the `location` each asset carries,
 with the same markers, strip and marker menu as local photos; marker
-thumbnails load on demand. The PEOPLE list
-shows the local people and, beneath them, the cloud's people with a ☁ badge;
-click a cloud person or unnamed faces to select the Schist Cloud root and filter
-across the cloud library. Right-click a cloud person to rename, merge or forget them.
+thumbnails load on demand. **People** follows the selected library, so a face
+detected both locally and in Cloud only contributes to the current list.
+Local names and cloud names remain independent. Click a cloud person or
+**Unnamed faces** to filter across Cloud. Click **Schist Cloud** to leave
+the person filter. Right-click a cloud person to rename, merge or forget them.
+
+During transfers, look under **Schist Cloud** for progress. The status also
+shows when the provider is screening uploads or finding faces and disappears
+when work finishes. A face detection error under **People** refers to the
+provider's face analysis. It does not indicate a failed upload.
 
 Whole folders move in either direction from the right-click menus. A cloud
 folder row (and the ☁ Schist Cloud root) offers Upload files here…, Upload
@@ -137,8 +144,8 @@ a signed download ticket the provider serves without credentials (format
 `thumbnail`, revision-bound). The client fetches thumbnails near the viewport
 through a small worker pool with a bounded cache, decodes WebP/PNG/JPEG at up to
 256 px, and shows "no preview" for an asset whose URL is absent or whose fetch failed.
-People portraits use the same queue and cache, including while the local gallery
-is open. Each person's optional `avatar` carries `asset_id`, `rect`, `revision`
+Cloud portraits use the same queue and cache while the cloud gallery is open.
+Each person's optional `avatar` carries `asset_id`, `rect`, `revision`
 and a signed `thumbnail_url`, so its photo need not be on the current page. The
 sidebar, face viewer and naming dialog frame the face with the local People
 album's square crop and padding. Older providers without avatar tickets can use

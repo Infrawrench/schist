@@ -596,11 +596,11 @@ impl CloudState {
             .map(|asset| (asset.revision, asset.thumbnail_url.clone()))
     }
     fn wanted_thumbnails(&self) -> Vec<(String, u64, Option<String>)> {
-        // Cloud people remain visible beside local albums, even with the cloud
-        // grid closed. Keep their source photos in the shared thumbnail cache.
+        // The sidebar only needs portraits from the library being browsed.
         let portraits = self
             .people
             .iter()
+            .filter(|_| self.show)
             .flat_map(|people| &people.people)
             .filter_map(|person| {
                 let avatar = person.avatar.as_ref()?;
@@ -843,6 +843,9 @@ impl Workspace {
             return;
         }
         self.cloud.library_total = None;
+        self.cloud.progress = None;
+        self.cloud.screening = Default::default();
+        self.cloud.people = None;
         self.cloud.people_target = None;
         self.cloud.client = Some(Client::start(account.clone()));
         self.cloud.account = Some(account.clone());
@@ -854,11 +857,12 @@ impl Workspace {
         self.cloud.message = t("cloud.status.connecting").into();
         self.cloud.pending.clear();
         self.cloud_refresh_catalogue();
-        // Connect quietly: the cloud's rows appear in the sidebar, but
-        // whatever screen is up stays up — a stored login must not pull
-        // an open image out from under its editor.
-        self.cloud.query.scope = Scope::Library;
-        self.cloud.query.offset = 0;
+        // Start with this account's whole library. A person filter from
+        // another account must never travel to the new provider.
+        self.cloud.search.clear();
+        self.cloud.query = AssetQuery::default();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.prefer_cloud_gallery();
         self.cloud_watch_assets(false);
         cx.notify();
     }
@@ -882,6 +886,8 @@ impl Workspace {
         self.cloud.capabilities_ready = false;
         self.cloud.download_target = None;
         self.cloud.show = false;
+        self.cloud.progress = None;
+        self.cloud.screening = Default::default();
         self.cloud.pending.clear();
         self.cloud.docs.clear();
         self.cloud.assets.clear();
@@ -1449,6 +1455,9 @@ impl Workspace {
                 self.cloud.batch_cancel = None;
                 self.cloud.account = None;
                 self.cloud.client = None;
+                self.cloud.show = false;
+                self.cloud.progress = None;
+                self.cloud.screening = Default::default();
                 self.cloud.writes.push_back(None);
                 self.cloud.assets.clear();
                 self.cloud.asset_pages.clear();
@@ -3592,7 +3601,7 @@ mod cloud_lifecycle_tests {
         assert!(state.face_preview_image(&image, &rect).is_none());
     }
     #[test]
-    fn people_thumbnails_load_outside_the_page_and_while_browsing_local_photos() {
+    fn people_thumbnails_load_outside_the_page_only_while_browsing_cloud() {
         let mut state = CloudState::default();
         state.assets.push(binding("on-page").asset);
         state.people = Some(
@@ -3610,8 +3619,9 @@ mod cloud_lifecycle_tests {
             7,
             Some("https://cloud.test/portrait".into()),
         );
-        assert_eq!(state.wanted_thumbnails(), vec![portrait.clone()]);
+        assert!(state.wanted_thumbnails().is_empty());
         state.show = true;
+        assert_eq!(state.wanted_thumbnails(), vec![portrait.clone()]);
         state.grid_wanted.insert("on-page".into());
         assert_eq!(
             state.wanted_thumbnails(),

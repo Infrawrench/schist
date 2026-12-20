@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Lininisa ya kokɔta ekangami
 cloud.auth.available_at = Cloud ezali na try.schist.app
 
 cloud.sidebar.folders = BADOSYE
+cloud.sidebar.on_device = Na aparɛyi oyo
+cloud.sidebar.offline = Connexion ezali te
 cloud.sidebar.buckets = BITULUKU
 cloud.sidebar.people = BATO
 cloud.sidebar.new_folder = + Dosye ya sika…
@@ -86,6 +88,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Koluka bafɔtɔ…
 cloud.gallery.map_filter_drawn_area = Filtre ya karte: etando oyo esalemi
 cloud.gallery.download = Kozwisa…
+cloud.gallery.upload_folder = Kotinda dosye…
 cloud.gallery.photos_unavailable = Bafɔtɔ ezali te
 cloud.gallery.edited_note = ebongisami — mbongwana ezali na Schist Cloud
 cloud.gallery.screening_uploads.one = Ezali kotala fisye {n} oyo etindami…

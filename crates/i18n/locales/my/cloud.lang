@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = အကောင့်ဝင်ဝင်းဒ
 cloud.auth.available_at = Cloud ကို try.schist.app တွင် ရရှိနိုင်သည်
 
 cloud.sidebar.folders = ဖိုင်တွဲများ
+cloud.sidebar.on_device = ဤစက်ပေါ်တွင်
+cloud.sidebar.offline = အော့ဖ်လိုင်းဖြစ်နေသည်
 cloud.sidebar.buckets = စုစည်းမှုများ
 cloud.sidebar.people = လူများ
 cloud.sidebar.new_folder = + ဖိုင်တွဲအသစ်…
@@ -85,6 +87,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = ဓာတ်ပုံများ ရှာရန်…
 cloud.gallery.map_filter_drawn_area = မြေပုံစစ်ထုတ်မှု: ဆွဲထားသော ဧရိယာ
 cloud.gallery.download = ဒေါင်းလုဒ်လုပ်ရန်…
+cloud.gallery.upload_folder = ဖိုင်တွဲကို အပ်လုဒ်လုပ်ရန်…
 cloud.gallery.photos_unavailable = ဓာတ်ပုံများ မရရှိနိုင်ပါ
 cloud.gallery.edited_note = တည်းဖြတ်ထားသည် — တည်းဖြတ်မှုများသည် Schist Cloud တွင် ရှိသည်
 cloud.gallery.screening_uploads.other = အပ်လုဒ် {n} ခုကို စစ်ဆေးနေသည်…

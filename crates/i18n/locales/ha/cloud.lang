@@ -65,6 +65,8 @@ cloud.auth.available_at = Ana samun Cloud a try.schist.app
 
 # Layukan cloud na sandar gefe
 cloud.sidebar.folders = JAKUNKUNA
+cloud.sidebar.on_device = A wannan na’urar
+cloud.sidebar.offline = Babu haɗin intanet
 cloud.sidebar.buckets = TARIN HOTUNA
 cloud.sidebar.people = MUTANE
 cloud.sidebar.new_folder = + Sabuwar jaka…
@@ -93,6 +95,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Nemi hotuna…
 cloud.gallery.map_filter_drawn_area = Matatar taswira: yankin da aka zana
 cloud.gallery.download = Sauke…
+cloud.gallery.upload_folder = Loda jaka…
 cloud.gallery.photos_unavailable = Babu hotuna
 cloud.gallery.edited_note = an gyara — gyare-gyaren suna cikin Schist Cloud
 cloud.gallery.screening_uploads.one = Ana tantance abin loda {n}…

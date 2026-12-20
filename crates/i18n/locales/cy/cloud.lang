@@ -61,6 +61,8 @@ cloud.auth.sign_in_window_closed = Ffenestr mewngofnodi wedi'i chau
 cloud.auth.available_at = Mae'r cwmwl ar gael yn try.schist.app
 
 cloud.sidebar.folders = FFOLDERI
+cloud.sidebar.on_device = Ar y ddyfais hon
+cloud.sidebar.offline = All-lein
 cloud.sidebar.buckets = BWCEDI
 cloud.sidebar.people = POBL
 cloud.sidebar.new_folder = + Ffolder newydd…
@@ -92,6 +94,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Chwilio ffotograffau…
 cloud.gallery.map_filter_drawn_area = Hidlydd map: ardal a luniwyd
 cloud.gallery.download = Lawrlwytho…
+cloud.gallery.upload_folder = Llwytho ffolder i fyny…
 cloud.gallery.photos_unavailable = Nid yw'r ffotograffau ar gael
 cloud.gallery.edited_note = wedi'i olygu — mae'r golygiadau yn Schist Cloud
 cloud.gallery.screening_uploads.zero = Wrthi'n sgrinio {n} o lwythiadau…

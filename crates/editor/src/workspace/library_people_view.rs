@@ -127,7 +127,7 @@ pub(super) fn people_rows(
         );
     }
     let unnamed = summary.unnamed_faces;
-    if unnamed > 0 {
+    if unnamed > 0 || viewing == Some(PersonFilter::Unnamed) {
         let selected = viewing == Some(PersonFilter::Unnamed);
         rows.push(
             div()

@@ -1,5 +1,4 @@
 //! People names and boxes belong to the provider workspace; model credentials never leave it.
-use super::cloud_view::CLOUD_GLYPH;
 use super::gallery_chrome::{self as chrome, pal};
 use super::*;
 use gpui::prelude::FluentBuilder as _;
@@ -7,6 +6,7 @@ use gpui::{img, StatefulInteractiveElement as _};
 use schist_cloud::{protocol::value, Face, FaceRect, Scope, Value};
 use schist_i18n::{t, tf, tn};
 use schist_ui::Badge;
+use unicode_segmentation::UnicodeSegmentation;
 
 const PREVIEW_PX: u32 = 64;
 
@@ -115,36 +115,21 @@ pub(super) fn naming_preview(
     Some(face_preview(&mut ws.cloud, image, &rect, 64.0))
 }
 
-/// The cloud's people, drawn like the local PEOPLE rows: a round badge,
-/// the name, a cloud marker, a count, and the actions on the right-click menu.
-/// Signed out, or before the provider has looked, there is nothing to list.
-/// `caption` adds the section heading, for a sidebar without a local
-/// list above.
-pub(crate) fn rows(
-    ws: &mut Workspace,
-    caption: bool,
-    cx: &mut Context<Workspace>,
-) -> Vec<gpui::AnyElement> {
+/// People belong to the library on show. Local and remote detections can
+/// cover the same photos and have independent identities and face boxes.
+pub(crate) fn rows(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Vec<gpui::AnyElement> {
     if !crate::feature_enabled("schist-cloud") || ws.cloud.account.is_none() {
         return vec![];
     }
     let Some(people) = ws.cloud.people.clone() else {
         return vec![];
     };
-    let mut rows: Vec<gpui::AnyElement> = Vec::new();
-    if caption {
-        rows.push(chrome::sidebar_caption(t("cloud.sidebar.people")).into_any_element());
+    let viewing = ws.cloud.query.filters.person_id.clone();
+    let show_unnamed = people.unnamed > 0 || viewing.as_deref() == Some("unnamed");
+    if people.people.is_empty() && !show_unnamed && people.failed == 0 {
+        return vec![];
     }
-    let viewing = if ws.cloud.show {
-        ws.cloud.query.filters.person_id.clone()
-    } else {
-        None
-    };
-    let badge = |glyph: &'static str| {
-        Badge::new(glyph)
-            .outlined()
-            .colors(pal().text_dim, pal().text_dim)
-    };
+    let mut rows = vec![chrome::sidebar_caption(t("cloud.sidebar.people")).into_any_element()];
     let person_row = |id: SharedString,
                       portrait: gpui::AnyElement,
                       name: String,
@@ -192,12 +177,6 @@ pub(crate) fn rows(
             .child(
                 div()
                     .flex_none()
-                    .text_color(gpui::rgb(pal().text_dim))
-                    .child(CLOUD_GLYPH),
-            )
-            .child(
-                div()
-                    .flex_none()
                     .text_size(px(10.0))
                     .text_color(gpui::rgb(pal().text_dim))
                     .child(format!("{count}")),
@@ -219,12 +198,10 @@ pub(crate) fn rows(
                 face_preview(&mut ws.cloud, image, &avatar.rect, 20.0)
             })
             .unwrap_or_else(|| {
-                div()
-                    .w(px(20.0))
-                    .h(px(20.0))
-                    .flex_none()
-                    .rounded_full()
-                    .bg(gpui::rgb(pal().cell_edge))
+                let initial = person.name.trim().graphemes(true).next().unwrap_or("?");
+                Badge::new(initial.to_owned())
+                    .size(px(20.0))
+                    .colors(pal().sidebar_selected, pal().text)
                     .into_any_element()
             });
         rows.push(person_row(
@@ -238,10 +215,13 @@ pub(crate) fn rows(
             cx,
         ));
     }
-    if people.unnamed > 0 {
+    if show_unnamed {
         rows.push(person_row(
             "cloud-person-unnamed".into(),
-            badge("?").into_any_element(),
+            Badge::new("?")
+                .outlined()
+                .colors(pal().text_dim, pal().text_dim)
+                .into_any_element(),
             t("cloud.people.unnamed_faces").into(),
             people.unnamed,
             viewing.as_deref() == Some("unnamed"),
@@ -249,17 +229,6 @@ pub(crate) fn rows(
             None,
             cx,
         ));
-    }
-    if people.pending > 0 {
-        rows.push(
-            div()
-                .px_2()
-                .py_1()
-                .text_size(px(11.0))
-                .text_color(gpui::rgb(pal().text_dim))
-                .child(tn("cloud.people.finding_faces", people.pending))
-                .into_any_element(),
-        );
     }
     if people.failed > 0 {
         rows.push(
@@ -276,6 +245,10 @@ pub(crate) fn rows(
 }
 impl Workspace {
     pub(crate) fn cloud_person(&mut self, person: Option<String>, cx: &mut Context<Self>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.library.map_view = false;
+        }
         self.cloud.query.filters.person_id = if self.cloud.show
             && self.cloud.query.scope == Scope::Library
             && self.cloud.query.filters.person_id == person

@@ -80,6 +80,8 @@ cloud.auth.available_at = Cloud is available at try.schist.app
 
 # The sidebar's cloud rows
 cloud.sidebar.folders = FOLDERS
+cloud.sidebar.on_device = On This Device
+cloud.sidebar.offline = Offline
 cloud.sidebar.buckets = BUCKETS
 cloud.sidebar.people = PEOPLE
 cloud.sidebar.new_folder = + New folder…
@@ -108,6 +110,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Search photos…
 cloud.gallery.map_filter_drawn_area = Map filter: drawn area
 cloud.gallery.download = Download…
+cloud.gallery.upload_folder = Upload Folder…
 cloud.gallery.photos_unavailable = Photos unavailable
 cloud.gallery.edited_note = edited — the edits live in Schist Cloud
 cloud.gallery.screening_uploads.one = Screening {n} upload…
@@ -258,8 +261,8 @@ cloud.people.unnamed = Unnamed
 cloud.people.unnamed_faces = Unnamed faces
 cloud.people.finding_faces.one = Finding faces in {n} cloud photo…
 cloud.people.finding_faces.other = Finding faces in {n} cloud photos…
-cloud.people.could_not_process.one = Could not process {n} cloud photo
-cloud.people.could_not_process.other = Could not process {n} cloud photos
+cloud.people.could_not_process.one = Face detection failed for {n} photo
+cloud.people.could_not_process.other = Face detection failed for {n} photos
 cloud.people.add_face = Add a face…
 cloud.people.cancel_drawing = Cancel drawing
 cloud.people.auto_suffix = {name} · auto

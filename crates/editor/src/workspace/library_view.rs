@@ -535,9 +535,6 @@ fn gallery_empty_state(cx: &mut Context<Workspace>) -> impl IntoElement {
         .child(column)
 }
 
-/// The folder list: Picasa's left column, minus the years. The local
-/// folders and buckets first, then the Schist Cloud library beneath,
-/// laid out the same way.
 impl Workspace {
     /// A horizontal swipe across the gallery body opens the drawer
     /// (rightwards) or closes it (leftwards). Touch backends report a
@@ -589,56 +586,61 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
         } else {
             ws.library.viewer.is_none() && ws.library.similar.open
         };
-    let filter = ws.library.folder_filter.clone();
-    let folders: Vec<(PathBuf, usize)> = ws
-        .library
-        .folders
-        .iter()
-        .map(|root| {
-            let count = ws
-                .library
+    let signed_in = ws.cloud.account.is_some() && crate::feature_enabled("schist-cloud");
+    let mut rows = super::cloud_view::folder_rows(ws, cx);
+    if !ws.library.folders.is_empty() {
+        let count = |root: Option<&PathBuf>| {
+            ws.library
                 .sections
                 .iter()
-                .filter(|s| s.dir.starts_with(root))
+                .filter(|s| root.is_none_or(|root| s.dir.starts_with(root)))
                 .flat_map(|s| &s.entries)
                 .filter(|e| {
                     ws.library.passes_map(&e.path)
                         && !(ws.view.gallery_hide_nsfw && ws.library.is_flagged(&e.path))
                 })
-                .count();
-            (root.clone(), count)
-        })
-        .collect();
-    let total = ws
-        .library
-        .sections
-        .iter()
-        .flat_map(|s| &s.entries)
-        .filter(|e| {
-            ws.library.passes_map(&e.path)
-                && !(ws.view.gallery_hide_nsfw && ws.library.is_flagged(&e.path))
-        })
-        .count();
-    let mut rows: Vec<gpui::AnyElement> = Vec::new();
-    rows.push(
-        sidebar_row(
-            t("library.sidebar.all_photos"),
-            total,
-            !cloud && ws.library.bucket_filter.is_none() && filter.is_none(),
+                .count()
+        };
+        let label = if signed_in {
+            t("cloud.sidebar.on_device")
+        } else {
+            t("library.sidebar.all_photos")
+        };
+        let selected = !cloud && ws.library.bucket_filter.is_none();
+        let local = sidebar_row(
+            label,
+            count(None),
+            selected && ws.library.folder_filter.is_none(),
             None,
             cx,
         )
-        .into_any_element(),
-    );
-    for (root, count) in folders {
-        let label = root
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| root.display().to_string());
-        let selected = !cloud
-            && ws.library.bucket_filter.is_none()
-            && filter.as_deref() == Some(root.as_path());
-        rows.push(sidebar_row(label, count, selected, Some(root), cx).into_any_element());
+        .into_any_element();
+        // A single way back to the originals when browsing the cloud. The
+        // watched folders and their menus return on entering the local grid.
+        let mut local_rows = vec![local];
+        if !cloud {
+            for root in &ws.library.folders {
+                let label = root
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| root.display().to_string());
+                local_rows.push(
+                    sidebar_row(
+                        label,
+                        count(Some(root)),
+                        selected && ws.library.folder_filter.as_ref() == Some(root),
+                        Some(root.clone()),
+                        cx,
+                    )
+                    .into_any_element(),
+                );
+            }
+        }
+        if signed_in {
+            rows.extend(local_rows);
+        } else {
+            rows.splice(..0, local_rows);
+        }
     }
     sidebar_column("gallery-sidebar")
         .bg(ws.backdrop.tint(pal().chrome_bg))
@@ -714,7 +716,6 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
         })
         .child(sidebar_caption(t("library.sidebar.folders")))
         .children(rows)
-        .children(super::cloud_view::folder_rows(ws, cx))
         .child(chrome::sidebar_menu_link(
             t("library.sidebar.add_folder"),
             |ws, at, window, cx| {
@@ -788,8 +789,11 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
             },
             cx,
         ))
-        .children(super::library_people_view::people_rows(ws, cx))
-        .children(super::cloud_people::rows(ws, false, cx))
+        .children(if cloud {
+            super::cloud_people::rows(ws, cx)
+        } else {
+            super::library_people_view::people_rows(ws, cx)
+        })
 }
 
 /// The SMART ALBUMS rows: the buckets defined by metadata rules, with
@@ -856,12 +860,9 @@ fn bucket_row(
             cx.notify();
         }))
         .on_press(cx, move |ws, _e: &chrome::Press, _w, cx| {
+            let toggle_off = !ws.cloud.show && ws.library.bucket_filter == Some(index);
             ws.cloud.show = false;
-            ws.library.bucket_filter = if ws.library.bucket_filter == Some(index) {
-                None
-            } else {
-                Some(index)
-            };
+            ws.library.bucket_filter = if toggle_off { None } else { Some(index) };
             ws.library.folder_filter = None;
             ws.retain_gallery_selection();
             cx.notify();
@@ -918,6 +919,9 @@ fn sidebar_row(
         .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
         .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
         .on_press(cx, move |ws, _e: &chrome::Press, _w, cx| {
+            if ws.cloud.show || filter.is_none() {
+                ws.library.person_filter = None;
+            }
             ws.cloud.show = false;
             ws.close_similar_review();
             ws.library.folder_filter = filter.clone();

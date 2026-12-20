@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Yaykuy t'uqu wichq'asqa
 cloud.auth.available_at = Phuyuqa try.schist.app nisqapi kachkan
 
 cloud.sidebar.folders = KARPETAKUNA
+cloud.sidebar.on_device = Kay maquinapi
+cloud.sidebar.offline = Mana redniyuq
 cloud.sidebar.buckets = HUÑUKUNA
 cloud.sidebar.people = RUNAKUNA
 cloud.sidebar.new_folder = + Musuq karpeta…
@@ -85,6 +87,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Fotokunata maskay…
 cloud.gallery.map_filter_drawn_area = Mapa suysuna: siq'isqa k'iti
 cloud.gallery.download = Uraykachiy…
+cloud.gallery.upload_folder = Karpetata wichaykachiy…
 cloud.gallery.photos_unavailable = Fotokuna mana kanku
 cloud.gallery.edited_note = allichasqa — allichaykuna Schist Cloudpi kanku
 cloud.gallery.screening_uploads.other = {n} wichaykachisqata qhawarichkan…

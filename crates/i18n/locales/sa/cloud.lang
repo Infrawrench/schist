@@ -63,6 +63,8 @@ cloud.auth.available_at = मेघः try.schist.app इत्यत्र उ�
 
 # मेघपार्श्वपट्टिका
 cloud.sidebar.folders = पुटाः
+cloud.sidebar.on_device = अस्मिन् यन्त्रे
+cloud.sidebar.offline = जालरहितम्
 cloud.sidebar.buckets = सङ्ग्रहाः
 cloud.sidebar.people = जनाः
 cloud.sidebar.new_folder = + नूतनपुटः…
@@ -90,6 +92,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = छायाचित्राणि अन्विष्यतु…
 cloud.gallery.map_filter_drawn_area = मानचित्रनिस्यन्दः: आलेखितप्रदेशः
 cloud.gallery.download = अवतारयतु…
+cloud.gallery.upload_folder = पुटम् आरोपयतु…
 cloud.gallery.photos_unavailable = छायाचित्राणि अनुपलब्धानि
 cloud.gallery.edited_note = सम्पादितम् — सम्पादनानि Schist Cloud मध्ये सन्ति
 cloud.gallery.screening_uploads.other = परीक्षणाधीनारोपणसंख्या: {n}…

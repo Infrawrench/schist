@@ -61,6 +61,8 @@ cloud.auth.sign_in_window_closed = Fenestra de apertura de session claudite
 cloud.auth.available_at = Le nube es disponibile a try.schist.app
 
 cloud.sidebar.folders = DOSSIERES
+cloud.sidebar.on_device = Sur iste dispositivo
+cloud.sidebar.offline = Foras de linea
 cloud.sidebar.buckets = COLLECTIONES
 cloud.sidebar.people = PERSONAS
 cloud.sidebar.new_folder = + Nove dossier…
@@ -88,6 +90,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Cercar photos…
 cloud.gallery.map_filter_drawn_area = Filtro de mappa: area designate
 cloud.gallery.download = Discargar…
+cloud.gallery.upload_folder = Incargar dossier…
 cloud.gallery.photos_unavailable = Photos indisponibile
 cloud.gallery.edited_note = modificate — le modificationes reside in Schist Cloud
 cloud.gallery.screening_uploads.one = Examination de {n} incargamento…

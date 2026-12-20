@@ -59,6 +59,8 @@ cloud.auth.sign_in_window_closed = Umeldungsfënster zougemaach
 cloud.auth.available_at = Cloud ass op try.schist.app disponibel
 
 cloud.sidebar.folders = DOSSIEREN
+cloud.sidebar.on_device = Op dësem Apparat
+cloud.sidebar.offline = Offline
 cloud.sidebar.buckets = GRUPPEN
 cloud.sidebar.people = PERSOUNEN
 cloud.sidebar.new_folder = + Neien Dossier…
@@ -86,6 +88,7 @@ cloud.gallery.section_detail = {subtitle} — {n}
 cloud.gallery.search_placeholder = Fotoe sichen…
 cloud.gallery.map_filter_drawn_area = Kaartfilter: agezeechente Beräich
 cloud.gallery.download = Eroflueden…
+cloud.gallery.upload_folder = Dossier eroplueden…
 cloud.gallery.photos_unavailable = Fotoen net disponibel
 cloud.gallery.edited_note = geännert — d'Ännerunge sinn a Schist Cloud
 cloud.gallery.screening_uploads.one = {n} Eropluedung gëtt kontrolléiert…
