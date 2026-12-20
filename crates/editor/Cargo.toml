@@ -21,6 +21,7 @@ url = "2"
 schist-cloud = { path = "../cloud" }
 web-time = "1"
 gpui.workspace = true
+unicode-segmentation = "1.12"
 anyhow.workspace = true
 log.workspace = true
 serde.workspace = true

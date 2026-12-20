@@ -92,7 +92,9 @@ pub(super) fn history_panel(ws: &mut Workspace, cx: &mut Context<Workspace>) -> 
                         .text_size(px(m.small_text))
                         .rounded_sm()
                         .selected(is_current)
-                        .text_color(gpui::rgb(palette().text_dim))
+                        .when(!is_current, |row| {
+                            row.text_color(gpui::rgb(palette().text_dim))
+                        })
                         .on_click(cx.listener(move |ws, _e, _w, cx| ws.history_jump(-n_undo, cx)))
                         .child(t("panel.history.opened"))
                 })

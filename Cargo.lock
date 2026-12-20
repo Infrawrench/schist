@@ -7213,6 +7213,7 @@ dependencies = [
  "sha2 0.10.9",
  "smallvec",
  "tempfile",
+ "unicode-segmentation",
  "ureq",
  "url",
  "web-sys",

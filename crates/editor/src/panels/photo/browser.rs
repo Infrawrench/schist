@@ -3,6 +3,12 @@
 use super::*;
 use crate::workspace::photo_view::PhotoCell;
 use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation as _;
+
+const LABEL_SIZE: f32 = 11.;
+const CELL_MARGIN: f32 = 5.;
+const CELL_INSET: f32 = 4.;
+const CELL_BORDER: f32 = 2.;
 
 #[derive(Debug)]
 struct Page {
@@ -106,6 +112,7 @@ pub(super) fn browser(
     };
     scroll.set_offset(axis(-page.offset));
     let cells = ws.photo_cells(page.visible.clone(), cx);
+    let show_tips = ws.context_menu.is_none() && ws.modal.is_none();
     let spacer = |extent| {
         div()
             .flex_none()
@@ -136,7 +143,7 @@ pub(super) fn browser(
                     cells
                         .by_ref()
                         .take(page.columns)
-                        .map(|cell| thumbnail(cell, &page, active, cx)),
+                        .map(|cell| thumbnail(cell, &page, active, show_tips, window, cx)),
                 ),
             );
         }
@@ -144,7 +151,7 @@ pub(super) fn browser(
         content = content.children(
             cells
                 .into_iter()
-                .map(|cell| thumbnail(cell, &page, active, cx)),
+                .map(|cell| thumbnail(cell, &page, active, show_tips, window, cx)),
         );
     }
     content = content.child(spacer(page.after));
@@ -203,10 +210,42 @@ pub(super) fn browser(
         .into_any_element()
 }
 
+// Keep the start of the filename and the distinguishing frame number
+// and extension. Measure complete graphemes in the actual display font.
+fn fit_filename(name: &str, fits: impl Fn(&str) -> bool) -> String {
+    let name = name.replace(['\r', '\n', '\t'], " ");
+    if fits(&name) {
+        return name;
+    }
+    let mut edges: Vec<_> = name.grapheme_indices(true).map(|(i, _)| i).collect();
+    let count = edges.len();
+    edges.push(name.len());
+    let shortened = |keep: usize| {
+        let start = &name[..edges[keep.div_ceil(2)]];
+        let end = &name[edges[count - keep / 2]..];
+        format!("{}…{}", start.trim_end(), end.trim_start())
+    };
+    let mut best = String::new();
+    let (mut low, mut high) = (0, count);
+    while low < high {
+        let mid = (low + high) / 2;
+        let candidate = shortened(mid);
+        if fits(&candidate) {
+            best = candidate;
+            low = mid + 1;
+        } else {
+            high = mid;
+        }
+    }
+    best
+}
+
 fn thumbnail(
     cell: PhotoCell,
     page: &Page,
     active: usize,
+    show_tips: bool,
+    window: &Window,
     cx: &mut Context<Workspace>,
 ) -> impl IntoElement {
     let PhotoCell {
@@ -223,11 +262,24 @@ fn thumbnail(
     } else {
         title
     };
+    let mut style = window.text_style();
+    if current {
+        style.font_weight = gpui::FontWeight::MEDIUM;
+    }
+    let available = px(page.width - (CELL_MARGIN + CELL_BORDER + CELL_INSET) * 2.);
+    let label = fit_filename(&caption, |s| {
+        window
+            .text_system()
+            .layout_line(s, px(LABEL_SIZE), &[style.to_run(s.len())], None)
+            .width
+            .ceil()
+            <= available
+    });
     div()
         .flex_none()
         .w(px(page.width))
         .h(px(page.height))
-        .px(px(5.))
+        .px(px(CELL_MARGIN))
         .py(px(7.))
         .child(
             div()
@@ -237,8 +289,8 @@ fn thumbnail(
                 .size_full()
                 .gap_1()
                 .rounded(px(4.))
-                .border_2()
-                .p(px(4.))
+                .border(px(CELL_BORDER))
+                .p(px(CELL_INSET))
                 .border_color(if current {
                     gpui::rgb(0xf6f6f6).into()
                 } else {
@@ -248,7 +300,7 @@ fn thumbnail(
                 .when(enabled, |d| {
                     d.cursor_pointer()
                         .hover(|d| d.bg(gpui::rgba(0xffffff17)))
-                        .tooltip(ui::tip(caption.clone(), None))
+                        .when(show_tips, |d| d.tooltip(ui::tip(caption, None)))
                         .on_mouse_down(
                             MouseButton::Right,
                             cx.listener(move |ws, event: &gpui::MouseDownEvent, _, cx| {
@@ -292,13 +344,14 @@ fn thumbnail(
                 )
                 .child(
                     div()
-                        .text_size(px(11.0))
+                        .text_size(px(LABEL_SIZE))
                         .line_height(px(14.))
                         .text_center()
                         .when(current, |d| d.font_weight(gpui::FontWeight::MEDIUM))
                         .text_color(gpui::rgb(if current { 0xffffff } else { 0xe1e1e1 }))
-                        .truncate()
-                        .child(caption),
+                        .whitespace_nowrap()
+                        .overflow_hidden()
+                        .child(label),
                 ),
         )
 }
@@ -306,6 +359,17 @@ fn thumbnail(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn photo_labels_fit_and_preserve_filename_endings_and_graphemes() {
+        let fit = |name: &str, n: usize| fit_filename(name, |s| s.graphemes(true).count() <= n);
+        assert_eq!(fit("Test.jpg", 8), "Test.jpg");
+        assert_eq!(fit("Name\nhere", 12), "Name here");
+        assert_eq!(fit("Wildlife-2026-0123.jpg", 17), "Wildlife…0123.jpg");
+        assert_eq!(fit("🌍👩🏾‍🎨Family写真.jpg", 5), "🌍👩🏾‍🎨…pg");
+        assert_eq!(fit("abc", 1), "…");
+        assert_eq!(fit("abc", 0), "");
+    }
+
     #[test]
     fn a_large_filmstrip_only_materializes_nearby_cells() {
         let page = Page::new(false, (1000., 136.), 0., 100_000, Some(57_000), false);

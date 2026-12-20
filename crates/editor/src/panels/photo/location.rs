@@ -36,6 +36,7 @@ pub(crate) fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option
         .clone()
         .unwrap_or_else(|| t("panel.info.where").to_owned());
     let photo = ws.photo_workspace();
+    let show_tips = ws.modal.is_none() && ws.context_menu.is_none();
     let action = if ui::touch() { 40. } else { 26. };
     Some(
         div()
@@ -57,7 +58,9 @@ pub(crate) fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option
                     .gap_1()
                     .h(px(action + 5.))
                     .cursor_pointer()
-                    .tooltip(ui::tip(t("library.sidebar.world_map"), None))
+                    .when(show_tips, |d| {
+                        d.tooltip(ui::tip(t("library.sidebar.world_map"), None))
+                    })
                     .on_click(cx.listener(|ws, _, _, cx| detail(ws, cx)))
                     .child(icon("photo-pin", 15., palette().text_dim))
                     .child(
@@ -91,7 +94,9 @@ pub(crate) fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option
                             .bg(gpui::rgb(palette().panel_bg))
                             .child(
                                 IconButton::new("expand-location", "photo-expand")
-                                    .tooltip(t("library.sidebar.world_map"), None)
+                                    .when(show_tips, |button| {
+                                        button.tooltip(t("library.sidebar.world_map"), None)
+                                    })
                                     .size(action)
                                     .icon_size(15.)
                                     .on_click(cx.listener(|ws, _, _, cx| detail(ws, cx))),
