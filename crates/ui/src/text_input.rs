@@ -446,6 +446,7 @@ impl RenderOnce for TextInput {
                 target_os = "macos",
                 target_os = "ios",
                 target_os = "windows",
+                target_os = "android",
                 target_arch = "wasm32"
             ))]
             {

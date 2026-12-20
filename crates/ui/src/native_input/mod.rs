@@ -14,6 +14,9 @@ use std::rc::Rc;
 #[cfg(target_os = "macos")]
 #[path = "mac.rs"]
 mod platform;
+#[cfg(target_os = "android")]
+#[path = "android.rs"]
+mod platform;
 #[cfg(target_os = "ios")]
 #[path = "ios.rs"]
 mod platform;

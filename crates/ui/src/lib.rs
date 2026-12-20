@@ -71,6 +71,7 @@ mod list_item;
     target_os = "macos",
     target_os = "ios",
     target_os = "windows",
+    target_os = "android",
     target_arch = "wasm32"
 ))]
 mod native_input;
@@ -125,6 +126,7 @@ pub fn native_text_fields(_window: &gpui::Window) -> bool {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
+        target_os = "android",
         target_arch = "wasm32"
     ))]
     {
@@ -134,6 +136,7 @@ pub fn native_text_fields(_window: &gpui::Window) -> bool {
         target_os = "macos",
         target_os = "ios",
         target_os = "windows",
+        target_os = "android",
         target_arch = "wasm32"
     )))]
     {

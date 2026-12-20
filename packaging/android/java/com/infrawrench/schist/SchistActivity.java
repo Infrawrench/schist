@@ -23,6 +23,40 @@ public final class SchistActivity extends NativeActivity {
     private static final ConcurrentLinkedQueue<JSONObject> imports = new ConcurrentLinkedQueue<>();
     private static final ExecutorService copies = Executors.newSingleThreadExecutor();
     private File importDestination;
+    private SchistTextField textField;
+
+    // Registered by schist-ui when it first needs an editor. Each callback
+    // includes the field ID so a late IME event cannot edit a new dialog.
+    static native void textFieldEvent(long id, long revision, String text,
+                                      int start, int end, int key, boolean shift);
+
+    public void updateTextField(long id, long revision, String text, String label, String hint,
+                                int start, int end, boolean reset, int[] layout) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (textField != null && textField.id > id) return;
+            if (textField == null || textField.id != id) {
+                if (textField != null) textField.close();
+                textField = new SchistTextField(this, id, label, hint, layout);
+            }
+            textField.update(revision, text, start, end, reset, layout);
+        });
+    }
+
+    public void closeTextField(long id) {
+        runOnUiThread(() -> {
+            if (textField != null && textField.id == id) {
+                textField.close();
+                textField = null;
+            }
+        });
+    }
+
+    @Override protected void onDestroy() {
+        if (textField != null) textField.close();
+        textField = null;
+        super.onDestroy();
+    }
 
     public void tetheredBegin() { TetheredCamera.begin(); }
     public void tetheredCancel() { TetheredCamera.cancel(); }
