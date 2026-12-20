@@ -1126,6 +1126,7 @@ impl Workspace {
             | Modal::ExportLut { .. }
             | Modal::Preferences
             | Modal::Export { .. }
+            | Modal::ExportAnimation { .. }
             | Modal::Printing { .. }
             | Modal::ExportRecipes { .. }
             | Modal::MissingFonts { .. }

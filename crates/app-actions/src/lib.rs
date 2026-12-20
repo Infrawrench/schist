@@ -239,6 +239,10 @@ pub enum AppItem {
     ManageFonts,
     NewLayerComp,
     ExportArtboards,
+    /// File ▸ Export ▸ Animation: the frame animation as GIF/APNG/WebP.
+    ExportAnimation,
+    /// Play or pause the frame animation.
+    ToggleAnimationPlayback,
     ExportSlices,
     /// File ▸ Export ▸ Color Lookup Table: bake the adjustments to `.cube`.
     ExportLut,
