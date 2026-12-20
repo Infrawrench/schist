@@ -498,7 +498,7 @@ pub struct Library {
     index_loaded: bool,
     /// Try automatic People model installation once per session, with manual retry.
     people_models_started: bool,
-    index_saved_gen: u64,
+    index_saves: Arc<std::sync::Mutex<IndexSaves>>,
     /// When the loader last repainted for index-only work: those
     /// batches finish in milliseconds off warm caches, and notifying
     /// per batch rebuilt the grid hundreds of times per second.
@@ -520,6 +520,44 @@ pub struct Library {
     /// gallery offers it once.
     heif_needed: Option<PathBuf>,
     heif_prompted: bool,
+}
+
+/// The loader, metadata refresh and gallery exit can request saves in
+/// quick succession. Only one worker writes at a time. While it writes,
+/// keep just the newest pending snapshot, so an older save cannot win.
+#[derive(Default)]
+struct IndexSaves {
+    generation: u64,
+    writing: bool,
+    pending: Option<Vec<IndexRow>>,
+}
+
+impl IndexSaves {
+    fn request(&mut self, generation: u64, rows: Vec<IndexRow>) -> Option<Vec<IndexRow>> {
+        self.generation = generation;
+        if rows.is_empty() {
+            return None;
+        }
+        if self.writing {
+            self.pending = Some(rows);
+            None
+        } else {
+            self.writing = true;
+            Some(rows)
+        }
+    }
+
+    fn finish(&mut self, success: bool) -> Option<Vec<IndexRow>> {
+        if let Some(next) = self.pending.take() {
+            return Some(next);
+        }
+        self.writing = false;
+        if !success {
+            // Allow the next idle/exit event to retry this generation.
+            self.generation = 0;
+        }
+        None
+    }
 }
 
 pub use super::gallery_chrome::GroupBy;
@@ -685,7 +723,7 @@ impl Library {
             index_gen: 0,
             index_loaded: false,
             people_models_started: false,
-            index_saved_gen: 0,
+            index_saves: Default::default(),
             last_loader_notify: None,
             index_snapshot: None,
             engine_warmed: false,
@@ -1140,18 +1178,23 @@ impl Library {
     /// changed since the last write. ~2 KB per photo, one read at the
     /// next launch instead of thousands of per-photo cache probes.
     pub(super) fn save_index_snapshot(&mut self) {
-        if self.index_gen == self.index_saved_gen {
+        let saves = self.index_saves.clone();
+        if self.index_gen == saves.lock().unwrap().generation {
             return;
         }
-        self.index_saved_gen = self.index_gen;
         let rows = self.collect_index_rows();
-        if rows.is_empty() {
+        let Some(mut rows) = saves.lock().unwrap().request(self.index_gen, rows) else {
             return;
-        }
-        std::thread::spawn(move || {
-            if let Err(err) = write_index_snapshot(&rows) {
+        };
+        std::thread::spawn(move || loop {
+            let result = write_index_snapshot(&rows);
+            if let Err(err) = &result {
                 log::warn!("gallery: index snapshot not saved: {err:#}");
             }
+            let Some(next) = saves.lock().unwrap().finish(result.is_ok()) else {
+                break;
+            };
+            rows = next;
         });
     }
 
@@ -3052,7 +3095,7 @@ impl Workspace {
                 if let Some(rows) = rows {
                     ws.library.apply_index_rows(rows);
                     // Nothing new to learn is nothing new to write back.
-                    ws.library.index_saved_gen = ws.library.index_gen;
+                    ws.library.index_saves.lock().unwrap().generation = ws.library.index_gen;
                 }
                 ws.library.mark_index_restored();
                 ws.refresh_gallery_metadata(cx);
@@ -4670,6 +4713,29 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlapping_index_saves_keep_the_latest_metadata_and_retry_failures() {
+        let mut library = library_with(&["/p/a.jpg"]);
+        let rows = |library: &mut Library, city: &str| {
+            library
+                .places
+                .insert(PathBuf::from("/p/a.jpg"), Some(city.into()));
+            library.collect_index_rows()
+        };
+        let mut saves = IndexSaves::default();
+        assert!(saves.request(1, rows(&mut library, "Berlin")).is_some());
+        assert!(saves.request(2, rows(&mut library, "London")).is_none());
+        assert!(saves.request(3, rows(&mut library, "Paris")).is_none());
+        let newest = saves.finish(false).unwrap();
+        assert_eq!(newest[0].place.as_ref().unwrap().as_deref(), Some("Paris"));
+        assert_eq!(saves.generation, 3);
+        assert!(saves.finish(false).is_none());
+        assert_eq!(saves.generation, 0);
+        assert!(saves.request(3, newest).is_some());
+        assert!(saves.finish(true).is_none());
+        assert_eq!(saves.generation, 3);
+    }
 
     #[test]
     fn the_index_snapshot_round_trips_every_field_shape() {

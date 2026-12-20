@@ -151,10 +151,7 @@ pub fn write_index_snapshot_to(path: &Path, rows: &[IndexRow]) -> anyhow::Result
             out.extend_from_slice(&digest.sha256);
         }
     }
-    // Atomically: a crash mid-write must not leave a torn file.
-    let tmp = path.with_extension("v1.tmp");
-    std::fs::write(&tmp, &out)?;
-    std::fs::rename(&tmp, path)?;
+    crate::persist::write_atomic(path, &out)?;
     Ok(())
 }
 
@@ -267,6 +264,22 @@ pub fn parse_index_snapshot(bytes: &[u8]) -> Option<Vec<IndexRow>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_does_not_replace_another_writers_staging_file() {
+        let dir = std::env::temp_dir().join(format!("schist-index-writers-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("index.v1");
+        let staging = dir.join("index.v1.tmp");
+        std::fs::write(&staging, b"in progress").unwrap();
+        write_index_snapshot_to(&path, &[]).unwrap();
+        assert_eq!(std::fs::read(&staging).unwrap(), b"in progress");
+        assert!(parse_index_snapshot(&std::fs::read(&path).unwrap())
+            .unwrap()
+            .is_empty());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn the_index_snapshot_round_trips_every_field_shape() {

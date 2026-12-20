@@ -177,9 +177,9 @@ impl LibraryFile {
     }
 }
 
-/// Replace a complete library in one rename, so a failed culling save cannot
-/// truncate previously saved decisions. Unique sibling files avoid collisions.
-fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+/// Publish a complete library or index in one rename. Unique sibling files
+/// keep independent saves from writing into each other's temporary files.
+pub(crate) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(0);
