@@ -264,6 +264,19 @@ struct CachedQuery {
     place: Option<library_geo::GeoMatch>,
 }
 
+impl CachedQuery {
+    fn for_text(query: &str) -> Self {
+        Self {
+            text: if schist_neural::embed::ready() {
+                schist_neural::embed::embed_text(query).map(Arc::new)
+            } else {
+                None
+            },
+            place: library_geo::find_place(query),
+        }
+    }
+}
+
 /// What the metadata pass learned about a photo beyond where and when:
 /// the camera, the lens and the XMP keywords, which smart albums ask
 /// about.
@@ -1576,14 +1589,24 @@ impl Library {
         }
         let snapshot = SearchSnapshot {
             metadata_text: Arc::new(
-                self.metadata_text
-                    .iter()
-                    .map(|(p, s)| (p.clone(), s.clone()))
-                    .chain(
-                        self.variant_names
-                            .iter()
-                            .map(|(p, n)| (p.clone(), n.to_lowercase())),
-                    )
+                // The filename is available even before the photo's
+                // metadata and model probes run.
+                self.by_path
+                    .keys()
+                    .map(|path| {
+                        let mut text = path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .to_lowercase();
+                        for source in [&self.metadata_text, &self.variant_names] {
+                            if let Some(value) = source.get(path) {
+                                text.push('\n');
+                                text.push_str(&value.to_lowercase());
+                            }
+                        }
+                        (path.clone(), text)
+                    })
                     .collect(),
             ),
             vectors: Arc::new(
@@ -1641,23 +1664,6 @@ impl Library {
         self.places.insert(path.to_path_buf(), meta.place);
     }
 
-    fn metadata_hits(&self, query: &str) -> Vec<PathBuf> {
-        let words: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
-        if words.is_empty() {
-            return Vec::new();
-        }
-        self.metadata_text
-            .iter()
-            .chain(self.variant_names.iter())
-            .filter(|(_, text)| {
-                words
-                    .iter()
-                    .all(|w| text.to_lowercase().contains(w.as_str()))
-            })
-            .map(|(path, _)| path.clone())
-            .collect()
-    }
-
     /// What the smart-album rules are asked about every scanned photo,
     /// gathered from the in-memory index in one walk. Called only when a
     /// rule changed or the library moved, never per frame.
@@ -1708,6 +1714,26 @@ impl Library {
             .collect()
     }
 
+    /// A filename word can resemble a place name. Only describe a
+    /// location in the results if a returned photo actually matches it.
+    fn matched_place(
+        &self,
+        place: Option<&library_geo::GeoMatch>,
+        results: &[(PathBuf, f32)],
+    ) -> Option<String> {
+        let place = place?;
+        results
+            .iter()
+            .any(|(path, _)| {
+                self.positions
+                    .get(path)
+                    .copied()
+                    .flatten()
+                    .is_some_and(|(lat, lon)| library_geo::geo_affinity(place, lat, lon) > 0.)
+            })
+            .then(|| place.name.clone())
+    }
+
     /// The lead of the selection — what arrows move and Enter opens.
     pub fn lead_selected(&self) -> Option<&PathBuf> {
         self.selected.last()
@@ -1720,11 +1746,18 @@ impl Library {
 
     /// The lead selection's entry, if it still exists in a section.
     pub fn selected_entry(&self) -> Option<&Entry> {
-        let lead = self.lead_selected()?;
-        self.sections
-            .iter()
-            .flat_map(|s| s.entries.iter())
-            .find(|e| &e.path == lead)
+        self.entry_of(self.lead_selected()?)
+    }
+
+    fn retain_selection(&mut self, visible: &FxHashSet<PathBuf>) {
+        self.selected.retain(|p| visible.contains(p));
+        if self
+            .select_anchor
+            .as_ref()
+            .is_some_and(|p| !visible.contains(p))
+        {
+            self.select_anchor = self.lead_selected().cloned();
+        }
     }
 
     /// A plain click: this photo alone, and the range anchor moves.
@@ -1747,6 +1780,89 @@ impl Library {
 /// How far above the towers' cosines a named person's photos sit: a
 /// name is not a hint but an answer.
 pub(super) const PERSON_BOOST: f32 = 1.0;
+
+impl SearchSnapshot {
+    /// Keep the live field, Spotlight and synchronous gallery search in
+    /// the same order, including ties between equally good filename hits.
+    fn rank(
+        &self,
+        query: &str,
+        answer: &CachedQuery,
+        people_hits: &[(String, Vec<PathBuf>)],
+        scope: Option<&FxHashSet<PathBuf>>,
+    ) -> Vec<(PathBuf, f32)> {
+        // Scores keyed by borrowed path; only what survives
+        // the cut gets cloned. The scope applies before the
+        // cut, so a bucket's matches are never crowded out
+        // of the kept two hundred by the rest of the library.
+        let in_scope = |path: &PathBuf| scope.is_none_or(|s| s.contains(path));
+        let mut scored: FxHashMap<&PathBuf, f32> = FxHashMap::default();
+        for (_, paths) in people_hits {
+            for path in paths {
+                if in_scope(path) {
+                    *scored.entry(path).or_insert(0.0) += PERSON_BOOST;
+                }
+            }
+        }
+        if let Some(text) = &answer.text {
+            for (path, v) in self.vectors.iter() {
+                if !in_scope(path) {
+                    continue;
+                }
+                let s = v.iter().zip(text.iter()).map(|(a, b)| a * b).sum::<f32>();
+                *scored.entry(path).or_insert(0.0) += s;
+            }
+        }
+        if let Some(place) = &answer.place {
+            for (path, (lat, lon)) in self.positions.iter() {
+                if !in_scope(path) {
+                    continue;
+                }
+                let affinity = library_geo::geo_affinity(place, *lat, *lon);
+                if affinity > 0.0 {
+                    *scored.entry(path).or_insert(0.0) += GEO_BOOST * affinity;
+                }
+            }
+        }
+        for path in self.metadata_hits(query) {
+            if in_scope(path) {
+                *scored.entry(path).or_insert(0.0) += PERSON_BOOST;
+            }
+        }
+        let floor = if answer.text.is_some() {
+            SEARCH_FLOOR
+        } else if answer.place.is_some() {
+            // Location-only search (no text model): being
+            // near the place is the whole of the score.
+            GEO_BOOST * 0.3
+        } else {
+            // Only literal filename, metadata and people matches remain.
+            PERSON_BOOST * 0.5
+        };
+        let mut scored: Vec<_> = scored
+            .into_iter()
+            .filter(|(_, score)| *score >= floor)
+            .collect();
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        scored.truncate(SEARCH_KEPT);
+        scored
+            .into_iter()
+            .map(|(path, score)| (path.clone(), score))
+            .collect()
+    }
+
+    /// Scan the shared, normalized text in the ranking task. A filename,
+    /// variant name and caption can match different words of the query.
+    fn metadata_hits(&self, query: &str) -> impl Iterator<Item = &PathBuf> {
+        let words: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
+        self.metadata_text
+            .iter()
+            .filter(move |(_, text)| {
+                !words.is_empty() && words.iter().all(|w| text.contains(w.as_str()))
+            })
+            .map(|(path, _)| path)
+    }
+}
 
 /// The People album: what the detector found, whom the user named.
 impl Library {
@@ -3172,6 +3288,9 @@ impl Workspace {
                     // between them, reloaded in a third of a second
                     // when the next photo or named face needs them.
                     ws.library.save_index_snapshot();
+                    if ws.library.open && !ws.library.search.text.trim().is_empty() {
+                        ws.gallery_search_changed(cx);
+                    }
                     schist_neural::release("face");
                     schist_neural::release("face-embed");
                     if ws.library.index_restored && !ws.library.index_caught_up {
@@ -3649,6 +3768,20 @@ impl Workspace {
             .collect()
     }
 
+    /// Edit, quick look, range selection and batch actions must refer to
+    /// the photos still present after the grid's filters change.
+    pub(super) fn retain_gallery_selection(&mut self) {
+        if self.library.comparison.is_some()
+            || self.library.viewer.is_some()
+            || self.library.slideshow.is_some()
+            || (self.library.selected.is_empty() && self.library.select_anchor.is_none())
+        {
+            return;
+        }
+        let visible = self.gallery_flat_order().into_iter().collect();
+        self.library.retain_selection(&visible);
+    }
+
     /// Shift-click: select the display-order range from the anchor to
     /// this photo, which becomes the lead.
     pub(super) fn gallery_select_range_to(&mut self, path: PathBuf) {
@@ -3697,8 +3830,25 @@ impl Workspace {
         self.library.search_people.clear();
         self.library.search_scoped = None;
         self.library.search_seq += 1;
+        self.retain_gallery_selection();
         cx.notify();
         true
+    }
+
+    /// Installation can turn a filename-only query into a visual search
+    /// while the gallery is open. Discard answers from the previous mode.
+    pub(super) fn search_models_changed(&mut self, cx: &mut Context<Self>) {
+        self.library.query_cache.clear();
+        self.library.engine_warmed = false;
+        self.library.smart_synced = None;
+        if self.library.open {
+            if schist_neural::embed::ready() {
+                self.kick_thumb_loader(cx);
+            }
+            if !self.library.search.text.trim().is_empty() {
+                self.gallery_search_changed(cx);
+            }
+        }
     }
 
     /// Re-rank for the current query. The engine is consulted at most
@@ -3716,6 +3866,7 @@ impl Workspace {
             self.library.search_results = None;
             self.library.search_place = None;
             self.library.search_people.clear();
+            self.retain_gallery_selection();
             cx.notify();
             return;
         }
@@ -3740,7 +3891,6 @@ impl Workspace {
         // The third reading of the query: who it names. A person's
         // photos are pulled in whole, above anything the towers rank.
         let people_hits = self.library.people_hits(&query);
-        let metadata_hits = self.library.metadata_hits(&query);
         cx.spawn(async move |this, cx| {
             let ranked = cx
                 .background_executor()
@@ -3750,82 +3900,16 @@ impl Workspace {
                     // the gazetteer knows — where they were taken.
                     let (fresh, answer) = match cached {
                         Some(answer) => (false, answer),
-                        None => (
-                            true,
-                            CachedQuery {
-                                text: schist_neural::embed::embed_text(&query).map(Arc::new),
-                                place: library_geo::find_place(&query),
-                            },
-                        ),
+                        None => (true, CachedQuery::for_text(&query)),
                     };
-                    // Scores keyed by borrowed path; only what survives
-                    // the cut gets cloned. The scope applies before the
-                    // cut, so a bucket's matches are never crowded out
-                    // of the kept two hundred by the rest of the library.
-                    let in_scope = |path: &PathBuf| scope.as_ref().is_none_or(|s| s.contains(path));
-                    let mut scored: FxHashMap<&PathBuf, f32> = FxHashMap::default();
-                    for (_, paths) in &people_hits {
-                        for path in paths {
-                            if in_scope(path) {
-                                *scored.entry(path).or_insert(0.0) += PERSON_BOOST;
-                            }
-                        }
-                    }
-                    if let Some(text) = &answer.text {
-                        for (path, v) in snapshot.vectors.iter() {
-                            if !in_scope(path) {
-                                continue;
-                            }
-                            let s = v.iter().zip(text.iter()).map(|(a, b)| a * b).sum::<f32>();
-                            scored.insert(path, s);
-                        }
-                    }
-                    if let Some(place) = &answer.place {
-                        for (path, (lat, lon)) in snapshot.positions.iter() {
-                            if !in_scope(path) {
-                                continue;
-                            }
-                            let affinity = library_geo::geo_affinity(place, *lat, *lon);
-                            if affinity > 0.0 {
-                                *scored.entry(path).or_insert(0.0) += GEO_BOOST * affinity;
-                            }
-                        }
-                    }
-                    for path in &metadata_hits {
-                        if in_scope(path) {
-                            *scored.entry(path).or_insert(0.0) += PERSON_BOOST;
-                        }
-                    }
-                    let floor = if answer.text.is_some() {
-                        SEARCH_FLOOR
-                    } else if answer.place.is_some() {
-                        // Location-only search (no text model): being
-                        // near the place is the whole of the score.
-                        GEO_BOOST * 0.3
-                    } else {
-                        // A name alone: the person's photos, nothing else.
-                        PERSON_BOOST * 0.5
-                    };
-                    let mut scored: Vec<(&PathBuf, f32)> = scored.into_iter().collect();
-                    scored.sort_by(|a, b| b.1.total_cmp(&a.1));
-                    scored.truncate(SEARCH_KEPT);
-                    scored.retain(|(_, s)| *s >= floor);
-                    let ranked: Vec<(PathBuf, f32)> = scored
-                        .into_iter()
-                        .map(|(path, score)| (path.clone(), score))
-                        .collect();
-                    let place_name = answer.place.as_ref().map(|p| p.name.clone());
+                    let ranked = snapshot.rank(&query, &answer, &people_hits, scope.as_ref());
+                    let place = answer.place.clone();
                     let names: Vec<String> = people_hits.into_iter().map(|(n, _)| n).collect();
-                    Some((ranked, place_name, names, fresh.then_some((query, answer))))
+                    (ranked, place, names, fresh.then_some((query, answer)))
                 })
                 .await;
             this.update(cx, |ws, cx| {
-                let Some((ranked, place_name, names, fresh)) = ranked else {
-                    if spotlight {
-                        ws.spotlight_photos_ready(seq, Vec::new(), cx);
-                    }
-                    return;
-                };
+                let (ranked, place, names, fresh) = ranked;
                 if let Some((query, answer)) = fresh {
                     // Session cache; a typo-storm cannot grow it forever.
                     if ws.library.query_cache.len() > 512 {
@@ -3837,9 +3921,10 @@ impl Workspace {
                 if spotlight {
                     ws.spotlight_photos_ready(seq, ranked, cx);
                 } else if ws.library.search_seq == seq {
+                    ws.library.search_place = ws.library.matched_place(place.as_ref(), &ranked);
                     ws.library.search_results = Some(ranked);
-                    ws.library.search_place = place_name;
                     ws.library.search_people = names;
+                    ws.retain_gallery_selection();
                     cx.notify();
                 }
             })
@@ -3871,10 +3956,7 @@ impl Workspace {
         let answer = match self.library.query_cache.get(&query) {
             Some(answer) => answer.clone(),
             None => {
-                let answer = CachedQuery {
-                    text: schist_neural::embed::embed_text(&query).map(Arc::new),
-                    place: library_geo::find_place(&query),
-                };
+                let answer = CachedQuery::for_text(&query);
                 if self.library.query_cache.len() > 512 {
                     self.library.query_cache.clear();
                 }
@@ -3886,58 +3968,11 @@ impl Workspace {
         };
         let snapshot = self.library.search_snapshot();
         let people_hits = self.library.people_hits(&query);
-        let metadata_hits = self.library.metadata_hits(&query);
-        let in_scope = |path: &PathBuf| scope.as_ref().is_none_or(|s| s.contains(path));
-        let mut scored: FxHashMap<&PathBuf, f32> = FxHashMap::default();
-        for (_, paths) in &people_hits {
-            for path in paths {
-                if in_scope(path) {
-                    *scored.entry(path).or_insert(0.0) += PERSON_BOOST;
-                }
-            }
-        }
-        if let Some(text) = &answer.text {
-            for (path, v) in snapshot.vectors.iter() {
-                if !in_scope(path) {
-                    continue;
-                }
-                *scored.entry(path).or_insert(0.0) +=
-                    v.iter().zip(text.iter()).map(|(a, b)| a * b).sum::<f32>();
-            }
-        }
-        if let Some(place) = &answer.place {
-            for (path, (lat, lon)) in snapshot.positions.iter() {
-                if !in_scope(path) {
-                    continue;
-                }
-                let affinity = library_geo::geo_affinity(place, *lat, *lon);
-                if affinity > 0.0 {
-                    *scored.entry(path).or_insert(0.0) += GEO_BOOST * affinity;
-                }
-            }
-        }
-        for path in &metadata_hits {
-            if in_scope(path) {
-                *scored.entry(path).or_insert(0.0) += PERSON_BOOST;
-            }
-        }
-        let floor = if answer.text.is_some() {
-            SEARCH_FLOOR
-        } else if answer.place.is_some() {
-            GEO_BOOST * 0.3
-        } else {
-            PERSON_BOOST * 0.5
-        };
-        let mut ranked: Vec<(PathBuf, f32)> = scored
-            .into_iter()
-            .filter(|(_, s)| *s >= floor)
-            .map(|(p, s)| (p.clone(), s))
-            .collect();
-        ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-        ranked.truncate(SEARCH_KEPT);
-        self.library.search_place = answer.place.as_ref().map(|p| p.name.clone());
+        let ranked = snapshot.rank(&query, &answer, &people_hits, scope.as_ref());
+        self.library.search_place = self.library.matched_place(answer.place.as_ref(), &ranked);
         self.library.search_people = people_hits.into_iter().map(|(n, _)| n).collect();
         self.library.search_results = Some(ranked.clone());
+        self.retain_gallery_selection();
         cx.notify();
         ranked
     }
@@ -4663,6 +4698,7 @@ impl Workspace {
             .library
             .map_filter
             .and(self.library.map.selection_name.clone());
+        self.retain_gallery_selection();
         self.close_modal(cx);
         cx.notify();
     }
@@ -5777,6 +5813,77 @@ mod tests {
         assert!(nyc.bounds.contains(lat, lon));
     }
     #[test]
+    fn search_only_mentions_a_place_supported_by_the_returned_photos() {
+        let mut lib = library_with(&["/p/Shore.jpg", "/p/City.jpg"]);
+        let shore = PathBuf::from("/p/Shore.jpg");
+        let city = PathBuf::from("/p/City.jpg");
+        let place = library_geo::GeoMatch {
+            name: "Paris".into(),
+            lat: 48.86,
+            lon: 2.35,
+            radius_km: 10.,
+        };
+        lib.positions
+            .insert(city.clone(), Some((place.lat, place.lon)));
+        lib.positions.insert(shore.clone(), Some((35., -121.)));
+        let answer = CachedQuery {
+            place: Some(place.clone()),
+            text: None,
+        };
+        let snapshot = lib.search_snapshot();
+        let scoped = [shore.clone()].into_iter().collect();
+        let local = snapshot.rank("shore", &answer, &[], Some(&scoped));
+        assert_eq!(local[0].0, shore);
+        assert_eq!(lib.matched_place(Some(&place), &local), None);
+        let all = snapshot.rank("shore", &answer, &[], None);
+        assert!(all.iter().any(|(path, _)| path == &city));
+        assert_eq!(lib.matched_place(Some(&place), &all), Some(place.name));
+    }
+
+    #[test]
+    fn filtered_photos_cannot_remain_edit_targets_or_range_anchors() {
+        let a = PathBuf::from("/p/a.jpg");
+        let b = PathBuf::from("/p/b.jpg");
+        let mut lib = library_with(&["/p/a.jpg", "/p/b.jpg"]);
+        lib.select_single(a.clone());
+        lib.toggle_selected(b.clone());
+        lib.retain_selection(&[b.clone()].into_iter().collect());
+        assert_eq!(lib.selected_entry().map(|e| &e.path), Some(&b));
+        assert_eq!(lib.select_anchor.as_ref(), Some(&b));
+        lib.retain_selection(&[a].into_iter().collect());
+        assert!(lib.selected_entry().is_none());
+        assert!(lib.select_anchor.is_none());
+    }
+
+    #[test]
+    fn filenames_are_searchable_before_indexing_and_combine_with_captions_once() {
+        let path = PathBuf::from("/p/Lac_Été-12.JPG");
+        let mut lib = library_with(&["/p/Lac_Été-12.JPG", "/p/Lac_Été-13.JPG"]);
+        let scan = lib.search_snapshot();
+        assert_eq!(
+            scan.metadata_hits("été 12.jpg").collect::<Vec<_>>(),
+            vec![&path]
+        );
+        assert_eq!(scan.metadata_hits("LAC").count(), 2);
+        assert_eq!(scan.metadata_hits("/p/").count(), 0);
+        assert_eq!(scan.metadata_hits("   ").count(), 0);
+        lib.variant_names.insert(path.clone(), "Cropped".into());
+        lib.apply_metadata_rows(vec![(
+            path.clone(),
+            PhotoMeta::default(),
+            "Lac holiday".into(),
+        )]);
+        let indexed = lib.search_snapshot();
+        assert_eq!(
+            indexed
+                .metadata_hits("cropped HOLIDAY 12")
+                .collect::<Vec<_>>(),
+            vec![&path]
+        );
+        assert_eq!(indexed.metadata_hits("lac").count(), 2);
+    }
+
+    #[test]
     fn metadata_refresh_updates_search_dates_positions_and_cached_snapshots() {
         let path = PathBuf::from("/p/a.jpg");
         let mut lib = library_with(&["/p/a.jpg"]);
@@ -5791,19 +5898,30 @@ mod tests {
             },
             "family\nprague holiday".into(),
         )]);
-        assert_eq!(lib.metadata_hits("HOLIDAY family"), vec![path.clone()]);
-        assert!(lib.metadata_hits("other").is_empty());
+        let current = lib.search_snapshot();
+        assert_eq!(
+            current.metadata_hits("HOLIDAY family").collect::<Vec<_>>(),
+            vec![&path]
+        );
+        assert!(current.metadata_hits("other").next().is_none());
         assert_eq!(
             lib.taken.get(&path).map(String::as_str),
             Some("2024-02-29 12:00:00")
         );
-        assert!(old.metadata_text.is_empty());
+        assert!(old.metadata_hits("family").next().is_none());
         assert_eq!(lib.search_snapshot().metadata_text.len(), 1);
         lib.apply_metadata_rows(vec![(path.clone(), PhotoMeta::default(), String::new())]);
-        assert!(lib.metadata_hits("family").is_empty());
+        assert!(lib
+            .search_snapshot()
+            .metadata_hits("family")
+            .next()
+            .is_none());
         assert!(!lib.taken.contains_key(&path));
         assert_eq!(lib.positions.get(&path), Some(&None));
-        assert!(lib.search_snapshot().metadata_text.is_empty());
+        assert_eq!(
+            lib.search_snapshot().metadata_hits("a.jpg").next(),
+            Some(&path)
+        );
         lib.apply_loader_metadata(
             &path,
             PhotoMeta {

@@ -74,6 +74,11 @@ impl Workspace {
                     Err(e) => tf!("cloud.error.named", name = spec.name, error = e).into(),
                 };
                 #[cfg(not(target_arch = "wasm32"))]
+                if super::library_view::SEARCH_MODELS.contains(&id) && schist_neural::installed(id)
+                {
+                    ws.search_models_changed(cx);
+                }
+                #[cfg(not(target_arch = "wasm32"))]
                 if super::library_people::PEOPLE_MODELS.contains(&id)
                     && schist_neural::installed(id)
                 {
@@ -92,7 +97,13 @@ impl Workspace {
             return;
         };
         self.status = match schist_neural::uninstall(spec) {
-            Ok(()) => tf!("cloud.services.removed", name = spec.name).into(),
+            Ok(()) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if super::library_view::SEARCH_MODELS.contains(&id) {
+                    self.search_models_changed(cx);
+                }
+                tf!("cloud.services.removed", name = spec.name).into()
+            }
             Err(e) => format!("{e}").into(),
         };
         cx.notify();

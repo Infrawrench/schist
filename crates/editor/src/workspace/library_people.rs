@@ -495,6 +495,7 @@ impl Workspace {
         if self.library.viewer.is_some() {
             self.close_viewer(cx);
         }
+        self.retain_gallery_selection();
         cx.notify();
     }
 

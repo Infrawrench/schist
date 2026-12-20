@@ -107,13 +107,7 @@ impl Workspace {
             self.library.culling_changed();
             // Keep decisions on a comparison candidate reachable even when a
             // filter excludes it; in the grid retain only visible selections.
-            if self.library.comparison.is_none()
-                && self.library.viewer.is_none()
-                && self.library.slideshow.is_none()
-            {
-                let visible: FxHashSet<_> = self.gallery_flat_order().into_iter().collect();
-                self.library.selected.retain(|p| visible.contains(p));
-            }
+            self.retain_gallery_selection();
         }
         cx.notify();
     }
@@ -216,10 +210,7 @@ impl Workspace {
     }
 
     fn culling_filter_changed(&mut self, cx: &mut Context<Self>) {
-        if self.library.comparison.is_none() && self.library.viewer.is_none() {
-            let visible: FxHashSet<_> = self.gallery_flat_order().into_iter().collect();
-            self.library.selected.retain(|p| visible.contains(p));
-        }
+        self.retain_gallery_selection();
         cx.notify();
     }
 
