@@ -340,34 +340,25 @@ pub fn typed_text(keystroke: &gpui::Keystroke) -> Option<&str> {
 /// Offsets that come from a hit test are already on one; this is for the
 /// ones that come from a buffer that changed underneath the caret.
 fn snap(s: &str, at: usize) -> usize {
-    let at = at.min(s.len());
-    if s.is_char_boundary(at) {
-        at
-    } else {
-        caret_left(s, at)
-    }
+    s.floor_char_boundary(at)
 }
 
 /// The previous char boundary in `s` before byte position `at` -- what
 /// a left arrow moves a field's caret by.
 pub fn caret_left(s: &str, at: usize) -> usize {
-    s[..at.min(s.len())]
-        .char_indices()
-        .next_back()
-        .map_or(0, |(i, _)| i)
+    s.floor_char_boundary(at.min(s.len()).saturating_sub(1))
 }
 
 /// The next char boundary in `s` after byte position `at`.
 pub fn caret_right(s: &str, at: usize) -> usize {
-    let at = at.min(s.len());
-    at + s[at..].chars().next().map_or(0, |c| c.len_utf8())
+    s.ceil_char_boundary(at.saturating_add(1))
 }
 
 /// The same column on the line above, for an up arrow in a paragraph
 /// box. Columns are counted in characters, which is what the caret
 /// moves by; the ends of a short line clamp.
 pub fn caret_up(s: &str, at: usize) -> usize {
-    let at = at.min(s.len());
+    let at = snap(s, at);
     let line_start = s[..at].rfind('\n').map_or(0, |i| i + 1);
     if line_start == 0 {
         return 0;
@@ -380,7 +371,7 @@ pub fn caret_up(s: &str, at: usize) -> usize {
 
 /// The same column on the line below.
 pub fn caret_down(s: &str, at: usize) -> usize {
-    let at = at.min(s.len());
+    let at = snap(s, at);
     let line_start = s[..at].rfind('\n').map_or(0, |i| i + 1);
     let Some(break_at) = s[at..].find('\n').map(|i| at + i) else {
         return s.len();
@@ -481,6 +472,21 @@ mod tests {
         assert_eq!(caret_left(s, 0), 0);
         assert_eq!(caret_left(s, 99), 3);
         assert_eq!(caret_left("", 0), 0);
+    }
+
+    #[test]
+    fn stale_byte_offsets_do_not_split_a_replacement_character() {
+        let mut edit = LineEdit::focused("abcde");
+        edit.place_caret(2);
+        edit.extend_to(5);
+        edit.text = "a📷é".into();
+        assert_eq!(edit.selected_text(), "📷");
+        assert_eq!(caret_left(&edit.text, 4), 1);
+        assert_eq!(caret_right(&edit.text, 2), 5);
+        assert_eq!(caret_up(&edit.text, 4), 0);
+        assert_eq!(caret_down(&edit.text, 4), edit.text.len());
+        edit.insert("🎨");
+        assert_eq!(edit.text, "a🎨é");
     }
 
     #[test]

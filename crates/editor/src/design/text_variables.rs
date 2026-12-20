@@ -814,6 +814,7 @@ impl Render for TextVariables {
                         .child(div().w(px(72.0)).min_w_0().truncate().child(label))
                         .child(
                             ui::TextInput::edit(("variable-field", index), &draft.fields[index])
+                                .custom_ime()
                                 .label(label)
                                 .on_change(cx.listener(
                                     move |editor, change: &schist_ui::TextChange, _, cx| {

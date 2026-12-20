@@ -268,6 +268,7 @@ impl Render for StoryEditor {
                             .when(valid, |body| {
                                 body.child(
                                     ui::TextInput::edit("story-text", &self.edit)
+                                        .custom_ime()
                                         .label(schist_i18n::t("design.story_editor"))
                                         .on_change(cx.listener(
                                             |editor, change: &schist_ui::TextChange, _, cx| {

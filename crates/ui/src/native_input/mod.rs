@@ -1,7 +1,7 @@
 //! Focused text controls live in the platform view, alongside GPUI's drawing
 //! surface. Keep one control for the lifetime of the *element*, not the frame.
 //! The system owns its selection, marked text, undo manager and clipboard.
-use super::text_input::{ChangeHandler, TextChange, TextInputColors};
+use super::text_input::{byte_range, to_native, ChangeHandler, TextChange, TextInputColors};
 use futures::channel::mpsc::{unbounded, UnboundedSender};
 use futures::StreamExt as _;
 use gpui::{
@@ -83,29 +83,10 @@ impl Sender {
     }
 }
 
-/// Platform controls count UTF-16 code units. Rust's field buffers use bytes.
-fn to_native(text: &str, selection: &Range<usize>) -> Range<usize> {
-    let start = text[..selection.start].encode_utf16().count();
-    let length = text[selection.clone()].encode_utf16().count();
-    start..start + length
-}
-
 fn from_native(text: String, selection: Range<usize>) -> TextChange {
-    let byte = |index| {
-        let mut units = 0;
-        for (at, ch) in text.char_indices() {
-            units += ch.len_utf16();
-            if units > index {
-                return at;
-            }
-        }
-        text.len()
-    };
-    let start = byte(selection.start);
-    let end = byte(selection.end).max(start);
     TextChange {
+        selection: byte_range(&text, selection),
         text,
-        selection: start..end,
     }
 }
 

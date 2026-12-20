@@ -13,6 +13,8 @@ use gpui::{
 };
 use std::ops::Range;
 
+mod ime;
+
 /// The line box a text box draws its text in, as a multiple of the text
 /// size. gpui's default (the golden ratio) leaves a line nearly as tall
 /// as a 22 px field, so a selection's fill reached the border and read
@@ -49,7 +51,7 @@ pub type OffsetHandler = Box<dyn Fn(&usize, &mut Window, &mut App) + 'static>;
 
 /// One replacement from the platform editor. Offsets are UTF-8 byte
 /// boundaries, just like the rest of the widget kit.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TextChange {
     pub text: String,
     pub selection: Range<usize>,
@@ -63,6 +65,29 @@ impl TextChange {
         edit.anchor = self.selection.start;
         edit.cursor = self.selection.end;
     }
+}
+
+/// Platform controls count UTF-16 code units. Rust's field buffers use bytes.
+pub(super) fn to_native(text: &str, selection: &Range<usize>) -> Range<usize> {
+    let start = text[..selection.start].encode_utf16().count();
+    let length = text[selection.clone()].encode_utf16().count();
+    start..start + length
+}
+
+pub(super) fn byte_range(text: &str, selection: Range<usize>) -> Range<usize> {
+    let byte = |index| {
+        let mut units = 0;
+        for (at, ch) in text.char_indices() {
+            units += ch.len_utf16();
+            if units > index {
+                return at;
+            }
+        }
+        text.len()
+    };
+    let start = byte(selection.start);
+    let end = byte(selection.end).max(start);
+    start..end
 }
 
 pub type ChangeHandler = Box<dyn Fn(&TextChange, &mut Window, &mut App) + 'static>;
@@ -128,6 +153,7 @@ pub struct TextInput {
     tooltip: Option<(SharedString, Option<SharedString>)>,
     style: StyleRefinement,
     on_change: Option<ChangeHandler>,
+    custom_ime: bool,
     submit: bool,
     arrows: bool,
     on_focus: Option<TextPressHandler>,
@@ -156,6 +182,7 @@ impl TextInput {
             tooltip: None,
             style: StyleRefinement::default(),
             on_change: None,
+            custom_ime: false,
             submit: false,
             arrows: false,
             on_focus: None,
@@ -278,6 +305,13 @@ impl TextInput {
         self
     }
 
+    /// The containing view already has its own GPUI input handler, e.g.
+    /// a structured text editor. Keep using that when no native control is mounted.
+    pub fn custom_ime(mut self) -> Self {
+        self.custom_ime = true;
+        self
+    }
+
     /// Use Enter to submit even in a multiline prompt. Shift+Enter still
     /// inserts a newline.
     pub fn submit_on_enter(mut self) -> Self {
@@ -332,7 +366,19 @@ impl Styled for TextInput {
 }
 
 impl RenderOnce for TextInput {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let native = self.active && self.on_change.is_some() && crate::native_text_fields(window);
+        // On mobile, a workspace bridge handles software keyboards when
+        // a system control cannot be mounted.
+        let ime = if self.active
+            && !native
+            && !self.custom_ime
+            && !cfg!(any(target_os = "ios", target_os = "android"))
+        {
+            ime::prepare(&mut self, window, cx)
+        } else {
+            None
+        };
         let colors = self.colors.unwrap_or_default();
         let m = metrics();
         let text = SharedString::from(self.text);
@@ -383,7 +429,7 @@ impl RenderOnce for TextInput {
         // on the glyphs it covers. Its layout is what a press is read
         // against, so the run is built even while the box is empty --
         // an empty layout still answers "the caret goes here".
-        let cursor = self.cursor.unwrap_or(text.len()).min(text.len());
+        let cursor = text.floor_char_boundary(self.cursor.unwrap_or(text.len()));
         // Only a box with the keyboard shows a selection: several boxes
         // can share one caller's buffer (a dialog's fields do), and the
         // range in it belongs to whichever of them is focused.
@@ -394,10 +440,10 @@ impl RenderOnce for TextInput {
             _ => None,
         }
         .filter(|range| !range.is_empty());
-        let native = self.active && self.on_change.is_some() && crate::native_text_fields(_window);
-
-        let run = StyledText::new(text.clone()).with_highlights(
-            selection.clone().filter(|_| !native).map(|range| {
+        let highlight = selection
+            .clone()
+            .filter(|_| !native)
+            .map(|range| {
                 (
                     range,
                     HighlightStyle {
@@ -406,8 +452,9 @@ impl RenderOnce for TextInput {
                         ..Default::default()
                     },
                 )
-            }),
-        );
+            })
+            .or_else(|| ime.as_ref()?.read(cx).highlight());
+        let run = StyledText::new(text.clone()).with_highlights(highlight);
         let layout = run.layout().clone();
 
         // The press and the drag, both read against that layout.
@@ -479,6 +526,9 @@ impl RenderOnce for TextInput {
             content = content
                 .child(run)
                 .children(empty.then(|| ghost(self.placeholder.clone(), colors.placeholder)));
+            if let Some(ime) = ime {
+                content = content.child(ime::editor(ime, layout.clone()));
+            }
         }
         if self.active && self.caret_on && !native {
             content = content.child(caret(layout, cursor, colors.text, self.align_end));
@@ -551,10 +601,8 @@ fn caret(layout: TextLayout, cursor: usize, color: u32, align_end: bool) -> impl
 fn offset_at(layout: &TextLayout, text: &str, at: Point<Pixels>) -> usize {
     // Outside the text, the layout gives the offset it fell short of or
     // ran past, which is where a caret belongs anyway.
-    let index = layout
-        .index_for_position(at)
-        .unwrap_or_else(|index| index)
-        .min(text.len());
+    let index =
+        text.floor_char_boundary(layout.index_for_position(at).unwrap_or_else(|index| index));
     // Inside it, that is the character the point is over; the caret
     // lands on whichever of its two edges is nearer, as it must for
     // clicking the right half of the last character to put the caret
@@ -575,14 +623,6 @@ fn offset_at(layout: &TextLayout, text: &str, at: Point<Pixels>) -> usize {
 
 /// A range from the caller, held to the text's char boundaries.
 fn clamp(text: &str, range: Range<usize>) -> Range<usize> {
-    let end = range.end.min(text.len());
-    let start = range.start.min(end);
-    let floor = |at: usize| {
-        if text.is_char_boundary(at) {
-            at
-        } else {
-            crate::caret_left(text, at)
-        }
-    };
-    floor(start)..floor(end)
+    let end = text.floor_char_boundary(range.end);
+    text.floor_char_boundary(range.start).min(end)..end
 }
