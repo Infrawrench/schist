@@ -88,7 +88,7 @@ fn inspector(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<
         .flex_none()
         .min_h_0()
         .w(px(ws.view.panel_width.unwrap_or(284.0).clamp(252., 416.)))
-        .bg(gpui::rgb(palette().panel_bg))
+        .bg(ws.backdrop.tint(palette().panel_bg))
         .border_r_1()
         .border_color(gpui::rgb(palette().panel_edge))
         .child(

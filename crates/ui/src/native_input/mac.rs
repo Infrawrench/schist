@@ -1,10 +1,11 @@
 //! Inline AppKit controls. An NSTextField lends us the window's field editor
 //! for a single line. A paragraph gets its own plain-text NSTextView.
 use super::{from_native, to_native, Event, Field, Sender};
+use crate::backdrop::host_view;
 use gpui::{Bounds, Modifiers, Pixels, Window};
 use objc2::rc::Retained;
 use objc2::runtime::{ProtocolObject, Sel};
-use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSAccessibility, NSColor, NSControl, NSControlTextEditingDelegate, NSEvent,
     NSEventModifierFlags, NSFont, NSText, NSTextAlignment, NSTextDelegate, NSTextField,
@@ -13,7 +14,6 @@ use objc2_app_kit::{
 use objc2_foundation::{
     NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize, NSString,
 };
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 struct Callbacks {
     send: Sender,
@@ -105,17 +105,6 @@ define_class!(
         }
     }
 );
-
-fn host_view(window: &Window) -> Option<&NSView> {
-    MainThreadMarker::new()?;
-    let RawWindowHandle::AppKit(handle) = HasWindowHandle::window_handle(window).ok()?.as_raw()
-    else {
-        return None;
-    };
-    // SAFETY: the borrowed AppKit handle guarantees a live NSView during
-    // this window borrow. All use, including destruction, is on the UI thread.
-    Some(unsafe { &*handle.ns_view.cast::<NSView>().as_ptr() })
-}
 
 pub(crate) fn supported(window: &Window) -> bool {
     host_view(window).is_some_and(|v| v.window().is_some())

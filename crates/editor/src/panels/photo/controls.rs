@@ -10,11 +10,11 @@ fn tint(light: u32, dark: u32) -> u32 {
     }
 }
 
-fn surface() -> gpui::Background {
+fn surface(ws: &Workspace) -> gpui::Background {
     gpui::linear_gradient(
         180.,
-        gpui::linear_color_stop(gpui::rgb(tint(0xe7e7e7, 0x353535)), 0.),
-        gpui::linear_color_stop(gpui::rgb(tint(0xd7d7d7, 0x2c2c2c)), 1.),
+        gpui::linear_color_stop(ws.backdrop.tint(tint(0xe7e7e7, 0x353535)), 0.),
+        gpui::linear_color_stop(ws.backdrop.tint(tint(0xd7d7d7, 0x2c2c2c)), 1.),
     )
 }
 
@@ -107,7 +107,7 @@ pub(super) fn toolbar(
         }))
         .px(px(if narrow { 3. } else { 9. }))
         .py(px(5.))
-        .bg(surface())
+        .bg(surface(ws))
         .border_b_1()
         .border_color(gpui::rgb(palette().panel_edge))
         .child(
@@ -283,7 +283,7 @@ pub(super) fn viewer_controls(ws: &Workspace, cx: &mut Context<Workspace>) -> im
         .flex_none()
         .px_2()
         .h(px(button_size + 8.))
-        .bg(surface())
+        .bg(surface(ws))
         .border_t_1()
         .border_b_1()
         .border_color(gpui::rgb(palette().panel_edge))

@@ -534,6 +534,7 @@ pub struct Workspace {
     /// The canvas takes focus on the first frame so keyboard shortcuts work
     /// before the user clicks anything.
     focused_once: bool,
+    pub(crate) backdrop: schist_ui::WindowBackdrop,
     /// A freshly opened document still owes itself a Fit to Screen: the
     /// open may have happened while the canvas had no size at all (from
     /// the gallery, or at boot), so the fit is redone on the first paint
@@ -1829,6 +1830,7 @@ impl Workspace {
             photo_merge_job: None,
             nav_thumb: None,
             focused_once: false,
+            backdrop: Default::default(),
             pending_fit: false,
             color_epoch: 0,
             color: schist_colormgmt::ColorSettings::default(),

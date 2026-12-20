@@ -156,7 +156,7 @@ pub(super) fn dock(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::Sta
         } else {
             ws.view.panel_width.unwrap_or(300.0).max(280.0)
         }))
-        .bg(gpui::rgb(p.panel_bg))
+        .bg(ws.backdrop.tint(p.panel_bg))
         .border_l_1()
         .border_color(gpui::rgb(p.panel_edge));
     if let Some(active) = active.filter(|_| !collapsed) {

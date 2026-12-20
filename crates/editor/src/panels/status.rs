@@ -57,7 +57,7 @@ pub fn status_bar(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoEleme
         .h(px(m.status_h))
         .flex_none()
         .px_2()
-        .bg(gpui::rgb(palette().status_bg))
+        .bg(ws.backdrop.tint(palette().status_bg))
         .border_t_1()
         .border_color(gpui::rgb(palette().panel_edge))
         .text_size(px(m.small_text))

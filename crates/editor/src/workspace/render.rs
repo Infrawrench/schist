@@ -784,6 +784,9 @@ impl Render for Workspace {
             Theme::Light => true,
         };
         crate::ui::set_light(light);
+        let chrome = self.screen_mode == ScreenMode::Standard;
+        self.backdrop
+            .sync(window, chrome && !self.slideshow_on_screen());
         // Whichever dropdown renders open this frame registers itself.
         crate::ui::reset_open_dropdown();
         if !self.focused_once {
@@ -841,7 +844,6 @@ impl Render for Workspace {
         if self.caret_somewhere() {
             self.ensure_caret_blinker(cx);
         }
-        let chrome = self.screen_mode == ScreenMode::Standard;
         // What system UI covers: the status bar, home indicator and
         // keyboard on iOS, nothing anywhere else. The window runs edge to
         // edge under them and the root pads by this much instead.
@@ -945,7 +947,7 @@ impl Render for Workspace {
             .pb(insets.bottom)
             .pl(insets.left)
             .pr(insets.right)
-            .bg(gpui::rgb(crate::ui::palette().window_bg))
+            .bg(self.backdrop.base(crate::ui::palette().window_bg))
             .text_color(gpui::rgb(crate::ui::palette().text))
             .text_size(px(crate::ui::metrics().text))
             // While a tool is capturing typing the context loses "editable",

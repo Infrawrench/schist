@@ -19,6 +19,7 @@
 pub mod comparison;
 pub mod culling;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     canvas, div, px, Bounds, Context, InteractiveElement as _, IntoElement, MouseButton,
     MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderImage, SharedString,
@@ -574,11 +575,7 @@ pub fn sidebar_row_frame(
         .h(px(24.0))
         .text_size(px(12.0))
         .cursor_pointer()
-        .bg(gpui::rgb(if selected {
-            pal().sidebar_selected
-        } else {
-            pal().chrome_bg
-        }))
+        .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
         .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
         .child(div().flex_grow().truncate().child(label.into()))
         .children(count.map(|count| {

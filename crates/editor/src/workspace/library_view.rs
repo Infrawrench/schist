@@ -14,6 +14,7 @@ use super::gallery_chrome::{
     GroupBy, PressExt as _, TrayInfo,
 };
 use super::*;
+use gpui::prelude::FluentBuilder as _;
 use gpui::{img, AppContext as _, StatefulInteractiveElement as _, StyledImage as _};
 use schist_i18n::{t, tf, tn};
 use schist_ui::{
@@ -68,6 +69,20 @@ impl Workspace {
                 super::library_similar::render(self, cx)
             } else {
                 grid(self, cx).into_any_element()
+            };
+            // Preserve a neutral, opaque backing for every gallery view,
+            // including a partially filled grid and a map still loading.
+            let content = if self.backdrop.active() {
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .bg(gpui::rgb(pal().grid_bg))
+                    .child(content)
+                    .into_any_element()
+            } else {
+                content
             };
             if compact {
                 // A phone has no width for a sidebar beside the grid: the
@@ -153,7 +168,7 @@ impl Workspace {
             .flex_col()
             .flex_grow()
             .min_h(px(0.0))
-            .bg(gpui::rgb(pal().grid_bg))
+            .bg(self.backdrop.base(pal().grid_bg))
             .text_color(gpui::rgb(pal().text))
             // The focus handle has to stay in the tree for keybindings
             // (⌘K preferences, ⌘⇧G back to the editor, ⌘O open) to
@@ -547,6 +562,7 @@ fn gallery_empty_state(cx: &mut Context<Workspace>) -> impl IntoElement {
         // Its own id scope: the buttons here share labels (and so
         // element ids) with the top strip's.
         .id("gallery-empty-state")
+        .bg(gpui::rgb(pal().grid_bg))
         .flex()
         .flex_col()
         .flex_grow()
@@ -661,6 +677,7 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
         rows.push(sidebar_row(label, count, selected, Some(root), cx).into_any_element());
     }
     sidebar_column("gallery-sidebar")
+        .bg(ws.backdrop.tint(pal().chrome_bg))
         .child(sidebar_caption(t("library.sidebar.view")))
         .children(
             Some(())
@@ -676,11 +693,9 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
                             .px_2()
                             .selected(!similar && ws.library.map_view == map)
                             .text_color(gpui::rgb(pal().text))
-                            .bg(gpui::rgb(if !similar && ws.library.map_view == map {
-                                pal().sidebar_selected
-                            } else {
-                                pal().chrome_bg
-                            }))
+                            .when(!similar && ws.library.map_view == map, |d| {
+                                d.bg(gpui::rgb(pal().sidebar_selected))
+                            })
                             .on_click(cx.listener(move |ws, _, _, cx| {
                                 ws.close_similar_review();
                                 ws.cloud.gallery.close();
@@ -699,11 +714,7 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
                 .px_2()
                 .selected(similar)
                 .text_color(gpui::rgb(pal().text))
-                .bg(gpui::rgb(if similar {
-                    pal().sidebar_selected
-                } else {
-                    pal().chrome_bg
-                }))
+                .when(similar, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
                 .child(t("library.similar.title"))
                 .on_click(cx.listener(|ws, _, _, cx| {
                     if ws.cloud.show {
@@ -873,11 +884,7 @@ fn bucket_row(
         .h(px(24.0))
         .text_size(px(12.0))
         .cursor_pointer()
-        .bg(gpui::rgb(if viewing {
-            pal().sidebar_selected
-        } else {
-            pal().chrome_bg
-        }))
+        .when(viewing, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
         .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
         .drag_over::<GalleryDrag>(|s, _, _, _| s.bg(gpui::rgb(pal().select_border)))
         .on_drop(cx.listener(move |ws, drag: &GalleryDrag, _w, cx| {
@@ -943,11 +950,7 @@ fn sidebar_row(
         .h(px(24.0))
         .text_size(px(12.0))
         .cursor_pointer()
-        .bg(gpui::rgb(if selected {
-            pal().sidebar_selected
-        } else {
-            pal().chrome_bg
-        }))
+        .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
         .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
         .on_press(cx, move |ws, _e: &chrome::Press, _w, cx| {
             ws.cloud.show = false;

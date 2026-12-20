@@ -58,6 +58,7 @@
 //! Icons are monochrome SVGs served by the host application's asset
 //! source under `icons/<name>.svg`; see [`icon`].
 
+mod backdrop;
 mod button;
 mod checkbox;
 mod chip;
@@ -79,6 +80,7 @@ mod text_input;
 mod theme;
 mod tooltip;
 
+pub use backdrop::WindowBackdrop;
 pub use button::{Button, ButtonColors, ButtonVariant, IconButton};
 pub use checkbox::Checkbox;
 pub use chip::{Badge, Chip, ChipColors};

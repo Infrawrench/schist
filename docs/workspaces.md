@@ -8,6 +8,11 @@ each opens the manager with that operation as its Enter action, so its target
 and effect can be reviewed first.
 Painting emphasizes color, and Retouching emphasizes layers and history.
 
+On macOS the title bar, toolbars and sidebars use the system's translucent
+background. The canvas and photo backgrounds stay solid for color work.
+Full screen, **Reduce transparency** and **Increase contrast** use solid
+window backgrounds throughout.
+
 ## Photo Development
 
 Double-click a gallery photo or press **Enter** to start in a split view with

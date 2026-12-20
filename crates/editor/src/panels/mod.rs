@@ -198,7 +198,7 @@ pub fn side_panels(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::Sta
         .flex_none()
         .min_h(px(0.0))
         .overflow_y_scroll()
-        .bg(gpui::rgb(palette().panel_bg))
+        .bg(ws.backdrop.tint(palette().panel_bg))
         .border_l_1()
         .border_color(gpui::rgb(palette().panel_edge))
         .children(panels)
