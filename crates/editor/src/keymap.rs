@@ -7,18 +7,25 @@ pub use schist_app_actions::keymap::*;
 use schist_i18n::t;
 use std::path::PathBuf;
 
+/// The web file picker only offers registered extensions. Layout codecs
+/// are registered separately when Design Mode is enabled.
+#[cfg(any(target_arch = "wasm32", test))]
+fn picker_extensions(registry: &schist_plugin_api::PluginRegistry) -> String {
+    registry
+        .codecs()
+        .flat_map(|c| c.extensions())
+        .chain(registry.layout_codecs().flat_map(|c| c.extensions()))
+        .map(|e| format!(".{e}"))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 #[cfg(target_arch = "wasm32")]
 pub fn open_file_dialog(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     // gpui's web backend has no path prompt to offer (there are no
     // paths); a transient <input type=file> stands in, and the picked
     // bytes land in the in-memory map under an invented path.
-    let accept: String = ws
-        .registry
-        .codecs()
-        .flat_map(|c| c.extensions())
-        .map(|e| format!(".{e}"))
-        .collect::<Vec<_>>()
-        .join(",");
+    let accept = picker_extensions(&ws.registry);
     let rx = crate::web::pick_file(&accept);
     cx.spawn_in(window, async move |this, cx| {
         if let Ok(Some(path)) = rx.await {
@@ -246,6 +253,14 @@ pub fn save_file_dialog(ws: &mut Workspace, window: &mut Window, cx: &mut Contex
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn the_browser_picker_offers_layout_files_only_when_registered() {
+        let mut registry = schist_plugin_api::PluginRegistry::new();
+        assert!(picker_extensions(&registry).is_empty());
+        registry.register_layout_codec(Box::new(schist_codec_idml::IdmlCodec));
+        assert_eq!(picker_extensions(&registry), ".idml");
+    }
 
     /// Every path is writable here, which is the common case.
     fn writable(_path: &Path) -> bool {

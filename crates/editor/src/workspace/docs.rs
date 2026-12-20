@@ -1142,10 +1142,11 @@ impl Workspace {
     pub(crate) fn design_exporter_for(
         &self,
         path: &std::path::Path,
-    ) -> Option<&dyn schist_plugin_api::LayoutCodecPlugin> {
+    ) -> Option<Arc<dyn schist_plugin_api::LayoutCodecPlugin>> {
         let extension = path.extension()?.to_str()?.to_ascii_lowercase();
         self.registry
-            .layout_codecs()
+            .shared_layout_codecs()
+            .into_iter()
             .find(|codec| codec.can_export() && codec.extensions().contains(&extension.as_str()))
     }
 
@@ -1153,7 +1154,7 @@ impl Workspace {
     ///
     /// The same temp-file-and-rename as the raster path, for the same
     /// reason: an interrupted save must not truncate the user's file.
-    pub(super) fn write_design_to(&self, path: &std::path::Path) -> anyhow::Result<Vec<String>> {
+    fn write_design_to(&mut self, path: &std::path::Path) -> anyhow::Result<Vec<String>> {
         let codec = self.design_exporter_for(path).ok_or_else(|| {
             anyhow::anyhow!(
                 "{}",
@@ -1163,48 +1164,42 @@ impl Workspace {
                 )
             )
         })?;
-        let (bytes, warnings) = codec.export_layout(&self.design.document)?;
-        if !warnings.is_empty() {
-            // Said rather than logged only: a save that quietly drops
-            // part of a document is the failure this whole path exists to
-            // avoid, and the user is the one who can act on it.
-            log::warn!(
-                "layout export dropped {}: {}",
-                warnings.len(),
-                warnings.join("; ")
-            );
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            crate::design::output::write_atomic(path, &bytes)?;
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            crate::web::write_file(path, bytes.clone());
-            let name = path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "untitled.idml".into());
-            crate::web::download_bytes(&name, &bytes)?;
-        }
-        Ok(warnings)
+        self.design
+            .lifecycle
+            .save(&mut self.design.document, path, |snapshot| {
+                let (bytes, warnings) = codec.export_layout(snapshot)?;
+                if !warnings.is_empty() {
+                    // Said rather than logged only: a save that quietly drops
+                    // part of a document is the failure this whole path exists to
+                    // avoid, and the user is the one who can act on it.
+                    log::warn!(
+                        "layout export dropped {}: {}",
+                        warnings.len(),
+                        warnings.join("; ")
+                    );
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::design::output::write_atomic(path, &bytes)?;
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let name = path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_else(|| "untitled.idml".into());
+                    crate::web::download_bytes(&name, &bytes)?;
+                    crate::web::write_file(path, bytes);
+                }
+                Ok(warnings)
+            })
     }
 
     /// Save a layout document to `path`, as Save As does for a photo.
     pub fn save_design_as(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        // A save is the document's modification, and names its file.
-        let now = crate::design::now();
-        let document = &mut self.design.document;
-        document.dates.created = document.dates.created.or(Some(now));
-        document.dates.modified = Some(now);
-        document.file_path = Some(path.to_string_lossy().into_owned());
         match self.write_design_to(&path) {
             Ok(warnings) => {
-                if let Some(name) = path.file_name() {
-                    self.design.document.name = name.to_string_lossy().into_owned();
-                }
                 self.design_path = Some(path.clone());
-                self.design.lifecycle.saved(&self.design.document);
                 self.status =
                     tf!("workspace.docs.saved", name = crate::ui::shown_path(&path)).into();
                 if !warnings.is_empty() {

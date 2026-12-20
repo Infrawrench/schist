@@ -156,18 +156,18 @@ and achromatopsia on screen only; **Clipping Warnings** and **Focus Peaking**
 overlay the canvas and the gallery's viewers (see
 [viewer overlays](docs/viewer-overlays.md)).
 
-**Design Mode.** A page layout editor alongside the photo editor, sharing
-the window and the panels: pages and spreads, a fitted pasteboard with
-trim, bleed, margin and baseline guides, text frames composed through the
-layout engine, parent pages, grids, spot inks and overprint, selectable
-and movable with undo. It is a separate document model rather than a raster
-document with extra metadata, so a page layout engine never ends up inside
-the image editor's data model, and it reads and writes IDML so a real
-InDesign document opens in it. It ships behind the `design-mode` flag
-because it cannot yet author a document — there is no text tool. See
-[Design Mode](docs/design-mode.md).
+**Design Mode.** Create page layouts, type into linked text frames, place
+graphics and edit shapes. Schist can open and save IDML documents and
+import a subset of INDD files. It supports spreads, parent pages, guides,
+spot inks and overprint. [Design Mode](docs/design-mode.md) is opt-in
+while we test file interchange and the interface. Enable the
+`design-mode` [feature flag](docs/feature-flags.md) and choose
+**View → Workspaces → Design**.
 
-**Photo library.** The [gallery](docs/gallery.md) watches local folders, imports
+**Photo library.** Double-click a photo in the [gallery](docs/gallery.md)
+to open [Photo Development](docs/workspaces.md#photo-development) with
+an inspector and filmstrip. Right-click and choose **Open in Editor**
+for the full tool palette. The gallery watches local folders, imports
 from cameras, organizes photos by folder/date/place, and provides buckets, maps,
 search and People indexing. Rate, flag and label photos, compare them with
 synchronized zoom and pan, and review similar images or capture bursts.
