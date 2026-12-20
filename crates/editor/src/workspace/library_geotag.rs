@@ -595,7 +595,11 @@ pub(crate) fn dialog(
                 .items_center()
                 .gap_2()
                 .child(div().w(px(220.0)).text_size(px(12.0)).child(t(label)))
-                .child(super::gallery_metadata::field(id, value, example, ws, cx).w(px(160.0))),
+                .child(
+                    super::gallery_metadata::field(id, value, example, ws, cx)
+                        .label(t(label))
+                        .w(px(160.0)),
+                ),
         );
     }
     body = body

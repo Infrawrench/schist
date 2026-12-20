@@ -688,7 +688,8 @@ pub(crate) fn smart_album_dialog(
             n = ws.library.buckets.iter().filter(|b| b.is_album()).count() + 1
         ),
     };
-    let name_field = super::library_view::bucket_field(NAME_FIELD, name, fallback, ws, cx);
+    let name_field = super::library_view::bucket_field(NAME_FIELD, name, fallback, ws, cx)
+        .label(t("common.name"));
     let top_matching = rules.matching;
     let total = rules.len();
     let full = total >= MAX_RULES;

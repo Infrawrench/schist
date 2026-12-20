@@ -85,6 +85,7 @@ pub(super) fn dialog(
                         ws,
                         cx,
                     )
+                    .label(t(LABELS[index]))
                     .when(index == 1, |field| field.multiline().h(px(64.0))),
                 ),
         );
