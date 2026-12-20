@@ -30,6 +30,17 @@ macro_rules! icons {
 
 icons!(
     "loading",
+    "photo-gallery",
+    "photo-grid",
+    "photo-split",
+    "photo-viewer",
+    "photo-inspector",
+    "photo-editor",
+    "photo-export",
+    "photo-save",
+    "photo-prev",
+    "photo-next",
+    "photo-fit",
     "lock",
     "unlock",
     "link",

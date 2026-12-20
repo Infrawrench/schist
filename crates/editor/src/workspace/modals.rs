@@ -730,6 +730,7 @@ impl Workspace {
     }
 
     pub(super) fn commit_field(&mut self, id: &'static str) {
+        self.commit_photo_number(id);
         if self.design_mode() && id.starts_with("design-prop-") {
             let changed = crate::design::controls::commit(&mut self.design, id, &self.field_buffer);
             if changed
@@ -767,7 +768,7 @@ impl Workspace {
     }
 
     pub(super) fn commit_field_value(&mut self, id: &'static str) {
-        if id.starts_with("design-prop-") {
+        if id.starts_with("design-prop-") || id.starts_with("photo-") {
             return;
         }
         if id == "spot-name" {
@@ -1147,6 +1148,14 @@ impl Workspace {
 
     /// Enter: let the active tool commit its pending gesture.
     pub fn commit_gesture(&mut self, cx: &mut Context<Self>) {
+        if self
+            .focused_field
+            .is_some_and(|id| id.starts_with("photo-"))
+        {
+            self.commit_focused_field();
+            cx.notify();
+            return;
+        }
         if self.design_mode() {
             if self.focused_field.is_some() {
                 self.commit_focused_field();
@@ -1213,6 +1222,10 @@ impl Workspace {
     pub fn cancel_gesture(&mut self, cx: &mut Context<Self>) {
         #[cfg(target_arch = "wasm32")]
         self.cancel_browser_edits();
+        if self.cancel_photo_preview() {
+            cx.notify();
+            return;
+        }
         // Escape reaches here as the CancelGesture action, ahead of the
         // canvas key listener the rename normally types through.
         if self.layer_rename.is_some() {
@@ -1264,6 +1277,9 @@ impl Workspace {
             && (self.modal.is_some()
                 || self.type_field_option().is_some()
                 || self.focused_field == Some(palettes::SEARCH_FIELD)
+                || self
+                    .focused_field
+                    .is_some_and(|id| id.starts_with("photo-"))
                 || self.design_mode())
         {
             self.focused_field = None;

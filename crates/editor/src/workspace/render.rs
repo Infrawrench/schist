@@ -158,6 +158,12 @@ impl Workspace {
             }
         };
 
+        let restore = self
+            .photo_view
+            .draft
+            .as_ref()
+            .zip(self.doc.as_mut())
+            .and_then(|(draft, doc)| draft.install(doc));
         if !self.editor.seamless_painting
             && zoom <= preview_zoom_cutoff(scale_factor)
             && !self.has_browser_gpu()
@@ -191,6 +197,10 @@ impl Workspace {
             // transform. Its edges can expose surround after zooming out.
             job.backdrop = Some((bounds, gpui::rgb(self.canvas_surround()).into()));
             job.tiles.push(quad);
+        }
+
+        if let Some((restore, doc)) = restore.zip(self.doc.as_mut()) {
+            restore.finish(doc);
         }
 
         job.retired.extend(std::mem::take(&mut self.retired_images));
@@ -424,6 +434,52 @@ impl Workspace {
         }
     }
 
+    /// A grid-only photo view has no canvas. Keep fields, modals and
+    /// photo navigation usable in both routes through the editor.
+    pub(crate) fn editor_field_key(
+        &mut self,
+        ev: &gpui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        // An open dropdown is the innermost thing there is: its
+        // keys go to it before a modal's fields or a tool.
+        if self.dropdown_key(ev, cx)
+            || self.layer_rename_key(ev, cx)
+            || self.note_edit_key(ev, cx)
+            || self.ai_model_menu_key(ev, cx)
+            || self.ai_input_key(ev, cx)
+        {
+            cx.stop_propagation();
+            return true;
+        }
+        // A modal owns the keyboard while it is up. Without this
+        // the key fell through to `tool_key` whenever no field
+        // was focused, so opening a dialog on top of a text
+        // session typed into the layer behind it.
+        if self.filter_canvas_key(ev, cx) {
+            cx.stop_propagation();
+            return true;
+        }
+        if self.modal_key(ev, window, cx) {
+            return true;
+        }
+        if self.photo_key(ev, cx)
+            || self.type_field_key(ev, cx)
+            || self.field_key(
+                &ev.keystroke.key,
+                ev.keystroke.key_char.as_deref(),
+                ev.keystroke.modifiers,
+                cx,
+            )
+        {
+            cx.notify();
+            cx.stop_propagation();
+            return true;
+        }
+        false
+    }
+
     pub fn render_canvas(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let entity = cx.entity();
         let capture = entity.clone();
@@ -464,38 +520,7 @@ impl Workspace {
             .on_scroll_wheel(cx.listener(|ws, ev, w, cx| ws.on_scroll(ev, w, cx)))
             .on_pinch(cx.listener(|ws, ev, w, cx| ws.on_pinch(ev, w, cx)))
             .on_key_down(cx.listener(|ws, ev: &gpui::KeyDownEvent, window, cx| {
-                // An open dropdown is the innermost thing there is: its
-                // keys go to it before a modal's fields or a tool.
-                if ws.dropdown_key(ev, cx)
-                    || ws.layer_rename_key(ev, cx)
-                    || ws.note_edit_key(ev, cx)
-                    || ws.ai_model_menu_key(ev, cx)
-                    || ws.ai_input_key(ev, cx)
-                {
-                    cx.stop_propagation();
-                    return;
-                }
-                // A modal owns the keyboard while it is up. Without this
-                // the key fell through to `tool_key` whenever no field
-                // was focused, so opening a dialog on top of a text
-                // session typed into the layer behind it.
-                if ws.filter_canvas_key(ev, cx) {
-                    cx.stop_propagation();
-                    return;
-                }
-                if ws.modal_key(ev, window, cx) {
-                    return;
-                }
-                if ws.type_field_key(ev, cx)
-                    || ws.field_key(
-                        &ev.keystroke.key,
-                        ev.keystroke.key_char.as_deref(),
-                        ev.keystroke.modifiers,
-                        cx,
-                    )
-                {
-                    cx.notify();
-                    cx.stop_propagation();
+                if ws.editor_field_key(ev, window, cx) {
                     return;
                 }
                 // Design Mode claims its own keys -- tool shortcuts and
@@ -794,10 +819,7 @@ impl Render for Workspace {
         } else if self.design_mode() {
             "Workspace design"
         } else if self.tool_captures_keys()
-            || self.type_field_option().is_some()
-            || self.focused_field == Some(palettes::SEARCH_FIELD)
-            || self.focused_field == Some("brush-preset-name")
-            || self.focused_field == Some("spot-name")
+            || self.focused_field.is_some()
             || self.dropdown_open()
             || self.layer_rename.is_some()
             || self.note_edit.is_some()
@@ -850,6 +872,7 @@ impl Render for Workspace {
         let gallery = self.gallery_open();
         let editor_chrome = !gallery && chrome;
         let photo = self.photo_workspace();
+        self.cloud.strip_wanted.clear();
         // Browser-only mode has no canvas paint job to release retired images.
         if photo && !gallery {
             for image in std::mem::take(&mut self.retired_images) {

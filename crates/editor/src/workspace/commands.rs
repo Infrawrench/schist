@@ -36,6 +36,10 @@ impl Workspace {
     pub(super) fn refresh_after_change(&mut self) {
         self.refresh_layer_styles();
         self.cloud_capture_edit();
+        self.invalidate_damage();
+    }
+
+    pub(super) fn invalidate_damage(&mut self) {
         if let Some(doc) = &mut self.doc {
             let damage = doc.take_damage();
             for rect in &damage {
@@ -60,6 +64,7 @@ impl Workspace {
     }
 
     pub fn run_command(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.finish_photo_value(cx);
         if self.design_mode() {
             self.run_design_command(id, cx);
             return;

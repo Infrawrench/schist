@@ -271,6 +271,13 @@ impl Workspace {
     }
 
     fn leave_tool_document(&mut self) {
+        self.cancel_photo_preview();
+        if self
+            .focused_field
+            .is_some_and(|id| id.starts_with("photo-"))
+        {
+            self.commit_focused_field();
+        }
         self.restore_gallery_tool();
         self.pointer_down = false;
     }
@@ -408,7 +415,7 @@ impl Workspace {
         if index == self.active_tab {
             self.leave_tool_document();
             if let Some(doc) = self.doc.take() {
-                self.photo_view.forget(doc.id);
+                self.retired_images.extend(self.photo_view.forget(doc.id));
                 self.forget_smart_contents(doc.id);
                 self.remove_recovery_for(doc.id);
                 #[cfg(not(target_arch = "wasm32"))]
@@ -432,7 +439,8 @@ impl Workspace {
                 index - 1
             };
             let tab = self.background_tabs.remove(parked);
-            self.photo_view.forget(tab.doc.id);
+            self.retired_images
+                .extend(self.photo_view.forget(tab.doc.id));
             self.forget_smart_contents(tab.doc.id);
             self.remove_recovery_for(tab.doc.id);
             #[cfg(not(target_arch = "wasm32"))]
@@ -1174,6 +1182,13 @@ impl Workspace {
     /// ⌘S: save over the document's existing path, or fall back to Save As
     /// when it has never been saved (or its format can't be written).
     pub fn save_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_photo_value(cx);
+        if self
+            .focused_field
+            .is_some_and(|id| id.starts_with("photo-"))
+        {
+            self.commit_focused_field();
+        }
         // A layout document is a different thing being saved, and the
         // raster path would look for a raster exporter and fail.
         if self.design_mode() {

@@ -162,6 +162,7 @@ mod tethered_cloud;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod versions;
 // The software keyboard's way in, on the platforms that have one.
+pub(crate) mod photo_adjustments;
 pub(crate) mod photo_view;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 mod text_input;
