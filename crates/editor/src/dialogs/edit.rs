@@ -15,49 +15,45 @@ pub(super) fn content_aware_scale_dialog(
         .flex()
         .flex_col()
         .gap_1()
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("common.width"),
-            ui::num_field(
-                ui::NumField {
-                    id: "cas-width",
-                    value: width as f32,
-                    suffix: " px",
-                    step: 10.0,
-                    focused: state.focused_field == Some("cas-width"),
-                    buffer: state.field_buffer.clone(),
-                },
-                |ws, v| {
-                    ws.update_modal(|m| {
-                        if let Modal::ContentAwareScale { width, .. } = m {
-                            // `v` is the step delta, as in Image Size.
-                            *width = step_dim(*width, v);
-                        }
-                    });
-                },
-                cx,
-            ),
+            ui::NumField {
+                id: "cas-width",
+                value: width as f32,
+                suffix: " px",
+                step: 10.0,
+                focused: state.focused_field == Some("cas-width"),
+                buffer: state.field_buffer.clone(),
+            },
+            |ws, v| {
+                ws.update_modal(|m| {
+                    if let Modal::ContentAwareScale { width, .. } = m {
+                        // `v` is the step delta, as in Image Size.
+                        *width = step_dim(*width, v);
+                    }
+                });
+            },
+            cx,
         ))
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("common.height"),
-            ui::num_field(
-                ui::NumField {
-                    id: "cas-height",
-                    value: height as f32,
-                    suffix: " px",
-                    step: 10.0,
-                    focused: state.focused_field == Some("cas-height"),
-                    buffer: state.field_buffer.clone(),
-                },
-                |ws, v| {
-                    ws.update_modal(|m| {
-                        if let Modal::ContentAwareScale { height, .. } = m {
-                            // `v` is the step delta, as in Image Size.
-                            *height = step_dim(*height, v);
-                        }
-                    });
-                },
-                cx,
-            ),
+            ui::NumField {
+                id: "cas-height",
+                value: height as f32,
+                suffix: " px",
+                step: 10.0,
+                focused: state.focused_field == Some("cas-height"),
+                buffer: state.field_buffer.clone(),
+            },
+            |ws, v| {
+                ws.update_modal(|m| {
+                    if let Modal::ContentAwareScale { height, .. } = m {
+                        // `v` is the step delta, as in Image Size.
+                        *height = step_dim(*height, v);
+                    }
+                });
+            },
+            cx,
         ))
         .child(
             div()

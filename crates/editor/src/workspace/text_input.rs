@@ -1,19 +1,7 @@
-//! The software keyboard on iOS and iPadOS.
-//!
-//! Schist's text entry is its own: the dialog fields, the gallery's
-//! search boxes, a layer being renamed, a note, the type tool, all take
-//! `KeyDown` events and keep their own buffer and caret. gpui raises the
-//! system keyboard only while a window has an input handler registered
-//! for the focused element, which those never do, so on iOS nothing
-//! showed for a tap in a field. This registers one whenever something is
-//! taking typing. What the keyboard types arrives through the handler and
-//! is replayed as the key events a hardware keyboard would have sent, so
-//! every field behaves the same from either; Return and Backspace already
-//! come as keys. The handler reports the focused text and caret so the
-//! keyboard's autocorrect and predictions can read the word being typed;
-//! an autocorrect replacement of the word at the caret is backspaced and
-//! retyped. Inline composition (marked text) is not shown: a Japanese or
-//! Chinese keyboard's preview stays in the keyboard until it commits.
+//! Mobile keyboard bridge for canvas text tools and fields without a
+//! platform control. UIKit fields manage their own keyboard, composition
+//! and selection. For everything else the GPUI input handler replays the
+//! committed text as keystrokes for the active tool or field.
 
 use super::*;
 use gpui::{Bounds, ElementInputHandler, EntityInputHandler, Keystroke, Modifiers, UTF16Selection};
@@ -26,24 +14,29 @@ use std::sync::atomic::{AtomicBool, Ordering};
 static REPLAYING: AtomicBool = AtomicBool::new(false);
 
 impl Workspace {
-    /// Whether something is taking typing right now: what should have
-    /// the keyboard up.
-    fn wants_text_input(&mut self) -> bool {
-        (self.design_mode() && self.design.typing.is_some())
-            || self.spotlight.open
+    fn wants_text_input(&mut self, window: &Window) -> bool {
+        let field = self.spotlight.open
             || (self.dropdown_open() && self.dropdown_search.active)
             || self.focused_field.is_some()
             || self.gallery_typing()
             || self.layer_rename.is_some()
-            || self.note_edit.is_some()
-            || self.tool_captures_keys()
+            || self.note_edit.is_some();
+        if field {
+            !schist_ui::native_text_fields(window)
+        } else {
+            self.tool_captures_keys()
+        }
     }
 
     /// A zero-sized element that, while something is taking typing,
     /// registers the workspace as the window's input handler in its
     /// paint, which is where gpui accepts one.
-    pub(super) fn text_input_bridge(&mut self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
-        if !self.wants_text_input() {
+    pub(super) fn text_input_bridge(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui::AnyElement> {
+        if !self.wants_text_input(window) {
             return None;
         }
         let focus = if self.spotlight.open {

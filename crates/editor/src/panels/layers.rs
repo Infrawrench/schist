@@ -398,6 +398,7 @@ fn layers_content(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoE
                             // dialogs' caret convention.
                             Some((rid, edit)) if *rid == id => {
                                 TextInput::edit("layer-rename", edit)
+                                    .label(t("common.name"))
                                     .on_change(cx.listener(
                                         |ws, change: &schist_ui::TextChange, _, cx| {
                                             if let Some((_, edit)) = &mut ws.layer_rename {

@@ -48,6 +48,9 @@ impl Control {
             .create_element(if field.multiline { "textarea" } else { "input" })
             .unwrap()
             .unchecked_into::<HtmlElement>();
+        if let Some(label) = &field.label {
+            let _ = node.set_attribute("aria-label", label);
+        }
         if let Some(placeholder) = &field.placeholder {
             let _ = node.set_attribute("placeholder", placeholder);
         }

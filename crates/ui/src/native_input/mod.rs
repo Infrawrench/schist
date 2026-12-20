@@ -14,6 +14,9 @@ use std::rc::Rc;
 #[cfg(target_os = "macos")]
 #[path = "mac.rs"]
 mod platform;
+#[cfg(target_os = "ios")]
+#[path = "ios.rs"]
+mod platform;
 #[cfg(target_arch = "wasm32")]
 #[path = "web.rs"]
 mod platform;
@@ -24,6 +27,7 @@ pub(super) struct Field {
     pub text: SharedString,
     pub selection: Range<usize>,
     pub select_on_focus: bool,
+    pub label: Option<SharedString>,
     pub placeholder: Option<SharedString>,
     pub multiline: bool,
     /// Return commits instead of inserting a newline. Shift+Return still
@@ -70,7 +74,7 @@ impl Sender {
     }
 }
 
-/// DOM and AppKit count UTF-16 code units. Rust's field buffers use bytes.
+/// Platform controls count UTF-16 code units. Rust's field buffers use bytes.
 fn to_native(text: &str, selection: &Range<usize>) -> Range<usize> {
     let start = text[..selection.start].encode_utf16().count();
     let length = text[selection.clone()].encode_utf16().count();

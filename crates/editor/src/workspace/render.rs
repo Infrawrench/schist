@@ -863,7 +863,7 @@ impl Render for Workspace {
         let modal = crate::dialogs::render(self, cx);
         // The software keyboard's way in, while a field has the caret.
         #[cfg(any(target_os = "ios", target_os = "android"))]
-        let text_input_bridge = self.text_input_bridge(cx);
+        let text_input_bridge = self.text_input_bridge(window, cx);
         let spotlight = self.render_spotlight(window, cx);
         let context_menu = panels::context_menu(self, window.viewport_size(), cx);
         let tool_flyout = panels::tool_flyout(self, cx);

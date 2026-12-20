@@ -20,6 +20,7 @@ pub(super) fn layer_properties(
     let body = ui::field_row(
         t("common.name"),
         TextInput::new("layer-name", shown.clone())
+            .label(t("common.name"))
             .on_change(cx.listener(crate::workspace::Workspace::field_changed))
             .cursor(state.field_cursor.min(shown.len()))
             .selection(state.field_selection.clone())

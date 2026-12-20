@@ -25,6 +25,7 @@ pub(super) fn note_options(ws: &Workspace, cx: &mut Context<Workspace>) -> impl 
         )
         .child(
             TextInput::new("note-author", author)
+                .label(t("panel.notes.author"))
                 .on_change(cx.listener(|ws, change: &schist_ui::TextChange, _, cx| {
                     if let Some((_, edit)) = &mut ws.note_edit {
                         change.apply(edit);
@@ -179,6 +180,7 @@ pub(super) fn notes_panel(ws: &Workspace, cx: &mut Context<Workspace>) -> Option
             .child(
                 // A paragraph, not a line: newlines break.
                 TextInput::new("note-body", body)
+                    .label(t("common.text"))
                     .on_change(cx.listener(|ws, change: &schist_ui::TextChange, _, cx| {
                         if let Some((_, edit)) = &mut ws.note_edit {
                             change.apply(edit);

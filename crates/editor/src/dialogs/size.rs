@@ -47,65 +47,61 @@ pub(super) fn image_size(
         .flex()
         .flex_col()
         .gap_1()
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("common.width"),
-            ui::num_field(
-                ui::NumField {
-                    id: "image-size-w",
-                    value: width as f32,
-                    suffix: " px",
-                    step: 10.0,
-                    focused: state.focused_field == Some("image-size-w"),
-                    buffer: state.field_buffer.clone(),
-                },
-                move |ws, delta| {
-                    ws.update_modal(|m| {
-                        if let Modal::ImageSize {
-                            width,
-                            height,
-                            link,
-                            ..
-                        } = m
-                        {
-                            *width = step_dim(*width, delta);
-                            if *link {
-                                *height = ((*width as f32 / aspect).round().max(1.0)) as u32;
-                            }
+            ui::NumField {
+                id: "image-size-w",
+                value: width as f32,
+                suffix: " px",
+                step: 10.0,
+                focused: state.focused_field == Some("image-size-w"),
+                buffer: state.field_buffer.clone(),
+            },
+            move |ws, delta| {
+                ws.update_modal(|m| {
+                    if let Modal::ImageSize {
+                        width,
+                        height,
+                        link,
+                        ..
+                    } = m
+                    {
+                        *width = step_dim(*width, delta);
+                        if *link {
+                            *height = ((*width as f32 / aspect).round().max(1.0)) as u32;
                         }
-                    });
-                },
-                cx,
-            ),
+                    }
+                });
+            },
+            cx,
         ))
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("common.height"),
-            ui::num_field(
-                ui::NumField {
-                    id: "image-size-h",
-                    value: height as f32,
-                    suffix: " px",
-                    step: 10.0,
-                    focused: state.focused_field == Some("image-size-h"),
-                    buffer: state.field_buffer.clone(),
-                },
-                move |ws, delta| {
-                    ws.update_modal(|m| {
-                        if let Modal::ImageSize {
-                            width,
-                            height,
-                            link,
-                            ..
-                        } = m
-                        {
-                            *height = step_dim(*height, delta);
-                            if *link {
-                                *width = ((*height as f32 * aspect).round().max(1.0)) as u32;
-                            }
+            ui::NumField {
+                id: "image-size-h",
+                value: height as f32,
+                suffix: " px",
+                step: 10.0,
+                focused: state.focused_field == Some("image-size-h"),
+                buffer: state.field_buffer.clone(),
+            },
+            move |ws, delta| {
+                ws.update_modal(|m| {
+                    if let Modal::ImageSize {
+                        width,
+                        height,
+                        link,
+                        ..
+                    } = m
+                    {
+                        *height = step_dim(*height, delta);
+                        if *link {
+                            *width = ((*height as f32 * aspect).round().max(1.0)) as u32;
                         }
-                    });
-                },
-                cx,
-            ),
+                    }
+                });
+            },
+            cx,
         ))
         .child(ui::field_row(
             t("dialog.size.constrain"),
@@ -244,47 +240,43 @@ pub(super) fn canvas_size(
         .flex()
         .flex_col()
         .gap_1()
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("common.width"),
-            ui::num_field(
-                ui::NumField {
-                    id: "canvas-size-w",
-                    value: width as f32,
-                    suffix: " px",
-                    step: 10.0,
-                    focused: state.focused_field == Some("canvas-size-w"),
-                    buffer: state.field_buffer.clone(),
-                },
-                |ws, delta| {
-                    ws.update_modal(|m| {
-                        if let Modal::CanvasSize { width, .. } = m {
-                            *width = step_dim(*width, delta);
-                        }
-                    });
-                },
-                cx,
-            ),
+            ui::NumField {
+                id: "canvas-size-w",
+                value: width as f32,
+                suffix: " px",
+                step: 10.0,
+                focused: state.focused_field == Some("canvas-size-w"),
+                buffer: state.field_buffer.clone(),
+            },
+            |ws, delta| {
+                ws.update_modal(|m| {
+                    if let Modal::CanvasSize { width, .. } = m {
+                        *width = step_dim(*width, delta);
+                    }
+                });
+            },
+            cx,
         ))
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("common.height"),
-            ui::num_field(
-                ui::NumField {
-                    id: "canvas-size-h",
-                    value: height as f32,
-                    suffix: " px",
-                    step: 10.0,
-                    focused: state.focused_field == Some("canvas-size-h"),
-                    buffer: state.field_buffer.clone(),
-                },
-                |ws, delta| {
-                    ws.update_modal(|m| {
-                        if let Modal::CanvasSize { height, .. } = m {
-                            *height = step_dim(*height, delta);
-                        }
-                    });
-                },
-                cx,
-            ),
+            ui::NumField {
+                id: "canvas-size-h",
+                value: height as f32,
+                suffix: " px",
+                step: 10.0,
+                focused: state.focused_field == Some("canvas-size-h"),
+                buffer: state.field_buffer.clone(),
+            },
+            |ws, delta| {
+                ws.update_modal(|m| {
+                    if let Modal::CanvasSize { height, .. } = m {
+                        *height = step_dim(*height, delta);
+                    }
+                });
+            },
+            cx,
         ))
         .child(
             FieldRow::new(t("dialog.size.anchor"))

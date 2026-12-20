@@ -119,6 +119,7 @@ pub struct TextInput {
     active: bool,
     caret_on: bool,
     multiline: bool,
+    label: Option<SharedString>,
     placeholder: Option<SharedString>,
     suffix: Option<SharedString>,
     align_end: bool,
@@ -145,6 +146,7 @@ impl TextInput {
             active: false,
             caret_on: true,
             multiline: false,
+            label: None,
             placeholder: None,
             suffix: None,
             align_end: false,
@@ -224,6 +226,12 @@ impl TextInput {
     pub fn placeholder(mut self, placeholder: impl Into<SharedString>) -> Self {
         let placeholder = placeholder.into();
         self.placeholder = (!placeholder.is_empty()).then_some(placeholder);
+        self
+    }
+
+    /// The localized name a screen reader should announce when editing.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
         self
     }
 
@@ -355,6 +363,10 @@ impl RenderOnce for TextInput {
         // The caller's own refinements win over the defaults above.
         el.style().refine(&self.style);
         let mut el = el.id(self.id);
+        let _label = self
+            .label
+            .or_else(|| self.tooltip.as_ref().map(|(s, _)| s.clone()))
+            .or_else(|| self.placeholder.clone());
         if let Some((label, hint)) = self.tooltip {
             el = el.tooltip(tip(label, hint));
         }
@@ -374,11 +386,7 @@ impl RenderOnce for TextInput {
             _ => None,
         }
         .filter(|range| !range.is_empty());
-        #[cfg(any(target_os = "macos", target_arch = "wasm32"))]
-        let native =
-            self.active && self.on_change.is_some() && crate::native_input::supported(_window);
-        #[cfg(not(any(target_os = "macos", target_arch = "wasm32")))]
-        let native = false;
+        let native = self.active && self.on_change.is_some() && crate::native_text_fields(_window);
 
         let run = StyledText::new(text.clone()).with_highlights(
             selection.clone().filter(|_| !native).map(|range| {
@@ -434,10 +442,11 @@ impl RenderOnce for TextInput {
         if native {
             // Measure the same run to keep growing paragraph boxes stable.
             // Only the system editor draws its contents and handles input.
-            #[cfg(any(target_os = "macos", target_arch = "wasm32"))]
+            #[cfg(any(target_os = "macos", target_os = "ios", target_arch = "wasm32"))]
             {
                 let field = crate::native_input::Field {
                     text: text.clone(),
+                    label: _label,
                     select_on_focus: self.select_on_focus,
                     selection: selection.unwrap_or_else(|| clamp(&text, cursor..cursor)),
                     placeholder: self.placeholder.clone(),

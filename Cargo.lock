@@ -7677,6 +7677,7 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "objc2-ui-kit",
  "raw-window-handle",
  "schist-i18n",
  "wasm-bindgen",

@@ -10,17 +10,26 @@ description = "Schist's widget kit: the chrome components the panels and dialogs
 schist-i18n.workspace = true
 gpui.workspace = true
 
-[target.'cfg(any(target_os = "macos", target_arch = "wasm32"))'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios", target_arch = "wasm32"))'.dependencies]
 futures.workspace = true
 
-[target.'cfg(target_os = "macos")'.dependencies]
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 raw-window-handle = "0.6"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = [
-    "std", "NSGeometry", "NSNotification", "NSRange", "NSString",
+    "std", "objc2-core-foundation", "NSGeometry", "NSNotification", "NSRange", "NSString",
 ] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+objc2-ui-kit = { version = "0.3", default-features = false, features = [
+    "std", "objc2-core-foundation", "NSText", "UIAccessibility", "UIColor", "UIControl",
+    "UIFont", "UIGeometry", "UIResponder", "UIScrollView", "UITextField", "UITextInput",
+    "UITextInputTraits", "UITextView", "UIView", "UIWindow",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = [
-    "std", "NSCell", "NSColor", "NSControl", "NSEvent", "NSFont", "NSResponder",
+    "std", "NSAccessibilityProtocols", "NSCell", "NSColor", "NSControl", "NSEvent", "NSFont", "NSResponder",
     "NSText", "NSTextField", "NSTextInputClient", "NSTextView", "NSView", "NSWindow",
 ] }
 

@@ -262,6 +262,7 @@ pub(super) fn new_document_dialog(
         .child(ui::field_row(
             t("common.name"),
             TextInput::new("new-doc-name", shown_name.clone())
+                .label(t("common.name"))
                 .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .cursor(state.field_cursor.min(shown_name.len()))
                 .selection(state.field_selection.clone())
@@ -308,68 +309,62 @@ pub(super) fn new_document_dialog(
                 cx,
             ),
         ))
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("common.width"),
-            ui::num_field(
-                ui::NumField {
-                    id: "new-doc-w",
-                    value: width as f32,
-                    suffix: " px",
-                    step: 10.0,
-                    focused: state.focused_field == Some("new-doc-w"),
-                    buffer: state.field_buffer.clone(),
-                },
-                |ws, delta| {
-                    ws.update_modal(|m| {
-                        if let Modal::NewDocument { width, .. } = m {
-                            *width = (*width as f32 + delta).clamp(1.0, 30000.0) as u32;
-                        }
-                    });
-                },
-                cx,
-            ),
+            ui::NumField {
+                id: "new-doc-w",
+                value: width as f32,
+                suffix: " px",
+                step: 10.0,
+                focused: state.focused_field == Some("new-doc-w"),
+                buffer: state.field_buffer.clone(),
+            },
+            |ws, delta| {
+                ws.update_modal(|m| {
+                    if let Modal::NewDocument { width, .. } = m {
+                        *width = (*width as f32 + delta).clamp(1.0, 30000.0) as u32;
+                    }
+                });
+            },
+            cx,
         ))
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("common.height"),
-            ui::num_field(
-                ui::NumField {
-                    id: "new-doc-h",
-                    value: height as f32,
-                    suffix: " px",
-                    step: 10.0,
-                    focused: state.focused_field == Some("new-doc-h"),
-                    buffer: state.field_buffer.clone(),
-                },
-                |ws, delta| {
-                    ws.update_modal(|m| {
-                        if let Modal::NewDocument { height, .. } = m {
-                            *height = (*height as f32 + delta).clamp(1.0, 30000.0) as u32;
-                        }
-                    });
-                },
-                cx,
-            ),
+            ui::NumField {
+                id: "new-doc-h",
+                value: height as f32,
+                suffix: " px",
+                step: 10.0,
+                focused: state.focused_field == Some("new-doc-h"),
+                buffer: state.field_buffer.clone(),
+            },
+            |ws, delta| {
+                ws.update_modal(|m| {
+                    if let Modal::NewDocument { height, .. } = m {
+                        *height = (*height as f32 + delta).clamp(1.0, 30000.0) as u32;
+                    }
+                });
+            },
+            cx,
         ))
-        .child(ui::field_row(
+        .child(ui::num_field_row(
             t("common.resolution"),
-            ui::num_field(
-                ui::NumField {
-                    id: "new-doc-dpi",
-                    value: resolution,
-                    suffix: " ppi",
-                    step: 1.0,
-                    focused: state.focused_field == Some("new-doc-dpi"),
-                    buffer: state.field_buffer.clone(),
-                },
-                |ws, delta| {
-                    ws.update_modal(|m| {
-                        if let Modal::NewDocument { resolution, .. } = m {
-                            *resolution = (*resolution + delta).max(1.0);
-                        }
-                    });
-                },
-                cx,
-            ),
+            ui::NumField {
+                id: "new-doc-dpi",
+                value: resolution,
+                suffix: " ppi",
+                step: 1.0,
+                focused: state.focused_field == Some("new-doc-dpi"),
+                buffer: state.field_buffer.clone(),
+            },
+            |ws, delta| {
+                ws.update_modal(|m| {
+                    if let Modal::NewDocument { resolution, .. } = m {
+                        *resolution = (*resolution + delta).max(1.0);
+                    }
+                });
+            },
+            cx,
         ))
         .child(ui::field_row(
             t("common.color_mode"),

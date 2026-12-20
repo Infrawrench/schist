@@ -613,20 +613,18 @@ fn components(
                 // HSB above, RGB below, with a gap between the groups the
                 // way Photoshop separates its columns.
                 .when(i == 3, |d| d.mt_2())
-                .child(ui::field_row(
+                .child(ui::num_field_row(
                     spec.label,
-                    ui::num_field(
-                        ui::NumField {
-                            id,
-                            value: spec.value,
-                            suffix: spec.suffix,
-                            step: spec.step,
-                            focused: focused == Some(id),
-                            buffer: buffer.to_string(),
-                        },
-                        move |ws, delta| ws.nudge_color_component(id, delta),
-                        cx,
-                    ),
+                    ui::NumField {
+                        id,
+                        value: spec.value,
+                        suffix: spec.suffix,
+                        step: spec.step,
+                        focused: focused == Some(id),
+                        buffer: buffer.to_string(),
+                    },
+                    move |ws, delta| ws.nudge_color_component(id, delta),
+                    cx,
                 )),
         );
     }

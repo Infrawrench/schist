@@ -97,6 +97,7 @@ pub(super) fn actions_dialog(
         body = body.child(ui::field_row(
             t("common.name"),
             TextInput::new("recorded-action-name", shown.clone())
+                .label(t("common.name"))
                 .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .cursor(if focused {
                     state.field_cursor.min(shown.len())
@@ -301,6 +302,7 @@ pub(super) fn actions_dialog(
                     body = body.child(ui::field_row(
                         t("menu.layer"),
                         TextInput::new("recorded-action-layer", shown.clone())
+                            .label(t("menu.layer"))
                             .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                             .cursor(if focused {
                                 state.field_cursor.min(shown.len())

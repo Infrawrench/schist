@@ -6,9 +6,9 @@ use objc2::rc::Retained;
 use objc2::runtime::{ProtocolObject, Sel};
 use objc2::{define_class, msg_send, sel, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
-    NSColor, NSControl, NSControlTextEditingDelegate, NSEvent, NSEventModifierFlags, NSFont,
-    NSText, NSTextAlignment, NSTextDelegate, NSTextField, NSTextFieldDelegate, NSTextInputClient,
-    NSTextView, NSTextViewDelegate, NSView,
+    NSAccessibility, NSColor, NSControl, NSControlTextEditingDelegate, NSEvent,
+    NSEventModifierFlags, NSFont, NSText, NSTextAlignment, NSTextDelegate, NSTextField,
+    NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSView,
 };
 use objc2_foundation::{
     NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRange, NSRect, NSSize, NSString,
@@ -224,6 +224,11 @@ impl Control {
             unsafe { view.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
             Editor::Line(view)
         };
+        if let Some(label) = &field.label {
+            editor
+                .view()
+                .setAccessibilityLabel(Some(&NSString::from_str(label)));
+        }
         clip.addSubview(editor.view());
         host.addSubview(&clip);
         let target = editor.clone();

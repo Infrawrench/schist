@@ -1923,8 +1923,9 @@ pub(crate) fn dialog(
             committed.clone()
         };
         body = body.child(ui::field_row(
-            label,
+            label.clone(),
             TextInput::new(key, shown)
+                .label(label)
                 .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .cursor(ws.field_cursor)
                 .selection(ws.field_selection())

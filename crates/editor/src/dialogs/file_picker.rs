@@ -156,6 +156,7 @@ pub(super) fn file_picker(
         body = body.child(ui::field_row(
             t("common.name"),
             TextInput::new(NAME_FIELD, shown.clone())
+                .label(t("common.name"))
                 .on_change(cx.listener(crate::workspace::Workspace::field_changed))
                 .cursor(if focused {
                     state.field_cursor.min(shown.len())

@@ -20,6 +20,7 @@ use gpui::{
 pub struct NumberField {
     id: ElementId,
     text: String,
+    label: Option<SharedString>,
     suffix: Option<SharedString>,
     focused: bool,
     style: StyleRefinement,
@@ -34,6 +35,7 @@ impl NumberField {
         NumberField {
             id: id.into(),
             text: text.into(),
+            label: None,
             suffix: None,
             focused: false,
             style: StyleRefinement::default(),
@@ -42,6 +44,12 @@ impl NumberField {
             on_decrement: None,
             on_increment: None,
         }
+    }
+
+    /// The adjacent label announced by the platform editor.
+    pub fn label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
     }
 
     /// The unit after the number: "px", "%".
@@ -105,6 +113,7 @@ impl RenderOnce for NumberField {
             .active(self.focused)
             .select_on_focus()
             .when_some(self.on_change, |f, h| f.on_change(h))
+            .when_some(self.label, TextInput::label)
             .when_some(self.suffix, TextInput::suffix)
             .when_some(self.on_focus, |f, h| f.on_focus(h))
             .w(px(62.0))

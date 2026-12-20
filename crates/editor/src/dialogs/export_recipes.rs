@@ -8,6 +8,7 @@ use schist_i18n::tf;
 
 fn field(
     state: &DialogState,
+    label: &'static str,
     id: &'static str,
     value: String,
     cx: &mut Context<Workspace>,
@@ -18,7 +19,8 @@ fn field(
     } else {
         value.clone()
     };
-    TextInput::new(id, shown.clone())
+    let control = TextInput::new(id, shown.clone())
+        .label(label)
         .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .cursor(if focused {
             state.field_cursor.min(shown.len())
@@ -43,7 +45,8 @@ fn field(
         .on_select_to(cx.listener(move |ws, offset: &usize, _w, cx| {
             ws.drag_field(id, *offset);
             cx.notify();
-        }))
+        }));
+    ui::field_row(label, control)
 }
 fn edit(ws: &mut Workspace, f: impl FnOnce(&mut Editor)) {
     ws.commit_focused_field();
@@ -107,9 +110,12 @@ pub(super) fn export_recipes_dialog(
                 cx,
             ),
         ))
-        .child(ui::field_row(
+        .child(field(
+            state,
             t("common.name"),
-            field(state, "recipe-name", editor.draft.name.clone(), cx),
+            "recipe-name",
+            editor.draft.name.clone(),
+            cx,
         ))
         .child(ui::field_row(
             t("export_recipes.source"),
@@ -139,14 +145,12 @@ pub(super) fn export_recipes_dialog(
     #[cfg(not(target_arch = "wasm32"))]
     if editor.cloud_assets.is_empty() {
         body = body
-            .child(ui::field_row(
+            .child(field(
+                state,
                 t("export_recipes.destination"),
-                field(
-                    state,
-                    "recipe-destination",
-                    editor.draft.destination.to_string_lossy().into_owned(),
-                    cx,
-                ),
+                "recipe-destination",
+                editor.draft.destination.to_string_lossy().into_owned(),
+                cx,
             ))
             .child(ui::button(
                 t("export_recipes.choose_folder"),
@@ -274,18 +278,24 @@ pub(super) fn export_recipes_dialog(
                 cx,
             ),
         ))
-        .child(ui::field_row(
+        .child(field(
+            state,
             t("export_recipes.max_edge"),
-            field(state, "recipe-max-edge", output.max_edge.to_string(), cx),
+            "recipe-max-edge",
+            output.max_edge.to_string(),
+            cx,
         ))
         .child(
             div()
                 .text_size(px(11.0))
                 .child(t("export_recipes.size_note")),
         )
-        .child(ui::field_row(
+        .child(field(
+            state,
             t("export_recipes.filename"),
-            field(state, "recipe-template", output.template.clone(), cx),
+            "recipe-template",
+            output.template.clone(),
+            cx,
         ))
         .child(
             div()
@@ -402,9 +412,12 @@ fn export_finishing_dialog(
     let mut body = div().flex().flex_col().gap_2();
     match category {
         FinishingCategory::Watermark => {
-            body = body.child(ui::field_row(
+            body = body.child(field(
+                state,
                 t("export_finishing.watermark"),
-                field(state, "recipe-watermark", output.finishing.text.clone(), cx),
+                "recipe-watermark",
+                output.finishing.text.clone(),
+                cx,
             ));
             for (id, label, value, min, max) in [
                 (
@@ -605,14 +618,12 @@ fn export_finishing_dialog(
                 ),
             ));
             if output.finishing.retain_copyright {
-                body = body.child(ui::field_row(
+                body = body.child(field(
+                    state,
                     t("metadata.copyright"),
-                    field(
-                        state,
-                        "recipe-copyright",
-                        output.finishing.copyright.clone(),
-                        cx,
-                    ),
+                    "recipe-copyright",
+                    output.finishing.copyright.clone(),
+                    cx,
                 ));
             }
         }

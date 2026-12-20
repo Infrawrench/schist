@@ -159,7 +159,7 @@ pub fn button(
         .on_click(cx.listener(move |ws, _e, window, cx| on_click(ws, window, cx)))
 }
 
-/// Everything a [`num_field`] needs to draw itself.
+/// Everything a [`num_field_row`] needs to draw itself.
 ///
 /// State is passed in rather than read from the entity: these render
 /// *during* `Workspace::render`, where reading the entity panics on the
@@ -174,7 +174,8 @@ pub struct NumField {
 }
 
 /// A numeric field: click to focus and type digits, or use the ± buttons.
-pub fn num_field(
+pub fn num_field_row(
+    label: &'static str,
     field: NumField,
     on_change: impl Fn(&mut Workspace, f32) + Clone + 'static,
     cx: &mut Context<Workspace>,
@@ -195,7 +196,8 @@ pub fn num_field(
     let shown = if focused { buffer } else { committed.clone() };
     let dec = on_change.clone();
     let inc = on_change;
-    NumberField::new(id, shown)
+    let number = NumberField::new(id, shown)
+        .label(label)
         .on_change(cx.listener(crate::workspace::Workspace::field_changed))
         .suffix(suffix)
         .focused(focused)
@@ -210,7 +212,8 @@ pub fn num_field(
         .on_increment(cx.listener(move |ws, _e, _w, cx| {
             inc(ws, step);
             cx.notify();
-        }))
+        }));
+    field_row(label, number)
 }
 
 /// A checkbox with a label to its right, keyed by that label.

@@ -199,6 +199,7 @@ fn row(
     }))
     .on_release(cx.listener(|ws, _, _, cx| ws.finish_photo_value(cx)));
     let number = TextInput::new(id, shown)
+        .label(label)
         .active(focused)
         .select_on_focus()
         .align_end()
