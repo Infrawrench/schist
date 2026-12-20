@@ -278,6 +278,15 @@ impl Workspace {
         {
             self.commit_focused_field();
         }
+        if let (Some(doc), Some(tool)) = (
+            self.doc.as_mut(),
+            self.registry.tool_mut(self.editor.active_tool),
+        ) {
+            tool.on_document_leave(&mut ToolCtx {
+                doc,
+                state: &mut self.editor,
+            });
+        }
         self.restore_gallery_tool();
         self.pointer_down = false;
     }
@@ -954,6 +963,14 @@ impl Workspace {
                 super::design_graphics::Destination::Page(self.design.current_page()),
                 cx,
             );
+            return;
+        }
+        if path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            ["glb", "obj", "stl"]
+                .iter()
+                .any(|format| e.eq_ignore_ascii_case(format))
+        }) {
+            self.place_model3d(path, cx);
             return;
         }
         self.status = tf!(

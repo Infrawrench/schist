@@ -123,6 +123,8 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
     let body = match modal {
         Modal::PhotoLocation => crate::panels::photo::location::dialog(ws, cx).into_any_element(),
         Modal::Support => support::dialog(cx).into_any_element(),
+        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+        Modal::ImageTo3d => crate::workspace::model3d::dialog(ws, cx),
         Modal::ExportLut { size, camera_raw } => {
             adjust::export_lut_dialog(ws, size, camera_raw, cx).into_any_element()
         }

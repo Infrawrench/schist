@@ -14,6 +14,7 @@ pub use openexr::ExrCodec;
 mod archive;
 pub mod kra;
 mod layered;
+mod model3d;
 pub mod openexr;
 pub mod ora;
 mod pdn;
@@ -445,6 +446,9 @@ impl PluginManifest for CommonCodecsPlugin {
     }
 
     fn register(&self, registry: &mut PluginRegistry) {
+        for format in ["glb", "obj", "stl"] {
+            registry.register_codec(Box::new(model3d::ModelCodec(format)));
+        }
         registry.register_codec(Box::new(PngCodec));
         registry.register_codec(Box::new(JpegCodec));
         registry.register_codec(Box::new(WebPCodec));
