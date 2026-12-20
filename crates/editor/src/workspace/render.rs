@@ -198,7 +198,7 @@ impl Workspace {
             job.backdrop = Some((bounds, gpui::rgb(self.canvas_surround()).into()));
             job.tiles.push(quad);
         }
-
+        // End the temporary edit before any overlays inspect the document.
         if let Some((restore, doc)) = restore.zip(self.doc.as_mut()) {
             restore.finish(doc);
         }
