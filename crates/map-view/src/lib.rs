@@ -11,8 +11,9 @@
 
 use gpui::{point, px, size, Bounds, Context, Pixels, Point, RenderImage};
 use rustc_hash::FxHashMap;
-use std::io::Read as _;
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::{io::Read as _, path::PathBuf};
 
 // The boundary type and everything that does geometry with it live in
 // `schist-gallery`, shared with the headless server; this file is the
@@ -104,6 +105,7 @@ fn zoom_for(bounds: &GeoBounds) -> i32 {
 
 /// Where fetched tiles are cached between runs. Roads change on the
 /// timescale of construction; no expiry is fine.
+#[cfg(not(target_arch = "wasm32"))]
 fn tile_cache_path(zoom: i32, x: i64, y: i64) -> Option<PathBuf> {
     Some(
         schist_gallery::state_dir()?
@@ -133,6 +135,7 @@ fn with_gutter(img: image::RgbaImage) -> image::RgbaImage {
 }
 
 /// One tile, from the disk cache or the network. Blocking.
+#[cfg(not(target_arch = "wasm32"))]
 fn fetch_tile(zoom: i32, x: i64, y: i64) -> Option<image::RgbaImage> {
     let n = 1i64 << zoom;
     if x < 0 || y < 0 || x >= n || y >= n {
@@ -140,8 +143,8 @@ fn fetch_tile(zoom: i32, x: i64, y: i64) -> Option<image::RgbaImage> {
     }
     let cache = tile_cache_path(zoom, x, y);
     if let Some(bytes) = cache.as_ref().and_then(|p| std::fs::read(p).ok()) {
-        if let Ok(img) = image::load_from_memory(&bytes) {
-            return Some(img.into_rgba8());
+        if let Some(img) = decode_tile(&bytes) {
+            return Some(img);
         }
     }
     let url = format!("https://tile.openstreetmap.org/{zoom}/{x}/{y}.png");
@@ -161,7 +164,7 @@ fn fetch_tile(zoom: i32, x: i64, y: i64) -> Option<image::RgbaImage> {
         .take(4 << 20)
         .read_to_end(&mut bytes)
         .ok()?;
-    let img = image::load_from_memory(&bytes).ok()?.into_rgba8();
+    let img = decode_tile(&bytes)?;
     if let Some(path) = cache {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -169,6 +172,47 @@ fn fetch_tile(zoom: i32, x: i64, y: i64) -> Option<image::RgbaImage> {
         let _ = std::fs::write(path, &bytes);
     }
     Some(img)
+}
+
+/// The browser owns its HTTP cache, networking and user agent. Fetch
+/// only tiles needed by the visible map, just like the desktop viewer.
+#[cfg(target_arch = "wasm32")]
+async fn fetch_tile(zoom: i32, x: i64, y: i64) -> Option<image::RgbaImage> {
+    use wasm_bindgen::JsCast as _;
+    use wasm_bindgen_futures::JsFuture;
+    let url = format!("https://tile.openstreetmap.org/{zoom}/{x}/{y}.png");
+    let response: web_sys::Response = JsFuture::from(web_sys::window()?.fetch_with_str(&url))
+        .await
+        .ok()?
+        .dyn_into()
+        .ok()?;
+    if !response.ok() {
+        return None;
+    }
+    let buffer = JsFuture::from(response.array_buffer().ok()?).await.ok()?;
+    let bytes = js_sys::Uint8Array::new(&buffer);
+    if bytes.length() > 4 << 20 {
+        return None;
+    }
+    decode_tile(&bytes.to_vec())
+}
+
+fn decode_tile(bytes: &[u8]) -> Option<image::RgbaImage> {
+    // A tile is a fixed-size PNG. Check the dimensions before allocating
+    // a pixel buffer, including for a corrupted disk cache entry.
+    let reader =
+        image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
+    if reader.into_dimensions().ok()? != (TILE as u32, TILE as u32) {
+        return None;
+    }
+    image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
+        .ok()
+        .map(|img| img.into_rgba8())
+}
+
+fn render_tile(img: image::RgbaImage) -> Option<Arc<RenderImage>> {
+    let padded = with_gutter(img);
+    rgba_to_render_image(padded.width(), padded.height(), padded.into_raw())
 }
 
 enum MapTile {
@@ -457,7 +501,20 @@ impl MapState {
         self.zoom_step(step, at);
     }
 
-    /// Jump to a preset: frame its box and make it the boundary.
+    /// Replace the current photo marker. Reusing the camera must not
+    /// carry a previous drag, zoom gesture or pin into the next photo.
+    pub fn show_photo(&mut self, fix: Option<(f64, f64)>, zoom: i32) {
+        self.end_drag();
+        self.clear_selection();
+        self.markers.clear();
+        self.tiles
+            .retain(|_, tile| !matches!(tile, MapTile::Failed));
+        if let Some((lat, lon)) = fix.filter(|(lat, lon)| valid_position(*lat, *lon)) {
+            self.markers.push((lat, lon));
+            self.look_at(lat, lon, zoom);
+        }
+    }
+
     /// Centre on a point at a zoom: what the info panel does for the
     /// spot a photo was taken. Street scale is 15; a city is 11.
     pub fn look_at(&mut self, lat: f64, lon: f64, zoom: i32) {
@@ -467,6 +524,7 @@ impl MapState {
         self.scroll_debt = 0.0;
     }
 
+    /// Jump to a preset: frame its box and make it the boundary.
     pub fn jump_to(&mut self, name: &str, bounds: GeoBounds) {
         self.center = bounds.center();
         self.zoom = zoom_for(&bounds);
@@ -543,6 +601,7 @@ pub fn cluster_markers(points: &[(usize, f32, f32)]) -> Vec<Vec<(usize, f32, f32
 }
 
 /// Everything one frame of the map paints.
+#[derive(Default)]
 pub struct MapPaint {
     pub tiles: Vec<(Bounds<Pixels>, Arc<RenderImage>)>,
     /// Tiles not here yet: painted as flat sea-grey.
@@ -562,6 +621,8 @@ pub enum MapSlot {
     Gallery,
     World,
     Info,
+    /// Enlarged photo map, independent of the inspector’s pan and zoom.
+    Detail,
     /// The GPX geotagging preview: the track and where each photo lands.
     Geotag,
 }
@@ -669,15 +730,22 @@ impl MapState {
                 this.update(cx, |ws, _| access(ws).ticker = false).ok();
                 return;
             }
+            #[cfg(target_arch = "wasm32")]
+            let results = {
+                let mut results = Vec::with_capacity(batch.len());
+                for (z, x, y) in batch {
+                    results.push(((z, x, y), fetch_tile(z, x, y).await.and_then(render_tile)));
+                }
+                results
+            };
+            #[cfg(not(target_arch = "wasm32"))]
             let results = cx
                 .background_executor()
                 .spawn(async move {
                     batch
                         .into_iter()
                         .map(|(z, x, y)| {
-                            let img = fetch_tile(z, x, y).map(with_gutter).and_then(|img| {
-                                rgba_to_render_image(img.width(), img.height(), img.into_raw())
-                            });
+                            let img = fetch_tile(z, x, y).and_then(render_tile);
                             ((z, x, y), img)
                         })
                         .collect::<Vec<_>>()
@@ -714,6 +782,36 @@ fn rgba_to_render_image(width: u32, height: u32, mut rgba: Vec<u8>) -> Option<Ar
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanding_a_photo_map_recentres_on_the_fix_and_preserves_the_sidebar() {
+        let fix = (48.8582, 2.2945);
+        let mut sidebar = MapState::default();
+        sidebar.show_photo(Some(fix), 14);
+        sidebar.set_viewport(
+            Bounds::new(point(px(16.), px(25.)), size(px(240.), px(140.))),
+            2.,
+        );
+        assert_eq!(sidebar.window_at(fix.0, fix.1), (136., 95.));
+        assert!(sidebar.wheel(300., (136., 95.)));
+        let zoom = sidebar.zoom;
+        sidebar.begin_drag((137., 94.), false);
+        sidebar.drag_to((197., 104.));
+        let mut detail = MapState::default();
+        detail.show_photo(Some(fix), 16);
+        assert_ne!(sidebar.center, detail.center);
+        assert_eq!(sidebar.zoom, zoom);
+        assert_eq!(detail.center, fix);
+        assert_eq!(detail.markers, [fix]);
+        assert_eq!(detail.zoom, 16);
+        sidebar.show_photo(Some((-33.86, 151.21)), 14);
+        assert!(sidebar.drag.is_none());
+        assert_eq!(sidebar.markers, [(-33.86, 151.21)]);
+        for invalid in [None, Some((0., 0.)), Some((f64::NAN, 2.)), Some((0., 200.))] {
+            sidebar.show_photo(invalid, 14);
+            assert!(sidebar.markers.is_empty());
+        }
+    }
 
     #[test]
     fn world_overview_shows_all_regions_without_bars_or_cropping() {

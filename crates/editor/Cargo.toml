@@ -13,6 +13,7 @@ sha2 = "0.10"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [dependencies]
+schist-map-view.workspace = true
 schist-filters-core.workspace = true
 schist-photo-merge.workspace = true
 schist-i18n.workspace = true
@@ -74,7 +75,6 @@ ureq = { version = "3", default-features = false, features = [
 schist-preview.workspace = true
 schist-video.workspace = true
 schist-camera-sync.workspace = true
-schist-map-view.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows", target_os = "ios", target_os = "android"))'.dependencies]
 schist-tethered.workspace = true

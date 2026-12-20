@@ -879,10 +879,17 @@ impl Workspace {
             .library
             .edit_backings
             .get(&id)
-            .cloned()
+            .map(|original| schist_gallery::variants::capture(original))
             .or_else(|| doc.path.clone());
         #[cfg(not(target_arch = "wasm32"))]
         let summary = source.as_deref().and_then(schist_gallery::exif_summary);
+        #[cfg(not(target_arch = "wasm32"))]
+        let location = source
+            .as_deref()
+            .and_then(|path| schist_gallery::xmp::read(path).ok())
+            .and_then(|metadata| metadata.gps);
+        #[cfg(target_arch = "wasm32")]
+        let location = None;
         // The web build has no file system: its opened files live in
         // memory under invented paths, so read the bytes back from there.
         #[cfg(target_arch = "wasm32")]
@@ -891,16 +898,18 @@ impl Workspace {
             .as_deref()
             .and_then(|path| crate::web::read_file(path).ok())
             .and_then(|bytes| schist_gallery::exif_summary_bytes(&bytes));
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            // The info map opens on the spot, at street scale.
-            let map = &mut self.info_map;
-            map.markers.clear();
-            if let Some((lat, lon)) = summary.as_ref().and_then(|s| s.gps) {
-                map.markers.push((lat, lon));
-                map.look_at(lat, lon, 15);
-            }
-        }
+        let remote = self.cloud.docs.get(&id).map(|doc| &doc.asset);
+        let location = remote
+            .map(|asset| asset.location.as_ref().map(|p| (p.latitude, p.longitude)))
+            .or(location);
+        let summary = library_geo::with_location(summary, location);
+        let fix = summary.as_ref().and_then(|s| s.gps);
+        self.info_map.show_photo(fix, 14);
+        self.photo_view.place = fix.and_then(|(lat, lon)| {
+            remote
+                .and_then(|asset| asset.place_name.clone())
+                .or_else(|| schist_gallery::nearest_city(lat, lon))
+        });
         self.exif = Some((id, summary));
         self.side_tab = None;
     }

@@ -109,7 +109,6 @@ mod library;
 mod library_culling;
 #[cfg(not(target_arch = "wasm32"))]
 mod library_duplicates;
-#[cfg(not(target_arch = "wasm32"))]
 mod library_geo;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod library_geotag;
@@ -180,16 +179,13 @@ pub(crate) use view_overlays::{
 };
 pub use workspace_presets::WorkspaceEdit;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) use library_geo::MapSlot;
+pub(crate) use library_geo::{map_element, MapSlot};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use library_people_view::person_name_dialog;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use library_slideshow::slideshow_dialog;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use library_smart::smart_album_dialog;
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) use library_view::map_element;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use library_view::{
     bucket_name_dialog, camera_import_dialog, camera_import_failed_dialog,
@@ -448,7 +444,6 @@ pub struct Workspace {
     /// otherwise). `None` inside means the file has none.
     pub exif: Option<(schist_core::DocumentId, Option<schist_gallery::ExifSummary>)>,
     /// The info panel's map, showing where the photo was taken.
-    #[cfg(not(target_arch = "wasm32"))]
     pub info_map: library_geo::MapState,
     /// The info panel's EXIF rows scroll on their own; the thumb
     /// beside them reads this.
@@ -1470,6 +1465,8 @@ pub enum Modal {
     /// The gallery's map filter: the navigable map, a drawn boundary,
     /// and Apply — the grid then shows only photos taken inside it.
     MapFilter,
+    /// Full-size map opened from the photo inspector.
+    PhotoLocation,
     /// The gallery's offer to install the two Search models, with the
     /// licences to agree to first. Desktop-only, like the gallery.
     SearchModels,
@@ -1800,7 +1797,6 @@ impl Workspace {
             side_tab: None,
             layers_tab: LayersTab::Layers,
             exif: None,
-            #[cfg(not(target_arch = "wasm32"))]
             info_map: library_geo::MapState::default(),
             info_scroll: gpui::ScrollHandle::new(),
             focused_field: None,

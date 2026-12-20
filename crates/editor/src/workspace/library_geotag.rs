@@ -582,7 +582,7 @@ pub(crate) fn dialog(
                     cx,
                 )),
         )
-        .child(super::library_view::map_element(
+        .child(super::map_element(
             ws,
             super::library_geo::MapSlot::Geotag,
             300.0,

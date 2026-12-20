@@ -8,11 +8,6 @@ use schist_i18n::{t, tf};
 
 /// The tallest the EXIF rows get before they scroll: about three rows.
 const INFO_ROWS_MAX_H: f32 = 88.0;
-/// The side panel is 260 px wide with 8 px of padding each side; the
-/// map spans that.
-#[cfg(not(target_arch = "wasm32"))]
-const SIDE_PANEL_CONTENT_W: f32 = 260.0 - 16.0;
-
 /// The top dock: Character while using Type, Info for files with EXIF,
 /// and Color. Type's detailed controls stay here instead of wrapping the
 /// options bar onto the canvas.
@@ -213,17 +208,6 @@ pub(super) fn info_panel(
     if let Some(software) = &exif.software {
         rows.push(row(t("panel.info.software"), software.clone()).into_any_element());
     }
-    if let Some((lat, lon)) = exif.gps {
-        let place = schist_gallery::nearest_city(lat, lon);
-        let mut text = match place {
-            Some(place) => format!("{place} \u{b7} {lat:.4}, {lon:.4}"),
-            None => format!("{lat:.4}, {lon:.4}"),
-        };
-        if let Some(alt) = exif.altitude_m {
-            text.push_str(&format!(" \u{b7} {alt:.0} m"));
-        }
-        rows.push(row(t("panel.info.where"), text).into_any_element());
-    }
     // The rows are their own scrolling region, bounded so the map
     // beneath stays put whatever a camera wrote (some write a lot).
     let panel = div().flex().flex_col().p_2().gap_1().child(
@@ -242,24 +226,8 @@ pub(super) fn info_panel(
             )
             .children(rows_thumb(&ws.info_scroll)),
     );
-    #[cfg(not(target_arch = "wasm32"))]
-    let panel = if exif.gps.is_some() {
-        // The map, with the blip on it, at 16:9 across the panel's
-        // content width. Wheel to zoom, drag to pan; it opens on the
-        // spot at street scale.
-        let map_h = (SIDE_PANEL_CONTENT_W * 9.0 / 16.0).round();
-        panel.child(div().pt_1().child(crate::workspace::map_element(
-            ws,
-            crate::workspace::MapSlot::Info,
-            map_h,
-            cx,
-        )))
-    } else {
-        panel
-    };
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (ws, cx);
-    }
-    panel
+    // Photo Development puts the same map at the end of each tab.
+    panel.when(!ws.photo_workspace(), |panel| {
+        panel.children(super::photo::location::sidebar(ws, cx))
+    })
 }

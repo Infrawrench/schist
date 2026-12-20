@@ -278,6 +278,19 @@ impl Workspace {
                 if ws.library.metadata_generation != generation {
                     return;
                 }
+                // Refresh the active inspector when a metadata edit
+                // changes the capture behind an already open sidecar.
+                if let Some((id, _)) = &ws.exif {
+                    if let Some(source) = ws.library.edit_backings.get(id) {
+                        let capture = schist_gallery::variants::capture(source);
+                        if rows
+                            .iter()
+                            .any(|(path, _, _)| schist_gallery::variants::capture(path) == capture)
+                        {
+                            ws.exif = None;
+                        }
+                    }
+                }
                 ws.library.apply_metadata_rows(rows);
                 ws.library.save_index_snapshot();
                 if !ws.library.search.text.trim().is_empty() {

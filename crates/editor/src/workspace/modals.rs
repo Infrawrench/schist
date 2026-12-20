@@ -1072,6 +1072,7 @@ impl Workspace {
             | Modal::NewFilePicker { .. }
             | Modal::FilePicker
             | Modal::MapFilter
+            | Modal::PhotoLocation
             | Modal::SearchModels
             | Modal::SmartAlbum { .. }
             | Modal::Slideshow { .. }

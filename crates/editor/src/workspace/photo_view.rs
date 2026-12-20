@@ -49,6 +49,8 @@ pub(crate) struct PhotoView {
     pub histogram: Option<(gpui::ImageId, Arc<[[f32; 128]; 3]>)>,
     pub sections: FxHashSet<&'static str>,
     pub scroll: gpui::ScrollHandle,
+    pub detail_map: schist_map_view::MapState,
+    pub place: Option<String>,
     pub reveal_selection: bool,
     /// Tool controls stay out of the initial photo layout until a tool is chosen.
     pub tool_options: bool,

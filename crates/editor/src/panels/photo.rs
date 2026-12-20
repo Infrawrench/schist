@@ -10,6 +10,7 @@ mod adjust;
 mod browser;
 mod controls;
 mod histogram;
+pub(crate) mod location;
 
 pub(crate) fn workspace(
     ws: &mut Workspace,
@@ -68,6 +69,7 @@ pub(crate) fn workspace(
 }
 
 fn inspector(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<gpui::Div> {
+    ws.refresh_exif();
     let active = ws.photo_layout().inspector;
     let tabs = [
         (PhotoInspector::Library, "common.photos"),
@@ -144,7 +146,8 @@ fn inspector(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::Stateful<
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .child(body),
+                .child(body)
+                .children(location::sidebar(ws, cx)),
         )
 }
 

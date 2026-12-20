@@ -41,6 +41,8 @@ icons!(
     "photo-prev",
     "photo-next",
     "photo-fit",
+    "photo-pin",
+    "photo-expand",
     "lock",
     "unlock",
     "link",

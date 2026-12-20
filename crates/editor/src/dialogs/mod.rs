@@ -121,6 +121,7 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
     // action while it builds, so Enter can fire it.
     ui::reset_default_action();
     let body = match modal {
+        Modal::PhotoLocation => crate::panels::photo::location::dialog(ws, cx).into_any_element(),
         Modal::Support => support::dialog(cx).into_any_element(),
         Modal::ExportLut { size, camera_raw } => {
             adjust::export_lut_dialog(ws, size, camera_raw, cx).into_any_element()
