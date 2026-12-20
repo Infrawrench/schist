@@ -321,6 +321,50 @@ struct SearchSnapshot {
     positions: Arc<Vec<(PathBuf, (f64, f64))>>,
 }
 
+/// Only follow an upload of the watched folder being browsed. A drop of
+/// loose files or an upload from a different folder is background work.
+pub(super) struct FolderUpload {
+    pub id: schist_cloud::Uuid,
+    root: PathBuf,
+    filter: Option<PathBuf>,
+    selection: Vec<PathBuf>,
+}
+
+impl FolderUpload {
+    pub(super) fn start(
+        id: schist_cloud::Uuid,
+        paths: &[PathBuf],
+        library: &Library,
+    ) -> Option<Self> {
+        let [root] = paths else { return None };
+        if !library.browsing_library()
+            || !library.folders.contains(root)
+            || library.folder_filter.as_ref().is_some_and(|f| f != root)
+        {
+            return None;
+        }
+        Some(Self {
+            id,
+            root: root.clone(),
+            filter: library.folder_filter.clone(),
+            selection: library.selected.clone(),
+        })
+    }
+
+    pub(super) fn should_follow(
+        &self,
+        library: &Library,
+        summary: &schist_cloud_transfer::UploadSummary,
+    ) -> bool {
+        summary.skipped.is_empty()
+            && (summary.uploaded > 0 || summary.existing > 0)
+            && library.browsing_library()
+            && library.folders.contains(&self.root)
+            && self.filter == library.folder_filter
+            && self.selection == library.selected
+    }
+}
+
 pub struct Library {
     pub(super) similar: super::library_similar::SimilarReview,
     /// The GPX geotagging session: loaded tracks, capture times and the map.
@@ -350,6 +394,8 @@ pub struct Library {
     pub open: bool,
     /// The watched folder roots, persisted.
     pub folders: Vec<PathBuf>,
+    /// Remember the cloud gallery only for the account it belongs to.
+    cloud_home: Option<String>,
     /// Recently opened files, newest first, persisted.
     pub recents: Vec<PathBuf>,
     pub video_editor: Option<PathBuf>,
@@ -642,6 +688,7 @@ impl Library {
             tethered: Default::default(),
             open: false,
             folders,
+            cloud_home: file.cloud_home,
             recents: file.recents,
             video_editor: file.video_editor,
             #[cfg(not(target_arch = "wasm32"))]
@@ -790,6 +837,7 @@ impl Library {
         let file = LibraryFile {
             culling: self.culling.clone(),
             folders: self.folders.clone(),
+            cloud_home: self.cloud_home.clone(),
             recents: self.recents.clone(),
             video_editor: self.video_editor.clone(),
             thumb_px: Some(self.thumb_px),
@@ -1300,8 +1348,7 @@ impl Library {
             .count()
     }
 
-    /// A restored login may choose the gallery source, never open the gallery
-    /// over a document, a local album, or an import already in progress.
+    /// Never navigate over a document, an album or work in progress.
     pub(super) fn browsing_library(&self) -> bool {
         self.open
             && self.bucket_filter.is_none()
@@ -1318,6 +1365,15 @@ impl Library {
             && self.culling_filter == Default::default()
             && !self.search.active
             && self.search.text.is_empty()
+    }
+
+    fn defaults_to_cloud(&self, account: Option<&str>) -> bool {
+        self.browsing_library()
+            && self.folder_filter.is_none()
+            && (self.folders.is_empty()
+                || (self.selected.is_empty()
+                    && account.is_some()
+                    && self.cloud_home.as_deref() == account))
     }
 
     /// Whether the gallery's spatial and culling filters let a photo through.
@@ -3222,16 +3278,39 @@ fn copy_dcim(
 impl Workspace {
     pub(super) fn prefer_cloud_gallery(&mut self) {
         if self.cloud.account.is_some()
-            && self.library.folders.is_empty()
-            && self.library.browsing_library()
+            && self
+                .library
+                .defaults_to_cloud(self.cloud.account_key().as_deref())
         {
             self.cloud.show = true;
+        }
+    }
+
+    /// A change of source is remembered independently of the photo data.
+    /// Anonymous or older providers cannot supply a stable account key.
+    pub(super) fn remember_gallery_source(&mut self, cloud: bool) {
+        self.cloud.follow_upload = None;
+        let home = if cloud {
+            if self.library.folders.is_empty() {
+                return;
+            }
+            let Some(key) = self.cloud.account_key() else {
+                return;
+            };
+            Some(key)
+        } else {
+            None
+        };
+        if self.library.cloud_home != home {
+            self.library.cloud_home = home;
+            self.library.save();
         }
     }
 
     /// Show or hide the gallery. Opening rescans the watched folders, so
     /// files added outside Schist appear without a manual refresh.
     pub fn toggle_gallery(&mut self, cx: &mut Context<Self>) {
+        self.cloud.follow_upload = None;
         self.library.open = !self.library.open;
         self.open_popup = None;
         self.open_submenu.clear();
@@ -3253,10 +3332,6 @@ impl Workspace {
 
     /// Re-walk the watched folders on a background thread.
     pub fn library_rescan(&mut self, cx: &mut Context<Self>) {
-        if !self.library.people_models_started {
-            self.library.people_models_started = true;
-            self.download_people_models(cx);
-        }
         if self.library.scanning {
             self.library.rescan_pending = true;
             return;
@@ -3264,6 +3339,10 @@ impl Workspace {
         if self.library.folders.is_empty() {
             self.library.set_sections(Vec::new());
             return;
+        }
+        if !self.library.people_models_started {
+            self.library.people_models_started = true;
+            self.download_people_models(cx);
         }
         self.library.scanning = true;
         let folders = self.library.folders.clone();
@@ -4147,6 +4226,10 @@ impl Workspace {
     /// Watch these folders, and show the gallery with them in it. The
     /// path both the picker and a folder dropped on the window take.
     pub fn add_gallery_folders(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if paths.is_empty() {
+            return;
+        }
+        self.cloud.follow_upload = None;
         let mut added = 0;
         for path in paths {
             if !self.library.folders.contains(&path) {
@@ -4154,8 +4237,9 @@ impl Workspace {
                 added += 1;
             }
         }
-        if added > 0 {
+        if added > 0 || self.library.cloud_home.is_some() {
             self.library.folders.sort();
+            self.library.cloud_home = None;
             self.library.save();
         }
         if self.cloud.show {
@@ -4200,11 +4284,13 @@ impl Workspace {
     /// Stop watching a folder. The photos and any `.schist` sidecars stay
     /// on disk untouched — this only forgets the folder.
     pub fn gallery_remove_folder(&mut self, folder: &Path, cx: &mut Context<Self>) {
+        self.cloud.follow_upload = None;
         self.library.folders.retain(|f| f != folder);
         if self.library.folder_filter.as_deref() == Some(folder) {
             self.library.folder_filter = None;
         }
         if self.library.folders.is_empty() {
+            self.library.cloud_home = None;
             self.library.person_filter = None;
             self.prefer_cloud_gallery();
         }
@@ -5320,6 +5406,68 @@ mod tests {
         assert_eq!(live.unnamed_faces, 1);
         assert_eq!(live.photo_counts, vec![1]);
         assert_eq!(lib.summary_written, Some(live));
+    }
+
+    #[test]
+    fn cloud_home_is_specific_to_an_account_and_respects_local_navigation() {
+        let mut lib = library_with(&[]);
+        lib.folders.clear();
+        lib.cloud_home = None;
+        assert!(!lib.defaults_to_cloud(None), "an open document stays open");
+        lib.open = true;
+        assert!(lib.defaults_to_cloud(None), "no watched folders");
+        lib.folders.push("/p".into());
+        assert!(!lib.defaults_to_cloud(Some("a")));
+        lib.cloud_home = Some("a".into());
+        assert!(lib.defaults_to_cloud(Some("a")));
+        assert!(!lib.defaults_to_cloud(Some("b")));
+        assert!(!lib.defaults_to_cloud(None));
+        lib.bucket_filter = Some(0);
+        assert!(!lib.defaults_to_cloud(Some("a")));
+        lib.bucket_filter = None;
+        lib.search.text = "tree".into();
+        assert!(!lib.defaults_to_cloud(Some("a")));
+    }
+
+    #[test]
+    fn only_a_complete_upload_of_the_current_watched_folder_follows_to_cloud() {
+        let mut lib = library_with(&["/p/a.jpg"]);
+        lib.open = true;
+        lib.folders = vec!["/p".into(), "/q".into()];
+        lib.folder_filter = Some("/p".into());
+        let id = schist_cloud::Uuid::new_v4();
+        for other in ["/p/a.jpg", "/other", "/q"] {
+            assert!(FolderUpload::start(id, &[other.into()], &lib).is_none());
+        }
+        let upload = FolderUpload::start(id, &["/p".into()], &lib).unwrap();
+        let mut summary = schist_cloud_transfer::UploadSummary {
+            uploaded: 0,
+            existing: 0,
+            skipped: vec![],
+        };
+        assert!(!upload.should_follow(&lib, &summary));
+        summary.existing = 1;
+        assert!(upload.should_follow(&lib, &summary));
+        summary.existing = 0;
+        summary.uploaded = 1;
+        assert!(upload.should_follow(&lib, &summary));
+        summary.skipped.push("unreadable".into());
+        assert!(!upload.should_follow(&lib, &summary));
+        summary.skipped.clear();
+        lib.open = false;
+        assert!(!upload.should_follow(&lib, &summary));
+        lib.open = true;
+        lib.map_view = true;
+        assert!(!upload.should_follow(&lib, &summary));
+        lib.map_view = false;
+        lib.folder_filter = Some("/q".into());
+        assert!(!upload.should_follow(&lib, &summary));
+        lib.folder_filter = Some("/p".into());
+        lib.selected.push("/p/a.jpg".into());
+        assert!(!upload.should_follow(&lib, &summary));
+        lib.selected.clear();
+        lib.folders.clear();
+        assert!(!upload.should_follow(&lib, &summary));
     }
 
     #[test]

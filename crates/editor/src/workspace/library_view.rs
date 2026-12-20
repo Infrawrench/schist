@@ -861,10 +861,14 @@ fn bucket_row(
         }))
         .on_press(cx, move |ws, _e: &chrome::Press, _w, cx| {
             let toggle_off = !ws.cloud.show && ws.library.bucket_filter == Some(index);
+            ws.remember_gallery_source(false);
             ws.cloud.show = false;
             ws.library.bucket_filter = if toggle_off { None } else { Some(index) };
             ws.library.folder_filter = None;
             ws.retain_gallery_selection();
+            if toggle_off {
+                ws.prefer_cloud_gallery();
+            }
             cx.notify();
         })
         .on_mouse_down(
@@ -922,6 +926,7 @@ fn sidebar_row(
             if ws.cloud.show || filter.is_none() {
                 ws.library.person_filter = None;
             }
+            ws.remember_gallery_source(false);
             ws.cloud.show = false;
             ws.close_similar_review();
             ws.library.folder_filter = filter.clone();

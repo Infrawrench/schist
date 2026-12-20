@@ -77,9 +77,8 @@ If you also have watched folders, **On This Device** shows your originals and
 expands their folder list. Cloud buckets have a ☁ badge. **+ Add folder…**
 and **+ New bucket** ask whether you mean this computer or Schist Cloud.
 The toolbar says **Upload Folder…** when the destination is Cloud.
-Clicking a cloud row shows
-that remote library in the same
-grid the local gallery uses — thumbnails under month headers, or under folder
+Clicking a cloud row shows that library in the same grid the local gallery
+uses — thumbnails under month headers, or under folder
 headers with the sidebar's Group By chips — with the same selection, arrow keys,
 drags and right-click menu, and the tray's Edit, Download… and size slider. The
 search box in the top strip searches the remote library as you type (names and
@@ -125,6 +124,13 @@ folder here… and Download folder… (or Download everything…), which recreat
 the cloud's sub-folders under a folder you choose. A watched local folder's
 row offers Upload to Schist Cloud…, which asks for the destination cloud
 folder and keeps the local sub-folders.
+
+If you upload a watched folder while browsing it, Schist opens the cloud
+library once every file has uploaded or is already there. Skipped files,
+errors or changes to your selection keep you in your current view. Schist
+remembers your choice of gallery for the signed-in account. You can still
+reach the originals under **On This Device**. Adding more files to a local
+folder does not upload them automatically.
 
 Deleting a cloud folder asks whether to take its contents along: unticked,
 only an empty folder goes; ticked, every photo and sub-folder inside is removed

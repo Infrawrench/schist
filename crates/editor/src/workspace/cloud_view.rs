@@ -821,19 +821,18 @@ fn library_activity(cloud: &super::cloud::CloudState) -> Option<LibraryActivity>
             return None; // The cloud root already shows its initial spinner.
         }
         t("cloud.sidebar.offline").to_string()
-    } else if let Some((done, total, label)) = &cloud.progress {
-        if *total > 0 {
-            fraction = Some((*done as f32 / *total as f32).min(1.0));
+    } else if let Some((done, total, label)) = cloud.transfer_progress() {
+        if total > 0 {
+            fraction = Some((done as f32 / total as f32).min(1.0));
         }
-        label.clone()
+        label
     } else if cloud.screening.pending > 0 {
         tn("cloud.gallery.screening_uploads", cloud.screening.pending)
     } else if cloud.docs.values().any(|doc| !doc.detached && doc.sending) {
         t("cloud.status.saving").to_string()
-    } else if let Some(people) = cloud.people.as_ref().filter(|p| p.pending > 0) {
-        tn("cloud.people.finding_faces", people.pending)
     } else {
-        return None;
+        let people = cloud.people.as_ref().filter(|p| p.pending > 0)?;
+        tn("cloud.people.finding_faces", people.pending)
     };
     Some(LibraryActivity {
         label,

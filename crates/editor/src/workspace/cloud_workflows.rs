@@ -154,19 +154,9 @@ impl Workspace {
             return;
         }
         self.cloud.workflows.ticks = 0;
-        let Some(account) = self
-            .cloud
-            .capabilities
-            .as_ref()
-            .and_then(|c| c.account_id.as_deref())
-        else {
+        let Some(key) = self.cloud.account_key() else {
             return;
         };
-        let Some(connection) = &self.cloud.account else {
-            return;
-        };
-        let key =
-            remote::transfer::sha256_hex(format!("{}\n{account}", connection.domain).as_bytes());
         if self.cloud.workflows.key.as_ref() != Some(&key) {
             match load_checkpoint(&key) {
                 Ok(base) => self.cloud.workflows.base = base,

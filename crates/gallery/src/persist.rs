@@ -87,6 +87,10 @@ impl BucketFile {
 #[derive(Default, serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct LibraryFile {
     pub folders: Vec<PathBuf>,
+    /// Opaque account key whose gallery was last chosen over the local
+    /// originals. This preference never authorizes an upload.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud_home: Option<String>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub culling: std::collections::BTreeMap<PathBuf, crate::culling::PhotoCulling>,
     #[serde(default)]
@@ -279,6 +283,7 @@ mod tests {
             rules: vec![Rule::Edited { yes: true }],
         };
         let file = LibraryFile {
+            cloud_home: Some("account-a".into()),
             buckets: vec![BucketFile::Rich {
                 name: "Edited".into(),
                 exclude_nsfw: false,
@@ -296,6 +301,8 @@ mod tests {
         };
         let text = serde_json::to_string(&file).unwrap();
         let back: LibraryFile = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.cloud_home, file.cloud_home);
+        assert_eq!(old.cloud_home, None);
         assert_eq!(back.buckets[0].filter(), Some(&rules));
         assert_eq!(back.buckets[0].exclude_query(), Some("screenshot"));
         assert!(back.slideshow.is_some_and(|s| s.shuffle));

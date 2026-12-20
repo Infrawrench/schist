@@ -484,7 +484,7 @@ pub fn tray(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement
         // The editor's status bar is hidden here, so the tray carries the
         // status line — otherwise an import's outcome lands nowhere. A
         // cloud transfer under way shows as a bar instead.
-        .child(match ws.cloud.progress.clone() {
+        .child(match ws.cloud.transfer_progress() {
             Some((done, total, label)) => {
                 let ratio = if total == 0 {
                     0.0

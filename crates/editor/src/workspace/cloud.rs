@@ -132,6 +132,16 @@ pub(super) enum Job {
         doc: DocumentId,
         asset: Asset,
     },
+    UploadProgress {
+        epoch: u64,
+        id: remote::Uuid,
+        progress: (u64, u64, String),
+    },
+    UploadFinished {
+        epoch: u64,
+        id: remote::Uuid,
+        result: Result<UploadSummary, String>,
+    },
     Done {
         epoch: u64,
         message: String,
@@ -281,6 +291,10 @@ pub(crate) struct CloudState {
     /// A transfer under way: done, total, and what it is doing — the
     /// tray draws a bar from it in either room.
     pub progress: Option<(u64, u64, String)>,
+    /// Folder and file drops can overlap one another and camera imports.
+    uploads: HashMap<remote::Uuid, (u64, u64, String)>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) follow_upload: Option<super::library::FolderUpload>,
     /// Thumbnails whose fetch or decode failed at the current revision.
     pub thumbnail_failed: HashSet<String>,
     /// The browser has no local gallery to keep these in.
@@ -398,6 +412,9 @@ impl Default for CloudState {
             map_wanted: HashSet::new(),
             changes: 0,
             progress: None,
+            uploads: HashMap::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            follow_upload: None,
             thumbnail_failed: HashSet::new(),
             #[cfg(target_arch = "wasm32")]
             thumb_px: 144.0,
@@ -440,6 +457,50 @@ impl Drop for CloudState {
     }
 }
 impl CloudState {
+    fn clear_transfers(&mut self) {
+        self.progress = None;
+        self.uploads.clear();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.follow_upload = None;
+        }
+    }
+
+    /// Keep full per-file detail for one drop. For simultaneous drops the
+    /// sidebar and tray share one total, measured in files across batches.
+    pub(super) fn transfer_progress(&self) -> Option<(u64, u64, String)> {
+        match self.uploads.len() {
+            0 => self.progress.clone(),
+            1 => self.uploads.values().next().cloned(),
+            _ => {
+                let (mut done, mut total) = (0, 0);
+                for (n, m, _) in self.uploads.values() {
+                    if *m == 0 {
+                        return Some((0, 0, t("cloud.upload.looking_through").into()));
+                    }
+                    done += n;
+                    total += m;
+                }
+                Some((
+                    done,
+                    total,
+                    tf!("cloud.upload.progress", n = done, m = total),
+                ))
+            }
+        }
+    }
+
+    pub(super) fn account_key(&self) -> Option<String> {
+        let domain = &self.account.as_ref()?.domain;
+        let id = self.capabilities.as_ref()?.account_id.as_deref()?;
+        if id.is_empty() {
+            return None;
+        }
+        Some(remote::transfer::sha256_hex(
+            format!("{domain}\n{id}").as_bytes(),
+        ))
+    }
+
     fn reset_asset_query(&mut self, keep: bool) {
         self.query.offset = 0;
         self.query.limit = PAGE_SIZE;
@@ -749,6 +810,19 @@ impl Workspace {
         self.status = error.clone().into();
         self.cloud.message = error;
     }
+
+    fn cloud_job_error(&mut self, error: String, cx: &mut Context<Self>) {
+        if error.starts_with(t("cloud.error.not_enough_storage")) {
+            self.open_modal(
+                Modal::Cloud {
+                    kind: "storage-warning",
+                    fields: vec![("message", String::new(), error.clone())],
+                },
+                cx,
+            );
+        }
+        self.cloud_error(error)
+    }
     pub(crate) fn cloud_sign_in(&mut self, cx: &mut Context<Self>) {
         if !crate::feature_enabled("schist-cloud") {
             return;
@@ -779,6 +853,7 @@ impl Workspace {
         }
         self.cloud.epoch += 1;
         self.cloud.opening.clear();
+        self.cloud.clear_transfers();
         let epoch = self.cloud.epoch;
         self.cloud.cancel.store(true, Ordering::Relaxed);
         self.cloud.cancel = Arc::new(AtomicBool::new(false));
@@ -842,8 +917,13 @@ impl Workspace {
         if !crate::feature_enabled("schist-cloud") {
             return;
         }
+        // Wait for the new provider to identify this account before using
+        // any account-specific gallery or workflow preferences.
+        self.cloud.connected = false;
+        self.cloud.capabilities_ready = false;
+        self.cloud.capabilities = None;
         self.cloud.library_total = None;
-        self.cloud.progress = None;
+        self.cloud.clear_transfers();
         self.cloud.screening = Default::default();
         self.cloud.people = None;
         self.cloud.people_target = None;
@@ -886,7 +966,7 @@ impl Workspace {
         self.cloud.capabilities_ready = false;
         self.cloud.download_target = None;
         self.cloud.show = false;
-        self.cloud.progress = None;
+        self.cloud.clear_transfers();
         self.cloud.screening = Default::default();
         self.cloud.pending.clear();
         self.cloud.docs.clear();
@@ -945,6 +1025,8 @@ impl Workspace {
         }
         self.cloud.show = true;
         self.cloud_set_visible(true);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.remember_gallery_source(true);
         self.cloud.query.scope = scope;
         self.cloud.query.offset = 0;
         self.cloud.selected.clear();
@@ -1216,16 +1298,21 @@ impl Workspace {
                 }
                 Job::Error { epoch, error } if epoch == self.cloud.epoch => {
                     self.cloud.progress = None;
-                    if error.starts_with(t("cloud.error.not_enough_storage")) {
-                        self.open_modal(
-                            Modal::Cloud {
-                                kind: "storage-warning",
-                                fields: vec![("message", String::new(), error.clone())],
-                            },
-                            cx,
-                        );
+                    self.cloud_job_error(error, cx);
+                }
+                Job::UploadProgress {
+                    epoch,
+                    id,
+                    progress,
+                } if epoch == self.cloud.epoch => {
+                    if let Some(current) = self.cloud.uploads.get_mut(&id) {
+                        self.status = progress.2.clone().into();
+                        self.cloud.message = progress.2.clone();
+                        *current = progress;
                     }
-                    self.cloud_error(error)
+                }
+                Job::UploadFinished { epoch, id, result } if epoch == self.cloud.epoch => {
+                    self.cloud_finish_upload(id, result, cx);
                 }
                 Job::Done { epoch, message } if epoch == self.cloud.epoch => {
                     self.cloud.progress = None;
@@ -1456,7 +1543,7 @@ impl Workspace {
                 self.cloud.account = None;
                 self.cloud.client = None;
                 self.cloud.show = false;
-                self.cloud.progress = None;
+                self.cloud.clear_transfers();
                 self.cloud.screening = Default::default();
                 self.cloud.writes.push_back(None);
                 self.cloud.assets.clear();
@@ -1595,6 +1682,8 @@ impl Workspace {
                         }
                         self.cloud.capabilities = capabilities;
                         self.cloud.capabilities_ready = true;
+                        #[cfg(not(target_arch = "wasm32"))]
+                        self.prefer_cloud_gallery();
                         let ids = self.cloud.joinable_documents();
                         for id in ids {
                             self.cloud_join(id);
@@ -2515,9 +2604,13 @@ impl Workspace {
         };
         #[cfg(target_arch = "wasm32")]
         let prompt = crate::web::pick_cloud_files(directory);
+        let epoch = self.cloud.epoch;
         cx.spawn(async move |this, cx| {
             let result = prompt.await;
             let _ = this.update(cx, |ws, cx| {
+                if epoch != ws.cloud.epoch {
+                    return;
+                }
                 match result {
                     Ok(Some(paths)) => ws.cloud_drop_local(bucket, folder, paths, cx),
                     Ok(None) => {}
@@ -2541,53 +2634,84 @@ impl Workspace {
         let handle = c.handle.clone();
         let sender = self.cloud.sender.clone();
         let epoch = self.cloud.epoch;
+        let id = remote::Uuid::new_v4();
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.cloud.show {
+            if let Some(origin) = super::library::FolderUpload::start(id, &paths, &self.library) {
+                self.cloud.follow_upload = Some(origin);
+            }
+        }
         self.cloud.message = t("cloud.upload.uploading_files").into();
-        self.cloud.progress = Some((0, 0, t("cloud.upload.looking_through").into()));
+        self.cloud
+            .uploads
+            .insert(id, (0, 0, t("cloud.upload.looking_through").into()));
+        let cancel = self.cloud.cancel.clone();
         remote::runtime::spawn(async move {
             let progress_sender = sender.clone();
             let report: Report = Arc::new(move |done: u64, total: u64, label: String| {
-                let _ = progress_sender.send(Job::Progress {
+                let _ = progress_sender.send(Job::UploadProgress {
                     epoch,
-                    done,
-                    total,
-                    label,
+                    id,
+                    progress: (done, total, label),
                 });
             });
-            let result: Result<UploadSummary> = (async {
-                let files = local_upload_files(&paths)?;
-                let uploader =
-                    upload_files(&handle, folder.clone(), files, report.clone(), None, None)
-                        .await?;
-                if let Some(bucket) = bucket {
-                    uploader.add_to_bucket(&bucket).await?;
-                }
-                Ok(UploadSummary {
-                    uploaded: uploader.uploaded.len(),
-                    existing: uploader.existing.len(),
-                    skipped: uploader.skipped,
+            let result: Result<UploadSummary> =
+                schist_cloud_transfer::cancellable(Some(&cancel), async {
+                    let files = local_upload_files(&paths)?;
+                    let uploader = upload_files(&handle, folder, files, report, None, None).await?;
+                    if let Some(bucket) = bucket {
+                        uploader.add_to_bucket(&bucket).await?;
+                    }
+                    Ok(UploadSummary {
+                        uploaded: uploader.uploaded.len(),
+                        existing: uploader.existing.len(),
+                        skipped: uploader.skipped,
+                    })
                 })
-            })
-            .await;
-            let job = match result {
-                Ok(summary) => Job::Done {
-                    epoch,
-                    message: summary.message(),
-                },
-                Err(e) => Job::Error {
-                    epoch,
-                    error: if e
-                        .to_string()
-                        .starts_with(t("cloud.error.not_enough_storage"))
-                    {
-                        e.to_string()
-                    } else {
-                        tf!("cloud.upload.failed_partial", error = e)
-                    },
-                },
-            };
-            let _ = sender.send(job);
+                .await;
+            let result = result.map_err(|e| {
+                if e.to_string()
+                    .starts_with(t("cloud.error.not_enough_storage"))
+                {
+                    e.to_string()
+                } else {
+                    tf!("cloud.upload.failed_partial", error = e)
+                }
+            });
+            let _ = sender.send(Job::UploadFinished { epoch, id, result });
         });
         cx.notify();
+    }
+
+    fn cloud_finish_upload(
+        &mut self,
+        id: remote::Uuid,
+        result: Result<UploadSummary, String>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.cloud.uploads.remove(&id).is_none() {
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let origin = self.cloud.follow_upload.take_if(|upload| upload.id == id);
+        match result {
+            Err(error) => self.cloud_job_error(error, cx),
+            Ok(summary) => {
+                self.cloud.message = summary.message();
+                self.status = self.cloud.message.clone().into();
+                // Existing photos can live outside the upload destination.
+                // The library root includes both those and newly added files.
+                #[cfg(not(target_arch = "wasm32"))]
+                if !self.cloud.show
+                    && self.modal.is_none()
+                    && origin.is_some_and(|upload| upload.should_follow(&self.library, &summary))
+                {
+                    self.cloud.search.clear();
+                    self.cloud.query = AssetQuery::default();
+                    self.cloud_browse(Scope::Library, cx);
+                }
+            }
+        }
     }
 }
 impl Workspace {
@@ -3206,6 +3330,30 @@ pub(super) fn rgba_to_render_image(
 #[cfg(test)]
 mod cloud_lifecycle_tests {
     use super::*;
+
+    #[test]
+    fn concurrent_drops_keep_progress_until_all_finish_or_the_account_changes() {
+        let mut cloud = CloudState::default();
+        let a = remote::Uuid::new_v4();
+        let b = remote::Uuid::new_v4();
+        let camera = (1, 4, "Camera".to_owned());
+        let first = (2, 5, "First".to_owned());
+        cloud.progress = Some(camera.clone());
+        cloud.uploads.insert(a, first.clone());
+        assert_eq!(cloud.transfer_progress(), Some(first.clone()));
+        cloud.uploads.insert(b, (0, 0, "Checking".into()));
+        assert_eq!(cloud.transfer_progress().unwrap().1, 0);
+        cloud.uploads.insert(b, (3, 8, "Second".into()));
+        let (done, total, _) = cloud.transfer_progress().unwrap();
+        assert_eq!((done, total), (5, 13));
+        cloud.uploads.remove(&b);
+        assert_eq!(cloud.transfer_progress(), Some(first));
+        cloud.uploads.remove(&a);
+        assert_eq!(cloud.transfer_progress(), Some(camera));
+        cloud.uploads.insert(a, (0, 8, "Checking".into()));
+        cloud.clear_transfers();
+        assert_eq!(cloud.transfer_progress(), None);
+    }
 
     fn asset_snapshot(total: u64, offset: u64, ids: &[&str]) -> remote::Snapshot {
         remote::Snapshot {
