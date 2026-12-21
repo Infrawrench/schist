@@ -689,7 +689,7 @@ impl Workspace {
                                 .into_iter()
                                 .filter(|(coord, _)| valid_tiles.contains(coord)),
                         );
-                        let displayed = ws.viewport_image.as_ref().map(|(key, _)| *key);
+                        let displayed = ws.viewport_frames.current.as_ref().map(|(key, _)| *key);
                         if ws
                             .browser_gpu
                             .requested
@@ -697,9 +697,8 @@ impl Workspace {
                                 document == stamp.0 && key.can_present_for(requested, displayed)
                             })
                         {
-                            if let Some((_, old)) = ws.viewport_image.replace((key, image)) {
-                                ws.retired_images.push(old);
-                            }
+                            ws.viewport_frames
+                                .present(key, image, &mut ws.retired_images);
                         }
                     } else if revision == key.revision {
                         ws.browser_gpu.failed = Some(stamp);

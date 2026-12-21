@@ -104,10 +104,8 @@ impl Workspace {
         {
             self.browser_gpu.requested = Some((doc.id, key));
         }
-        if let Some((cached_key, image)) = &self.viewport_image {
-            if *cached_key == key {
-                return Some((bounds, image.clone()));
-            }
+        if let Some(image) = self.viewport_frames.exact(key, &mut self.retired_images) {
+            return Some((bounds, image));
         }
 
         // Which document pixels can land on screen?
@@ -130,9 +128,8 @@ impl Workspace {
             let s = (key.surround & 0xFF) as u8;
             let buffer = image::RgbaImage::from_raw(1, 1, vec![s, s, s, 255])?;
             let img = Arc::new(RenderImage::new(smallvec![image::Frame::new(buffer)]));
-            if let Some((_, old)) = self.viewport_image.replace((key, img.clone())) {
-                self.retired_images.push(old);
-            }
+            self.viewport_frames
+                .present(key, img.clone(), &mut self.retired_images);
             return Some((bounds, img));
         }
 
@@ -200,10 +197,8 @@ impl Workspace {
 
         let buffer = image::RgbaImage::from_raw(width as u32, height as u32, bgra)?;
         let img = Arc::new(RenderImage::new(smallvec![image::Frame::new(buffer)]));
-        // Release the previous frame's atlas slot.
-        if let Some((_, old)) = self.viewport_image.replace((key, img.clone())) {
-            self.retired_images.push(old);
-        }
+        self.viewport_frames
+            .present(key, img.clone(), &mut self.retired_images);
         Some((bounds, img))
     }
 
@@ -223,7 +218,7 @@ impl Workspace {
         }
         let requested = self.viewport_key(bounds, scale_factor)?;
         // Edits still need a new frame even during a gesture.
-        if self.viewport_image.as_ref()?.0.revision != requested.revision {
+        if self.viewport_frames.current.as_ref()?.0.revision != requested.revision {
             return None;
         }
         self.cached_viewport_quad(bounds, requested)
@@ -234,7 +229,61 @@ impl Workspace {
         bounds: Bounds<Pixels>,
         requested: ViewportKey,
     ) -> Option<(Bounds<Pixels>, Arc<RenderImage>)> {
-        let (key, image) = self.viewport_image.as_ref()?;
+        if let Some((key, image)) = &self.viewport_frames.wider {
+            if *key == requested {
+                return Some((bounds, image.clone()));
+            }
+        }
+        Self::project_frame(self.viewport_frames.current.as_ref()?, bounds, requested)
+    }
+
+    /// Fill newly exposed canvas during a gesture and through the browser
+    /// GPU handoff. Paint in increasing detail, with the sharp crop last.
+    pub(super) fn add_viewport_underlay(
+        &mut self,
+        job: &mut PaintJob,
+        bounds: Bounds<Pixels>,
+        scale_factor: f32,
+        canvas: Bounds<Pixels>,
+        crop: Bounds<Pixels>,
+    ) {
+        if bounds.is_contained_within(&crop) {
+            return;
+        }
+        let Some(requested) = self.viewport_key(bounds, scale_factor) else {
+            return;
+        };
+        let wide = self
+            .viewport_frames
+            .wider
+            .as_ref()
+            .filter(|(key, _)| key.revision == requested.revision)
+            .and_then(|frame| Self::project_frame(frame, bounds, requested));
+
+        // A zoomed-in edit can invalidate the whole wider texture while
+        // leaving the document-space tiles ready to sample. The preview
+        // is unrotated and has neither repeats nor viewport overlays.
+        let visible = canvas.intersect(&bounds);
+        if self.rotation == 0.0
+            && !requested.seamless
+            && requested.overlays == 0
+            && !visible.is_contained_within(&crop)
+            && !wide
+                .as_ref()
+                .is_some_and(|(area, _)| visible.is_contained_within(area))
+        {
+            if let Some(img) = self.refresh_preview(true) {
+                job.tiles.push((canvas, img));
+            }
+        }
+        job.tiles.extend(wide);
+    }
+
+    fn project_frame(
+        (key, image): &(ViewportKey, Arc<RenderImage>),
+        bounds: Bounds<Pixels>,
+        requested: ViewportKey,
+    ) -> Option<(Bounds<Pixels>, Arc<RenderImage>)> {
         let projection = key.reprojection_for(requested)?;
         // Textures cover the logical bounds even when their device-pixel
         // dimensions have been rounded. Use that same mapping for translation.
@@ -269,7 +318,7 @@ impl Workspace {
         scale_factor: f32,
         canvas_rect: IntRect,
     ) -> bool {
-        let Some((key, _)) = &self.viewport_image else {
+        let Some((key, _)) = &self.viewport_frames.current else {
             return false;
         };
         if key.zoom != self.zoom.to_bits() || key.rotation != self.rotation.to_bits() {
@@ -283,30 +332,41 @@ impl Workspace {
             .all(|c| self.cache.contains(c) && self.display_tiles.contains_key(&c))
     }
 
-    pub(super) fn refresh_preview(&mut self) -> Option<Arc<RenderImage>> {
+    /// During motion only use already composited pixels. At rest a cold
+    /// preview can fall back to the full compositor.
+    pub(super) fn refresh_preview(&mut self, cached_only: bool) -> Option<Arc<RenderImage>> {
         let doc = self.doc.as_ref()?;
         let (w, h) = (
             (doc.width >> PREVIEW_SHIFT).max(1),
             (doc.height >> PREVIEW_SHIFT).max(1),
         );
-        let full = IntRect::from_size(doc.width, doc.height);
-        if !self.preview.valid || self.preview.w != w || self.preview.h != h {
-            self.preview.buf = vec![0u8; (w * h * 4) as usize];
+        let full = doc.canvas_rect();
+        let rebuild = !self.preview.valid || self.preview.w != w || self.preview.h != h;
+        if !rebuild && self.preview.dirty.is_empty() {
+            return self.preview.image.clone();
+        }
+        // Limit the one-off CPU sampling and texture upload for a gesture
+        // without a wider frame. Never allocate a full-resolution scratch image.
+        if cached_only
+            && (u64::from(w) * u64::from(h) > 1024 * 1024
+                || !TileCoord::covering(&full).all(|coord| self.display_tiles.contains_key(&coord)))
+        {
+            return None;
+        }
+        if rebuild {
+            self.preview.buf = vec![0u8; w as usize * h as usize * 4];
             self.preview.w = w;
             self.preview.h = h;
-            self.preview.dirty = vec![full];
             self.preview.valid = true;
         }
-        let dirty = std::mem::take(&mut self.preview.dirty);
-        if dirty.is_empty() {
-            if let Some(img) = &self.preview.image {
-                return Some(img.clone());
-            }
+        if rebuild || cached_only {
+            // Hundreds of overlapping stroke rectangles should cost at
+            // most one pass over the bounded gesture preview.
+            self.preview.dirty = vec![full];
         }
-        let step = 1i32 << PREVIEW_SHIFT;
-        for rect in dirty {
+        for rect in std::mem::take(&mut self.preview.dirty) {
             let rect = rect.intersect(&full);
-            if rect.is_empty() {
+            if rect.is_empty() || self.preview.sample_tiles(rect, &self.display_tiles) {
                 continue;
             }
             let mut rgba = schist_compositor::composite_region_rgba8(doc, rect);
@@ -318,36 +378,7 @@ impl Workspace {
                 }
             }
             schist_core::ink::preview_rgba8(&doc.ink_channels, doc.ink_preview, rect, &mut rgba);
-            let rw = rect.width() as usize;
-            // Point-sample the full-res composite into the preview buffer.
-            let px0 = rect.left.div_euclid(step).max(0);
-            let py0 = rect.top.div_euclid(step).max(0);
-            let px1 = ((rect.right - 1).div_euclid(step) + 1).min(w as i32);
-            let py1 = ((rect.bottom - 1).div_euclid(step) + 1).min(h as i32);
-            for py in py0..py1 {
-                let sy = (py * step + step / 2).clamp(rect.top, rect.bottom - 1);
-                for pxx in px0..px1 {
-                    let sx = (pxx * step + step / 2).clamp(rect.left, rect.right - 1);
-                    let s = (((sy - rect.top) as usize * rw) + (sx - rect.left) as usize) * 4;
-                    let (r, g, b, a) = (
-                        rgba[s] as u32,
-                        rgba[s + 1] as u32,
-                        rgba[s + 2] as u32,
-                        rgba[s + 3] as u32,
-                    );
-                    let bg = if ((sx >> 3) + (sy >> 3)) & 1 == 0 {
-                        0xFFu32
-                    } else {
-                        0xCCu32
-                    };
-                    let inv = 255 - a;
-                    let d = ((py as u32 * w + pxx as u32) * 4) as usize;
-                    self.preview.buf[d] = ((b * a + bg * inv) / 255) as u8;
-                    self.preview.buf[d + 1] = ((g * a + bg * inv) / 255) as u8;
-                    self.preview.buf[d + 2] = ((r * a + bg * inv) / 255) as u8;
-                    self.preview.buf[d + 3] = 255;
-                }
-            }
+            self.preview.sample_region(rect, rect, &rgba);
         }
         let buffer = image::RgbaImage::from_raw(w, h, self.preview.buf.clone())?;
         let img = Arc::new(RenderImage::new(smallvec![image::Frame::new(buffer)]));
@@ -355,6 +386,56 @@ impl Workspace {
             self.retired_images.push(old);
         }
         Some(img)
+    }
+}
+
+impl Preview {
+    /// Tile edges align with preview texels. Sample each tile directly,
+    /// including the checkerboard, without stitching a large RGBA buffer.
+    fn sample_tiles(&mut self, rect: IntRect, tiles: &FxHashMap<TileCoord, Arc<Vec<u8>>>) -> bool {
+        for coord in TileCoord::covering(&rect) {
+            let Some(tile) = tiles.get(&coord) else {
+                return false;
+            };
+            let source = coord.rect();
+            self.sample_region(rect.intersect(&source), source, tile);
+        }
+        true
+    }
+
+    fn sample_region(&mut self, rect: IntRect, source: IntRect, rgba: &[u8]) {
+        let step = 1i32 << PREVIEW_SHIFT;
+        let (w, h) = (self.w, self.h);
+        let rw = source.width() as usize;
+        // Point-sample the full-res composite into the preview buffer.
+        let px0 = rect.left.div_euclid(step).max(0);
+        let py0 = rect.top.div_euclid(step).max(0);
+        let px1 = ((rect.right - 1).div_euclid(step) + 1).min(w as i32);
+        let py1 = ((rect.bottom - 1).div_euclid(step) + 1).min(h as i32);
+        let pixels = rgba.as_chunks::<4>().0;
+        let output = self.buf.as_chunks_mut::<4>().0;
+        for py in py0..py1 {
+            let sy = (py * step + step / 2).clamp(rect.top, rect.bottom - 1);
+            let row = (sy - source.top) as usize * rw;
+            let out = py as usize * w as usize;
+            for px in px0..px1 {
+                let sx = (px * step + step / 2).clamp(rect.left, rect.right - 1);
+                let [r, g, b, a] = pixels[row + (sx - source.left) as usize];
+                let dest = &mut output[out + px as usize];
+                if a == 255 {
+                    *dest = [b, g, r, 255];
+                    continue;
+                }
+                let bg = if ((sx >> 3) + (sy >> 3)) & 1 == 0 {
+                    0xFFu32
+                } else {
+                    0xCCu32
+                };
+                let a = u32::from(a);
+                let over = |c: u8| ((u32::from(c) * a + bg * (255 - a)) / 255) as u8;
+                *dest = [over(b), over(g), over(r), 255];
+            }
+        }
     }
 }
 
@@ -384,4 +465,134 @@ pub(super) fn paint_overlays(
         overlays,
         Some(&inside),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::workspace::viewport_frame::ViewportFrames;
+
+    fn view(zoom: f32) -> ViewportKey {
+        ViewportKey {
+            revision: 1,
+            zoom: zoom.to_bits(),
+            offset: (
+                (400.0 - 400.0 * zoom).to_bits(),
+                (300.0 - 300.0 * zoom).to_bits(),
+            ),
+            scale_factor: 1.0f32.to_bits(),
+            size: (800, 600),
+            color_epoch: 0,
+            rotation: 0,
+            surround: 0,
+            seamless: false,
+            overlays: 0,
+        }
+    }
+
+    fn texture() -> Arc<RenderImage> {
+        Arc::new(RenderImage::new(smallvec![image::Frame::new(
+            image::RgbaImage::new(800, 600)
+        )]))
+    }
+
+    #[test]
+    fn zoom_out_covers_exposed_edges_and_reuses_the_fit_texture() {
+        let mut frames = ViewportFrames::default();
+        let mut retired = Vec::new();
+        let fit = texture();
+        frames.present(view(1.0), fit.clone(), &mut retired);
+        frames.present(view(2.0), texture(), &mut retired);
+        frames.present(view(4.0), texture(), &mut retired);
+        assert_eq!(retired.len(), 1);
+        let bounds = Bounds {
+            origin: point(px(15.), px(40.)),
+            size: size(px(800.), px(600.)),
+        };
+        let requested = view(1.5);
+        let (crop, _) =
+            Workspace::project_frame(frames.current.as_ref().unwrap(), bounds, requested).unwrap();
+        let (wide, _) =
+            Workspace::project_frame(frames.wider.as_ref().unwrap(), bounds, requested).unwrap();
+        assert!(!crop.contains(&bounds.origin));
+        assert!(bounds.is_contained_within(&wide));
+        assert!(frames.exact(requested, &mut retired).is_none());
+        assert!(Arc::ptr_eq(
+            &fit,
+            &frames.exact(view(1.0), &mut retired).unwrap()
+        ));
+        assert_eq!(retired.len(), 2);
+        frames.clear(&mut retired);
+        assert_eq!(retired.len(), 3);
+        assert!(Arc::ptr_eq(&fit, &retired[2]));
+    }
+
+    #[test]
+    fn incompatible_frames_do_not_survive_as_underlays() {
+        for next in [
+            ViewportKey {
+                revision: 2,
+                ..view(4.)
+            },
+            ViewportKey {
+                overlays: 1,
+                ..view(4.)
+            },
+            ViewportKey {
+                color_epoch: 1,
+                ..view(4.)
+            },
+            ViewportKey {
+                seamless: true,
+                ..view(4.)
+            },
+        ] {
+            let mut frames = ViewportFrames::default();
+            let mut retired = Vec::new();
+            frames.present(view(1.), texture(), &mut retired);
+            frames.present(view(2.), texture(), &mut retired);
+            frames.present(next, texture(), &mut retired);
+            assert!(frames.wider.is_none());
+            assert_eq!(retired.len(), 2);
+        }
+    }
+
+    #[test]
+    fn preview_from_display_tiles_matches_contiguous_rgba_even_across_damage() {
+        let full = IntRect::from_size(273, 269);
+        let mut tiles = FxHashMap::default();
+        let mut rgba = vec![0; 273 * 269 * 4];
+        for coord in TileCoord::covering(&full) {
+            let mut tile = vec![0; schist_core::TILE_PIXELS * 4];
+            let area = coord.rect().intersect(&full);
+            for y in area.top..area.bottom {
+                for x in area.left..area.right {
+                    let alpha = if x < 8 { 255 } else { (x + y) as u8 };
+                    let pixel = [x as u8, y as u8, 93, alpha];
+                    let i = ((y % TILE_SIZE) * TILE_SIZE + x % TILE_SIZE) as usize * 4;
+                    let j = (y * 273 + x) as usize * 4;
+                    tile[i..i + 4].copy_from_slice(&pixel);
+                    rgba[j..j + 4].copy_from_slice(&pixel);
+                }
+            }
+            tiles.insert(coord, Arc::new(tile));
+        }
+        let blank = || Preview {
+            buf: vec![0; 34 * 33 * 4],
+            w: 34,
+            h: 33,
+            ..Default::default()
+        };
+        for rect in [full, IntRect::new(249, 251, 262, 264)] {
+            let (mut cached, mut reference) = (blank(), blank());
+            assert!(cached.sample_tiles(rect, &tiles));
+            reference.sample_region(rect, full, &rgba);
+            assert_eq!(cached.buf, reference.buf);
+            if rect == full {
+                assert_eq!(&cached.buf[..4], &[93, 4, 4, 255]);
+            }
+        }
+        tiles.remove(&TileCoord { tx: 1, ty: 1 });
+        assert!(!blank().sample_tiles(full, &tiles));
+    }
 }

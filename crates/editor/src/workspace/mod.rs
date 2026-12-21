@@ -305,11 +305,10 @@ pub struct Workspace {
     cache: TileCache,
     /// Composited tiles after colour management, ready to sample.
     display_tiles: FxHashMap<TileCoord, Arc<Vec<u8>>>,
-    /// The single texture the canvas paints, plus the state it was built
-    /// for. One image means no seams: GPUI's sprite atlas has no padding,
-    /// so painting a quad per tile let the sampler bleed past each tile's
-    /// slot at fractional zoom and drew a dark line at every boundary.
-    viewport_image: Option<(ViewportKey, Arc<RenderImage>)>,
+    /// Each view uses one texture. GPUI's sprite atlas has no padding,
+    /// so a quad per tile would bleed at fractional zoom and draw a dark
+    /// line at every boundary.
+    viewport_frames: viewport_frame::ViewportFrames,
     #[cfg(target_arch = "wasm32")]
     browser_gpu: browser_gpu::BrowserGpu,
     #[cfg(target_arch = "wasm32")]
@@ -320,7 +319,7 @@ pub struct Workspace {
     /// Images replaced this frame; freed from the sprite atlas after paint.
     retired_images: Vec<Arc<RenderImage>>,
     /// Whether a continuous zoom/pan gesture is streaming events. While
-    /// set, the canvas repaints `viewport_image` stretched to the current
+    /// set, the canvas repaints the cached views stretched to the current
     /// transform instead of resampling the document every event.
     view_gesture_active: bool,
     /// Counts view-gesture events. Each event arms a settle timer that
@@ -332,6 +331,8 @@ pub struct Workspace {
     /// `(revision, color_epoch)` the queue was built against; an edit
     /// makes the queue stale and it is dropped rather than chased.
     prefetch_stamp: (u64, u64),
+    /// The last scan found no missing tiles for `prefetch_stamp`.
+    prefetch_complete: bool,
     /// Whether a prefetch ticker task is live (only ever one at a time).
     prefetch_ticker: bool,
     /// Colour-picker imagery. Painted pixel by pixel rather than drawn as
@@ -1718,7 +1719,7 @@ pub enum PickerDrag {
 
 #[derive(Default)]
 struct Preview {
-    /// RGBA8 straight, (doc.width >> PREVIEW_SHIFT) x (doc.height >> ...).
+    /// Opaque checkered BGRA8, downsampled by 1 << PREVIEW_SHIFT.
     buf: Vec<u8>,
     w: u32,
     h: u32,
@@ -1756,7 +1757,7 @@ impl Workspace {
             photo_view: Default::default(),
             cache: TileCache::new(),
             display_tiles: FxHashMap::default(),
-            viewport_image: None,
+            viewport_frames: Default::default(),
             #[cfg(target_arch = "wasm32")]
             browser_gpu: browser_gpu::BrowserGpu::default(),
             #[cfg(target_arch = "wasm32")]
@@ -1769,6 +1770,7 @@ impl Workspace {
             view_gesture_seq: 0,
             prefetch_queue: Vec::new(),
             prefetch_stamp: (0, 0),
+            prefetch_complete: false,
             prefetch_ticker: false,
             picker_field: None,
             picker_strip: None,

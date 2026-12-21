@@ -1,5 +1,71 @@
 //! Viewport image identity and presentation of asynchronous completions.
 
+use gpui::RenderImage;
+use std::sync::Arc;
+
+type Frame = (ViewportKey, Arc<RenderImage>);
+
+/// Keep the widest view when zooming in. Both textures have already been
+/// uploaded, so revealing more of the canvas costs at most one extra sprite.
+#[derive(Default)]
+pub(super) struct ViewportFrames {
+    pub current: Option<Frame>,
+    pub wider: Option<Frame>,
+}
+
+impl ViewportFrames {
+    pub fn clear(&mut self, retired: &mut Vec<Arc<RenderImage>>) {
+        for (_, image) in [self.current.take(), self.wider.take()]
+            .into_iter()
+            .flatten()
+        {
+            retired.push(image);
+        }
+    }
+
+    pub fn present(
+        &mut self,
+        key: ViewportKey,
+        image: Arc<RenderImage>,
+        retired: &mut Vec<Arc<RenderImage>>,
+    ) {
+        let previous = self.current.replace((key, image));
+        // Consider the widest first. Never carry a frame across an edit,
+        // a display change or a switch to/from a repeated canvas.
+        for (old, image) in [self.wider.take(), previous].into_iter().flatten() {
+            if self.wider.is_none()
+                && old.revision == key.revision
+                && f32::from_bits(old.zoom) < f32::from_bits(key.zoom)
+                && old.reprojection_for(key).is_some()
+                // An entirely off-canvas view is a 1x1 surround swatch.
+                && image.size(0).width.0 > 1
+            {
+                self.wider = Some((old, image));
+            } else {
+                retired.push(image);
+            }
+        }
+    }
+
+    /// A round trip to the original view needs no new resample or upload.
+    pub fn exact(
+        &mut self,
+        key: ViewportKey,
+        retired: &mut Vec<Arc<RenderImage>>,
+    ) -> Option<Arc<RenderImage>> {
+        if self.wider.as_ref().is_some_and(|(old, _)| *old == key) {
+            if let Some((_, image)) = self.current.take() {
+                retired.push(image);
+            }
+            self.current = self.wider.take();
+        }
+        self.current
+            .as_ref()
+            .filter(|(old, _)| *old == key)
+            .map(|(_, image)| image.clone())
+    }
+}
+
 /// Tiles in an in-flight frame that have not been edited since submission.
 /// Track only that frame's missing tiles, so memory stays bounded by the view.
 #[cfg(any(target_arch = "wasm32", test))]

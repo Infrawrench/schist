@@ -73,9 +73,8 @@ impl Workspace {
         }
         self.cache.invalidate_all();
         self.display_tiles.clear();
-        if let Some((_, old)) = self.viewport_image.take() {
-            self.retired_images.push(old);
-        }
+        self.invalidate_viewport_image();
+        self.preview.valid = false;
         cx.notify();
     }
 

@@ -78,7 +78,14 @@ impl Workspace {
             self.prefetch_queue.clear();
             return;
         };
-        self.prefetch_stamp = (doc.revision, self.color_epoch);
+        let stamp = (doc.revision, self.color_epoch);
+        // A fitted view often warmed the entire image. Avoid scanning all
+        // its tiles again on every pinch event, regardless of magnification.
+        if self.prefetch_complete && self.prefetch_stamp == stamp {
+            return;
+        }
+        self.prefetch_stamp = stamp;
+        self.prefetch_complete = true;
         let (vx0, vy0) = (
             visible.left.div_euclid(TILE_SIZE),
             visible.top.div_euclid(TILE_SIZE),
@@ -92,6 +99,7 @@ impl Workspace {
             if self.cache.contains(coord) && self.display_tiles.contains_key(&coord) {
                 continue;
             }
+            self.prefetch_complete = false;
             // Distance outside the visible tile range, in whole tiles.
             let dx = (vx0 - coord.tx).max(coord.tx - vx1).max(0) as i64;
             let dy = (vy0 - coord.ty).max(coord.ty - vy1).max(0) as i64;
@@ -125,9 +133,14 @@ impl Workspace {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(PREFETCH_TICK_MS))
                 .await;
-            let live = this.update(cx, |ws, _| {
+            let live = this.update(cx, |ws, cx| {
                 let more = ws.prefetch_tick();
                 if !more {
+                    // The last batch may have made a full preview possible
+                    // even if no further input arrives before settling.
+                    if ws.view_gesture_active {
+                        cx.notify();
+                    }
                     // Cleared in the same update that decides to stop, so
                     // a paint can never observe a ticker that is about to
                     // exit and fail to start a new one.

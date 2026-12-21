@@ -164,39 +164,38 @@ impl Workspace {
             .as_ref()
             .zip(self.doc.as_mut())
             .and_then(|(draft, doc)| draft.install(doc));
-        if !self.editor.seamless_painting
+        let far = !self.editor.seamless_painting
             && zoom <= preview_zoom_cutoff(scale_factor)
-            && !self.has_browser_gpu()
-        {
-            // Far out, compositing every tile would be wasteful; the
-            // downscaled preview is already one seamless image.
-            if let Some(img) = self.refresh_preview() {
+            && !self.has_browser_gpu();
+        let gesture = self
+            .gesture_viewport_quad(bounds, scale_factor)
+            .filter(|_| far || !self.warm_pan_frame_ready(bounds, scale_factor, canvas_rect));
+        // Don't synchronously composite a full document when a wheel tick
+        // crosses the preview threshold. A cached projection lasts until settle.
+        if far && gesture.is_none() {
+            if let Some(img) = self.refresh_preview(false) {
                 job.tiles.push((snapped_bounds(canvas_rect), img));
             }
-        } else if let Some(quad) = self
-            .gesture_viewport_quad(bounds, scale_factor)
-            .filter(|_| !self.warm_pan_frame_ready(bounds, scale_factor, canvas_rect))
-        {
-            // Zooming out or panning can expose ground the stale image
-            // never covered; fill it with the surround so those edges
-            // don't flash stale pixels or bare window.
-            let surround = self.canvas_surround();
-            job.backdrop = Some((bounds, gpui::rgb(surround).into()));
-            job.tiles.push(quad);
-            // Re-aim the prefetch queue at wherever the view is right
-            // now, on-screen tiles first: mid-gesture nothing else
-            // composites them, and a queue left pointing at where the
-            // gesture started would warm the wrong neighbourhood.
-            let sf = scale_factor.max(0.01);
-            let w = (f32::from(bounds.size.width) * sf).round().max(1.0) as usize;
-            let h = (f32::from(bounds.size.height) * sf).round().max(1.0) as usize;
-            let visible = self.visible_doc_rect(w, h, sf, canvas_rect);
-            self.rebuild_prefetch_queue(canvas_rect, visible, true);
-        } else if let Some(quad) = self.assemble_viewport(bounds, scale_factor, cx) {
-            // A pending browser frame keeps the old texture at the current
-            // transform. Its edges can expose surround after zooming out.
-            job.backdrop = Some((bounds, gpui::rgb(self.canvas_surround()).into()));
-            job.tiles.push(quad);
+        } else {
+            if gesture.is_some() && !self.has_browser_gpu() {
+                // Warm newly visible tiles first, ready for the settled frame.
+                let w = (f32::from(bounds.size.width) * sf).round().max(1.0) as usize;
+                let h = (f32::from(bounds.size.height) * sf).round().max(1.0) as usize;
+                let visible = self.visible_doc_rect(w, h, sf, canvas_rect);
+                self.rebuild_prefetch_queue(canvas_rect, visible, true);
+            }
+            if let Some(quad) = gesture.or_else(|| self.assemble_viewport(bounds, scale_factor, cx))
+            {
+                job.backdrop = Some((bounds, gpui::rgb(self.canvas_surround()).into()));
+                self.add_viewport_underlay(
+                    &mut job,
+                    bounds,
+                    scale_factor,
+                    snapped_bounds(canvas_rect),
+                    quad.0,
+                );
+                job.tiles.push(quad);
+            }
         }
         // End the temporary edit before any overlays inspect the document.
         if let Some((restore, doc)) = restore.zip(self.doc.as_mut()) {

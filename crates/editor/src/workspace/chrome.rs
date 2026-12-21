@@ -133,12 +133,10 @@ impl Workspace {
         self.retired_images.push(image);
     }
 
-    /// Drop the cached viewport image, retiring it so its atlas slot is
-    /// freed after the next paint rather than leaked.
+    /// Release both viewport textures from the atlas after the next paint.
     pub(super) fn invalidate_viewport_image(&mut self) {
-        if let Some((_, old)) = self.viewport_image.take() {
-            self.retired_images.push(old);
-        }
+        self.prefetch_complete = false;
+        self.viewport_frames.clear(&mut self.retired_images);
     }
 
     pub fn box_position(&self, id: &'static str, window_pos: Point<Pixels>) -> Option<(f32, f32)> {
