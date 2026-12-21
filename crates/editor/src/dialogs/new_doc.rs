@@ -115,7 +115,7 @@ fn design_presets(cx: &mut Context<Workspace>) -> impl IntoElement {
                 .gap_1()
                 .child(
                     div()
-                        .w(px(42. * (page.width / page.height) as f32))
+                        .w(px(42. * (page.width / page.height)))
                         .h(px(42.))
                         .rounded_sm()
                         .bg(gpui::rgb(0xffffff))

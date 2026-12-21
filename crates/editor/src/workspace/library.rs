@@ -5202,7 +5202,9 @@ mod tests {
             assert!(
                 preview
                     .rgba
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .any(|p| p[..3].iter().any(|c| *c < 220)),
                 "blank cover for {file}"
             );

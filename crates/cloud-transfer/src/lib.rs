@@ -263,29 +263,43 @@ pub async fn upload_files_in_range(
 /// each small enough to retry on its own.
 const BATCH_BYTES: usize = 48 * 1024 * 1024;
 const BATCH_FILES: usize = 250;
+#[cfg(not(target_arch = "wasm32"))]
 fn read_cloud_upload(path: &std::path::Path, relative: Option<String>) -> Result<BatchFile> {
-    #[cfg(not(target_arch = "wasm32"))]
-    let bytes = {
-        use std::io::Read as _;
-        let metadata = std::fs::metadata(path)?;
-        remote::validate_upload_size(metadata.len())?;
-        anyhow::ensure!(
-            metadata.len() <= remote::MAX_SINGLE_UPLOAD_BYTES,
-            t("cloud.upload.over_100mib")
-        );
-        // Bound the read too, in case the source grows after checking its size.
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)?
-            .take(remote::MAX_SINGLE_UPLOAD_BYTES + 1)
-            .read_to_end(&mut bytes)?;
-        bytes
-    };
-    #[cfg(target_arch = "wasm32")]
-    let bytes = {
-        let bytes = crate::web::read_file(path)?;
-        remote::validate_upload_size(bytes.len() as u64)?;
-        bytes.to_vec()
-    };
+    read_batch_file(path, relative, std::fs::metadata(path)?.len())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read_cloud_upload(path: &std::path::Path, relative: Option<String>) -> Result<BatchFile> {
+    let bytes = crate::web::read_file(path)?;
+    remote::validate_upload_size(bytes.len() as u64)?;
+    batch_file(path, relative, bytes.to_vec())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_batch_file(
+    path: &std::path::Path,
+    relative: Option<String>,
+    size: u64,
+) -> Result<BatchFile> {
+    use std::io::Read as _;
+    remote::validate_upload_size(size)?;
+    anyhow::ensure!(
+        size <= remote::MAX_SINGLE_UPLOAD_BYTES,
+        t("cloud.upload.over_100mib")
+    );
+    // Bound the read too, in case the source grows after checking its size.
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(remote::MAX_SINGLE_UPLOAD_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    batch_file(path, relative, bytes)
+}
+
+fn batch_file(
+    path: &std::path::Path,
+    relative: Option<String>,
+    bytes: Vec<u8>,
+) -> Result<BatchFile> {
     remote::validate_upload_size(bytes.len() as u64)?;
     let name = path
         .file_name()
@@ -1214,16 +1228,21 @@ mod tests {
         let root = std::env::temp_dir().join(format!("schist-upload-{}", remote::Uuid::new_v4()));
         std::fs::create_dir(&root).unwrap();
         std::fs::write(root.join("before.jpg"), b"before").unwrap();
-        std::fs::File::create(root.join("large.mov"))
-            .unwrap()
-            .set_len(remote::MAX_UPLOAD_BYTES + 1)
-            .unwrap();
         std::fs::write(root.join("empty.jpg"), b"").unwrap();
         std::fs::write(root.join("after.jpg"), b"after").unwrap();
         let mut batch = Vec::new();
         let mut skipped = Vec::new();
         for name in ["before.jpg", "large.mov", "empty.jpg", "after.jpg"] {
-            match read_cloud_upload(&root.join(name), Some(format!("trip/{name}"))) {
+            let path = root.join(name);
+            let relative = Some(format!("trip/{name}"));
+            // Supply only the oversized metadata. Windows may allocate the whole
+            // file on set_len, and validation must reject it before opening it.
+            let result = if name == "large.mov" {
+                read_batch_file(&path, relative, remote::MAX_UPLOAD_BYTES + 1)
+            } else {
+                read_cloud_upload(&path, relative)
+            };
+            match result {
                 Ok(file) => batch.push(file),
                 Err(error) => skipped.push(format!("{name}: {error}")),
             }
