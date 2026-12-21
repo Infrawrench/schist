@@ -972,6 +972,7 @@ pub fn cell_frame(
     thumb: Option<Arc<RenderImage>>,
     failed: bool,
     edited: bool,
+    video: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let inner = cell - 10.0;
     div()
@@ -1010,6 +1011,17 @@ pub fn cell_frame(
                 .text_size(px(10.0))
                 .text_color(gpui::rgb(pal().text_dim))
                 .child(t("library.cell.no_preview"))
+        }))
+        .children(video.then(|| {
+            div()
+                .absolute()
+                .top_1()
+                .left_1()
+                .px_1()
+                .bg(gpui::rgba(0x000000BB))
+                .text_color(gpui::rgb(0xFFFFFF))
+                .text_size(px(11.0))
+                .child(t("video.badge"))
         }))
         .children(edited.then(|| {
             // Picasa's little brush: a corner badge saying this photo

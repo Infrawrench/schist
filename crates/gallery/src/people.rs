@@ -66,6 +66,8 @@ pub struct DeniedFace {
 /// holds it.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PersonFile {
+    #[serde(default)]
+    pub hidden: bool,
     pub name: String,
     #[serde(default)]
     pub faces: Vec<TaggedFace>,
@@ -500,6 +502,7 @@ mod tests {
     #[test]
     fn a_person_lists_each_photo_once() {
         let p = PersonFile {
+            hidden: false,
             name: "A".into(),
             faces: vec![
                 TaggedFace {

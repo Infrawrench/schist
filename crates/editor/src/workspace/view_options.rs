@@ -213,6 +213,9 @@ impl Workspace {
     }
 
     pub fn cycle_screen_mode(&mut self, cx: &mut Context<Self>) {
+        if self.gallery_open() {
+            return;
+        }
         self.screen_mode = match self.screen_mode {
             ScreenMode::Standard => ScreenMode::FullCanvas,
             ScreenMode::FullCanvas => ScreenMode::Standard,

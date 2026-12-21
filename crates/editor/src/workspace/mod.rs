@@ -82,6 +82,7 @@ mod comps;
 mod context;
 mod docs;
 mod edit_ops;
+mod editor_faces;
 mod export;
 mod export_recipes;
 pub mod palettes;
@@ -1221,6 +1222,16 @@ pub enum UpdateProgress {
     Installing,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum PersonNameTarget {
+    Rename(usize),
+    #[cfg(not(target_arch = "wasm32"))]
+    Face {
+        path: PathBuf,
+        rect: schist_gallery::FaceRect,
+    },
+}
+
 /// Which modal dialog is open.
 #[derive(Debug, Clone, PartialEq)]
 // Some variants belong to desktop-only flows (updates, plug-ins, HEIC)
@@ -1515,7 +1526,7 @@ pub enum Modal {
         rename: bool,
     },
     PersonName {
-        index: usize,
+        target: PersonNameTarget,
         name: String,
     },
     /// Save one gallery photo as a flat image: format, quality where the

@@ -81,6 +81,7 @@ impl Workspace {
         // results land, whichever tool is active by then.
         overlays.splice(0..0, self.tool_jobs.overlays().cloned());
         self.tool_has_overlay = !overlays.is_empty();
+        self.editor_face_overlays(&mut overlays);
         if self.editor.seamless_painting {
             // Mark the actual export area while neighbouring repeats remain paintable.
             let (w, h) = (doc.width as f32, doc.height as f32);
@@ -513,7 +514,11 @@ impl Workspace {
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(|ws, ev: &MouseDownEvent, _w, cx| {
-                    ws.open_context_menu(ContextTarget::Canvas, ev.position, cx);
+                    if ws.pick_editor_face(ws.doc_pos(ws.to_local(ev.position)), true, cx) {
+                        cx.stop_propagation();
+                    } else {
+                        ws.open_context_menu(ContextTarget::Canvas, ev.position, cx);
+                    }
                 }),
             )
             .on_mouse_move(cx.listener(|ws, ev, w, cx| ws.on_mouse_move(ev, w, cx)))
@@ -792,7 +797,10 @@ impl Render for Workspace {
             Theme::Light => true,
         };
         crate::ui::set_light(light);
-        let chrome = self.screen_mode == ScreenMode::Standard;
+        // FullCanvas belongs to the editor. The gallery always has a toolbar
+        // and needs the title row above it for AppKit's window controls.
+        let gallery = self.gallery_open();
+        let chrome = gallery || self.screen_mode == ScreenMode::Standard;
         self.backdrop.sync(
             window,
             chrome && !self.slideshow_on_screen(),
@@ -818,7 +826,7 @@ impl Render for Workspace {
         if self.design_mode() {
             self.design.settle();
         }
-        // Three mutually exclusive input states. A single "is something
+        // Mutually exclusive input states. A single "is something
         // capturing keys" flag was not enough: the document commands were
         // bound against plain "Workspace", which matches in every state, so
         // only the unmodified single-letter bindings were ever suppressed.
@@ -826,11 +834,12 @@ impl Render for Workspace {
             "Workspace spotlight text_entry"
         } else if self.modal.is_some() {
             "Workspace modal"
-        } else if self.design_mode()
+        } else if !gallery
+            && self.design_mode()
             && (self.focused_field.is_some() || self.design.typing.is_some())
         {
             "Workspace design text_entry"
-        } else if self.design_mode() {
+        } else if !gallery && self.design_mode() {
             "Workspace design"
         } else if self.tool_captures_keys()
             || self.focused_field.is_some()
@@ -842,9 +851,9 @@ impl Render for Workspace {
             || self.gallery_typing()
         {
             "Workspace text_entry"
-        } else if self.gallery_open() && !self.cloud.show {
-            // GPUI bindings run before raw keys: keep the local gallery's
-            // ratings and flags out of the editor's tool/opacity bindings.
+        } else if gallery {
+            // GPUI bindings run before raw keys. Both galleries own Tab/F
+            // for comparisons and the single-key rating and flag shortcuts.
             "Workspace gallery"
         } else {
             "Workspace editable"
@@ -882,7 +891,6 @@ impl Render for Workspace {
         let tool_flyout = panels::tool_flyout(self, cx);
         // Two bodies share the shell (menu bar, action handlers, modal
         // overlay): the gallery when it is open, otherwise the editor.
-        let gallery = self.gallery_open();
         let editor_chrome = !gallery && chrome;
         let photo = self.photo_workspace();
         self.cloud.strip_wanted.clear();
@@ -1108,9 +1116,7 @@ impl Render for Workspace {
                 ws.cancel_gesture(cx);
             }))
             .on_action(cx.listener(|ws, _: &CommitGesture, _w, cx| {
-                // Enter in the gallery opens the selected photo — the
-                // binding takes the keystroke before any key listener
-                // could, so the branch lives here.
+                // Explicit actions can also arrive outside the keymap.
                 if ws.gallery_enter(cx) {
                     return;
                 }

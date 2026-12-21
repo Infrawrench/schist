@@ -638,6 +638,9 @@ impl Workspace {
             return false;
         }
         let key = ev.keystroke.key.as_str();
+        if key == "enter" && !m.shift {
+            return self.gallery_enter(cx);
+        }
         if self.cloud.gallery.view.is_some() {
             match key {
                 "escape" => self.cloud.gallery.close(),

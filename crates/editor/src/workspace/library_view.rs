@@ -1739,6 +1739,7 @@ fn cell_element(
         thumb,
         failed,
         entry.edited,
+        schist_gallery::is_video(&entry.path),
     )
     .children(super::library_culling::badge(
         ws.library.culling_of(&entry.path),
@@ -1755,17 +1756,6 @@ fn cell_element(
             .text_color(gpui::rgb(0xFFFFFF))
             .text_size(px(11.0))
             .child(name.clone())
-    }))
-    .children(schist_gallery::is_video(&entry.path).then(|| {
-        div()
-            .absolute()
-            .top_1()
-            .left_1()
-            .px_1()
-            .bg(gpui::rgba(0x000000BB))
-            .text_color(gpui::rgb(0xFFFFFF))
-            .text_size(px(11.0))
-            .child(t("video.badge"))
     }))
     // The visibility probe: at paint time it knows the cell's real
     // rectangle, and a cell within a viewport's height of the
@@ -3285,7 +3275,7 @@ fn gallery_context_menu(
                 .library
                 .people
                 .get(index)
-                .map(|p| (p.name.clone(), p.faces.len()))
+                .map(|p| (super::library::Library::person_label(p), p.faces.len()))
                 .unwrap_or_default();
             row(
                 tf!("library.menu.show_person", name = name),
@@ -3303,10 +3293,35 @@ fn gallery_context_menu(
                     ws.rename_person_prompt(index, cx);
                 }),
             );
+            let hidden = ws.library.people.get(index).is_some_and(|p| p.hidden);
+            row(
+                if hidden {
+                    t("cloud.people.show")
+                } else {
+                    t("cloud.people.hide")
+                }
+                .into(),
+                &mut rows,
+                cx,
+                std::rc::Rc::new(move |ws, _, cx| {
+                    ws.library.set_hidden(index, !hidden);
+                    ws.retain_gallery_selection();
+                    cx.notify();
+                }),
+            );
             sep(&mut rows);
             // The faces go back to unnamed; nothing is deleted.
             row(
-                tn("library.menu.forget_person", faces as u64),
+                if ws
+                    .library
+                    .people
+                    .get(index)
+                    .is_some_and(|p| p.name.is_empty())
+                {
+                    t("cloud.people.restore").into()
+                } else {
+                    tn("library.menu.forget_person", faces as u64)
+                },
                 &mut rows,
                 cx,
                 std::rc::Rc::new(move |ws, _w, _cx| {

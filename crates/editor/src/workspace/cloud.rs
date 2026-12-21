@@ -51,6 +51,10 @@ enum Pending {
         generation: u64,
     },
     Mutation,
+    Faces {
+        asset: String,
+        revision: u64,
+    },
 }
 impl Pending {
     fn belongs_to(&self, id: DocumentId) -> bool {
@@ -238,7 +242,8 @@ pub(crate) struct CloudState {
     pub show: bool,
     pub message: String,
     pub thumbnails: HashMap<String, (u64, Arc<RenderImage>)>,
-    opening: HashMap<String, GalleryTarget>,
+    pub(super) opening: HashMap<String, GalleryTarget>,
+    pub(super) open_error: Option<(String, String)>,
     pub(super) face_previews: HashMap<(gpui::ImageId, [u32; 4]), Arc<RenderImage>>,
     thumbnail_jobs: HashSet<(String, u64)>,
     thumbnail_active: usize,
@@ -248,6 +253,10 @@ pub(crate) struct CloudState {
     asset_pages: Vec<AssetPage>,
     /// Photos within one viewport of the grid, recorded by cell probes.
     pub(super) grid_wanted: HashSet<String>,
+    // Zero for visible tiles. Rank the lookahead by direction, then distance.
+    grid_priority: HashMap<String, u32>,
+    grid_offset: f32,
+    scrolling_up: bool,
     pub(super) strip_wanted: HashSet<String>,
     pub total: u64,
     pub query: AssetQuery,
@@ -309,6 +318,7 @@ pub(crate) struct CloudState {
     pub library_total: Option<u64>,
     pub screening: remote::Screening,
     pub people: Option<remote::People>,
+    pub expanded_people: [bool; 2],
     /// The photo being viewed or named survives changes to the gallery page.
     pub people_target: Option<Asset>,
     pub face_bounds: Bounds<Pixels>,
@@ -382,6 +392,7 @@ impl Default for CloudState {
             message: t("cloud.msg.not_signed_in").into(),
             thumbnails: HashMap::new(),
             opening: HashMap::new(),
+            open_error: None,
             face_previews: HashMap::new(),
             thumbnail_jobs: HashSet::new(),
             thumbnail_active: 0,
@@ -390,6 +401,9 @@ impl Default for CloudState {
             assets: vec![],
             asset_pages: Vec::new(),
             grid_wanted: HashSet::new(),
+            grid_priority: HashMap::new(),
+            grid_offset: 0.,
+            scrolling_up: false,
             strip_wanted: HashSet::new(),
             total: 0,
             query: AssetQuery {
@@ -427,6 +441,7 @@ impl Default for CloudState {
             library_total: None,
             screening: remote::Screening::default(),
             people: None,
+            expanded_people: [false; 2],
             people_target: None,
             face_bounds: Bounds::default(),
             face_start: None,
@@ -458,6 +473,7 @@ impl Drop for CloudState {
 }
 impl CloudState {
     fn clear_transfers(&mut self) {
+        self.open_error = None;
         self.progress = None;
         self.uploads.clear();
         #[cfg(not(target_arch = "wasm32"))]
@@ -629,9 +645,24 @@ impl CloudState {
             .iter()
             .find(|asset| asset.id == id)
             .or_else(|| self.people_target.as_ref().filter(|asset| asset.id == id))
+            .or_else(|| {
+                self.docs
+                    .values()
+                    .find(|d| !d.detached && d.asset.id == id)
+                    .map(|d| &d.asset)
+            })
     }
 
     fn refresh_people_target(&mut self) {
+        for d in self.docs.values_mut().filter(|d| !d.detached) {
+            if let Some(a) = self
+                .assets
+                .iter()
+                .find(|a| a.id == d.asset.id && a.revision == d.asset.revision)
+            {
+                d.asset.faces.clone_from(&a.faces);
+            }
+        }
         // A missing photo may have left this filtered page; it does not mean
         // that the photo being viewed was deleted.
         if let Some(target) = &mut self.people_target {
@@ -656,6 +687,35 @@ impl CloudState {
             .find(|asset| asset.id == avatar.asset_id)
             .map(|asset| (asset.revision, asset.thumbnail_url.clone()))
     }
+    pub(super) fn begin_grid_frame(&mut self) {
+        self.grid_wanted.clear();
+        self.grid_priority.clear();
+        let offset = -f32::from(self.grid.handle.offset().y);
+        if offset != self.grid_offset {
+            self.scrolling_up = offset < self.grid_offset;
+            self.grid_offset = offset;
+        }
+    }
+
+    pub(super) fn buffer_grid_tile(&mut self, id: &str, top: f32, bottom: f32, height: f32) {
+        if height <= 0. {
+            return;
+        }
+        let distance = (-bottom).max(top - height);
+        let ahead = (bottom <= 0.) == self.scrolling_up;
+        // Keep a smaller reverse buffer for a quick change of direction.
+        if distance > height * if ahead { 1.5 } else { 0.5 } {
+            return;
+        }
+        let priority = if distance < 0. {
+            0
+        } else {
+            (if ahead { 1 } else { 2_000_000 }) + distance as u32
+        };
+        self.grid_wanted.insert(id.to_owned());
+        self.grid_priority.insert(id.to_owned(), priority);
+    }
+
     fn wanted_thumbnails(&self) -> Vec<(String, u64, Option<String>)> {
         // The sidebar only needs portraits from the library being browsed.
         let portraits = self
@@ -663,6 +723,15 @@ impl CloudState {
             .iter()
             .filter(|_| self.show)
             .flat_map(|people| &people.people)
+            .filter(|p| {
+                if p.hidden {
+                    self.expanded_people[1]
+                } else if p.name.is_empty() {
+                    self.expanded_people[0]
+                } else {
+                    true
+                }
+            })
             .filter_map(|person| {
                 let avatar = person.avatar.as_ref()?;
                 let (revision, url) = self.avatar_source(avatar)?;
@@ -703,6 +772,7 @@ impl CloudState {
                 }
             }
         }
+        wanted.sort_by_key(|(id, _, _)| self.grid_priority.get(id).copied().unwrap_or(0));
         wanted
     }
     pub(crate) fn is_loading(&self) -> bool {
@@ -1195,7 +1265,22 @@ impl Workspace {
             let epoch = self.cloud.epoch;
             remote::runtime::spawn(async move {
                 let image = (async {
-                    let bytes = remote::auth::download_limited_async(&url, 8 * 1024 * 1024).await?;
+                    // Retry brief outages while holding the same bounded worker
+                    // slot. Never retry decoding an invalid image in a tight loop.
+                    let mut retries = 0;
+                    let bytes = loop {
+                        match remote::auth::download_limited_async(&url, 8 * 1024 * 1024).await {
+                            Ok(bytes) => break bytes,
+                            Err(_) if retries < 2 => {
+                                remote::runtime::sleep(std::time::Duration::from_millis(
+                                    400 << retries,
+                                ))
+                                .await;
+                                retries += 1;
+                            }
+                            Err(error) => return Err(error),
+                        }
+                    };
                     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
                         .with_guessed_format()?;
                     let mut limits = image::Limits::default();
@@ -1372,17 +1457,31 @@ impl Workspace {
                     let download = match download {
                         Ok(download) => download,
                         Err(error) => {
+                            self.cloud.open_error = Some((asset.id, error.clone()));
                             self.cloud_error(error);
                             continue;
                         }
                     };
                     asset.name = download.suggested_name(&asset.name);
+                    if let Some(current) = self
+                        .cloud
+                        .assets
+                        .iter()
+                        .find(|a| a.id == asset.id && a.revision == download.revision)
+                    {
+                        asset.faces.clone_from(&current.faces);
+                    } else if asset.revision != download.revision {
+                        asset.faces.clear();
+                    }
                     asset.revision = download.revision;
                     if let Some(mime) = &download.content_type {
                         asset.mime_type = mime.clone();
                     }
+                    let id = asset.id.clone();
                     if let Err(e) = self.cloud_install(asset, download.bytes, target, cx) {
-                        self.cloud_error(tf!("cloud.error.open_document", error = e));
+                        let error = tf!("cloud.error.open_document", error = e);
+                        self.cloud.open_error = Some((id, error.clone()));
+                        self.cloud_error(error);
                     }
                 }
                 Job::Downloaded {
@@ -1695,7 +1794,9 @@ impl Workspace {
                             d.shared.seed_if_empty()?;
                             d.vector = bytes(&result, "state_vector")?;
                             d.joined = true;
-                            d.changed = true;
+                            // Opening a photo is not an edit. Only publish
+                            // unsaved changes (including restored work).
+                            d.changed = d.generation > d.saved;
                             d.render = true;
                         }
                     }
@@ -1734,6 +1835,35 @@ impl Workspace {
                             d.joined = false;
                         }
                         self.cloud_error(error);
+                    }
+                    (Pending::Faces { asset, revision }, Ok(result)) => {
+                        // Naming the last face can remove the photo from an
+                        // Unnamed filter. Apply the reply even then.
+                        let faces: Vec<remote::Face> = parse(result)?;
+                        let cloud = &mut self.cloud;
+                        for a in cloud
+                            .assets
+                            .iter_mut()
+                            .chain(
+                                cloud
+                                    .asset_pages
+                                    .iter_mut()
+                                    .flat_map(|p| p.assets.iter_mut()),
+                            )
+                            .chain(cloud.people_target.iter_mut())
+                            .chain(
+                                cloud
+                                    .docs
+                                    .values_mut()
+                                    .filter(|d| !d.detached)
+                                    .map(|d| &mut d.asset),
+                            )
+                        {
+                            if a.id == asset && a.revision == revision {
+                                a.faces.clone_from(&faces);
+                            }
+                        }
+                        cloud.message = t("cloud.status.updated").into();
                     }
                     (_, Err(error)) => self.cloud_error(error),
                     (_, Ok(_)) => {
@@ -1822,6 +1952,7 @@ impl Workspace {
         target: GalleryTarget,
         cx: &mut Context<Self>,
     ) {
+        self.cloud.open_error = None;
         if let Some(id) = self
             .cloud
             .docs
@@ -1845,7 +1976,12 @@ impl Workspace {
             return;
         }
         self.cloud.message = tf!("cloud.status.opening", name = asset.name);
+        #[cfg(not(target_arch = "wasm32"))]
+        let credentials = self.cloud.account.as_ref().map(|a| a.credentials.clone());
         remote::runtime::spawn(async move {
+            #[cfg(not(target_arch = "wasm32"))]
+            let result = handle.download_for_open(&asset.id, credentials.as_ref());
+            #[cfg(target_arch = "wasm32")]
             let result = handle.download_asset_async(&asset.id, None, None).await;
             let job = Job::Opened {
                 epoch,
@@ -2562,8 +2698,27 @@ impl Workspace {
         if let Some(c) = &self.cloud.client {
             let mut fields = fields;
             fields.push(("mutation_id", remote::Uuid::new_v4().to_string().into()));
-            let id = c.handle.call(method, map(fields));
-            self.cloud.pending.insert(id, Pending::Mutation);
+            let params = map(fields);
+            let pending = if method.starts_with("face.") {
+                match (
+                    remote::protocol::field(&params, "asset_id")
+                        .ok()
+                        .and_then(Value::as_str),
+                    remote::protocol::field(&params, "revision")
+                        .ok()
+                        .and_then(Value::as_u64),
+                ) {
+                    (Some(asset), Some(revision)) => Pending::Faces {
+                        asset: asset.to_owned(),
+                        revision,
+                    },
+                    _ => Pending::Mutation,
+                }
+            } else {
+                Pending::Mutation
+            };
+            let id = c.handle.call(method, params);
+            self.cloud.pending.insert(id, pending);
         }
     }
     pub(crate) fn cloud_drop_remote(&mut self, bucket: String, items: Vec<Value>) {
@@ -3615,6 +3770,37 @@ mod cloud_lifecycle_tests {
         );
     }
 
+    #[test]
+    fn viewport_precedes_scroll_direction_and_reverse_buffer() {
+        let mut state = CloudState::default();
+        state.show = true;
+        let asset = binding("photo").asset;
+        state.assets = (0..5)
+            .map(|n| Asset {
+                id: n.to_string(),
+                ..asset.clone()
+            })
+            .collect();
+        for (up, expected) in [
+            (false, vec!["2", "3", "4", "1"]),
+            (true, vec!["2", "1", "0", "3"]),
+        ] {
+            state.begin_grid_frame();
+            state.scrolling_up = up;
+            for (n, y) in [-175., -50., 0., 100., 220.].into_iter().enumerate() {
+                state.buffer_grid_tile(&n.to_string(), y, y + 50., 100.);
+            }
+            let wanted = state.wanted_thumbnails();
+            assert_eq!(
+                wanted
+                    .iter()
+                    .map(|item| item.0.as_str())
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+
     fn people_modal(kind: &'static str, asset: &str) -> Modal {
         Modal::Cloud {
             kind,
@@ -3769,6 +3955,10 @@ mod cloud_lifecycle_tests {
         );
         assert!(state.wanted_thumbnails().is_empty());
         state.show = true;
+        assert_eq!(state.wanted_thumbnails(), vec![portrait.clone()]);
+        state.people.as_mut().unwrap().people[0].hidden = true;
+        assert!(state.wanted_thumbnails().is_empty());
+        state.expanded_people[1] = true;
         assert_eq!(state.wanted_thumbnails(), vec![portrait.clone()]);
         state.grid_wanted.insert("on-page".into());
         assert_eq!(

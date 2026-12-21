@@ -104,6 +104,42 @@ fn params(id: &str, format: Option<&str>, capabilities: Option<&Capabilities>) -
     Ok(map(fields))
 }
 impl Handle {
+    /// The workspace socket serialises mutations, watch refreshes and RPCs.
+    /// An interactive open should not wait for a folder upload to drain.
+    /// Only the hosted provider advertises this same-host HTTP counterpart.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn download_for_open(
+        &self,
+        id: &str,
+        credentials: Option<&crate::Credentials>,
+    ) -> Result<DownloadedAsset> {
+        let Some(credentials) = credentials else {
+            return self.download_asset(id, None, None);
+        };
+        let endpoint = match credentials.workspace_websocket_url.as_deref() {
+            Some("wss://cloud.schist.app/ws/workspace") => "https://cloud.schist.app/api/workspace",
+            Some("wss://schist.app/ws/workspace") => "https://schist.app/api/workspace",
+            _ => return self.download_asset(id, None, None),
+        };
+        download_with(None, || {
+            let result = auth::agent()
+                .post(endpoint)
+                .header(
+                    "Authorization",
+                    format!("Bearer {}", credentials.access_token),
+                )
+                .send_json(serde_json::json!({"method":"asset.download","params":{"id":id}}));
+            match result {
+                Ok(mut response) => Ok(response.body_mut().read_json::<Ticket>()?),
+                // The socket owns token refresh and supports older deployments.
+                Err(ureq::Error::StatusCode(401 | 404 | 405)) => {
+                    parse(self.request("asset.download", params(id, None, None)?)?)
+                }
+                Err(error) => Err(error.into()),
+            }
+        })
+    }
+
     pub async fn download_asset_async(
         &self,
         id: &str,

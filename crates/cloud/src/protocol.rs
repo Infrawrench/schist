@@ -584,6 +584,8 @@ pub struct People {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Person {
+    #[serde(default)]
+    pub hidden: bool,
     pub id: String,
     pub name: String,
     pub asset_count: u64,

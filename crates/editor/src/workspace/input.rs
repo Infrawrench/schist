@@ -66,6 +66,17 @@ impl Workspace {
         self.commit_layer_rename(cx);
         self.commit_note_edit(cx);
         let local = self.to_local(ev.position);
+        if ev.button == MouseButton::Left
+            && !self.space_held
+            && !ev.modifiers.shift
+            && !ev.modifiers.alt
+            && !ev.modifiers.control
+            && !ev.modifiers.platform
+            && self.pick_editor_face(self.doc_pos(local), false, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if ev.button == MouseButton::Middle || self.panning_tool() {
             self.pan_last = Some(ev.position);
             return;

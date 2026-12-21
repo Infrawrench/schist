@@ -325,6 +325,25 @@ impl Workspace {
 
     /// A press on the picture: on a face, that face is picked; anywhere
     /// else starts drawing a box for one the detector missed.
+    pub(super) fn viewer_face_menu(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some((x, y)) = self.viewer_fraction(position) else {
+            return;
+        };
+        let Some(viewer) = &self.library.viewer else {
+            return;
+        };
+        if let Some(face) = self
+            .library
+            .faces_in(&viewer.path)
+            .into_iter()
+            .find(|f| f.rect.contains(x, y))
+        {
+            self.viewer_pick(face.rect);
+            cx.stop_propagation();
+            cx.notify();
+        }
+    }
+
     pub(super) fn viewer_mouse_down(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let Some((fx, fy)) = self.viewer_fraction(position) else {
             return;
@@ -516,7 +535,7 @@ impl Workspace {
         };
         self.open_modal(
             Modal::PersonName {
-                index,
+                target: PersonNameTarget::Rename(index),
                 name: name.clone(),
             },
             cx,

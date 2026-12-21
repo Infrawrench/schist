@@ -417,3 +417,10 @@ cloud.sync.asset_gone = This item is no longer in the photo library
 cloud.sync.export_timed_out = The photo library took too long to export this item
 cloud.sync.limited_note = Only the items you selected in Settings will be backed up. Allow full Photos access to back up the whole library.
 cloud.upload.incomplete_batch = The cloud returned an incomplete batch upload reply
+
+cloud.people.skip = Leave unnamed
+cloud.people.skipped = Left unnamed
+cloud.people.hidden = Hidden people
+cloud.people.hide = Hide photos with this face
+cloud.people.show = Show photos with this face
+cloud.people.restore = Return to unnamed faces

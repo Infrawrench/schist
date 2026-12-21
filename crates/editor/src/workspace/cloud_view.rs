@@ -226,42 +226,49 @@ fn group_assets(
                 .collect()
         }
         GroupBy::Place => {
-            let mut places: BTreeMap<String, Vec<Asset>> = BTreeMap::new();
+            // Keep the provider's north-to-south order as pages arrive.
+            // A city can recur across pages, so remember its first position.
+            let mut places = BTreeMap::new();
+            let mut groups: Vec<(String, String, Vec<Asset>)> = Vec::new();
+            let mut unlocated = Vec::new();
             for asset in assets {
-                let name = asset
-                    .place_name
-                    .clone()
-                    .unwrap_or_else(|| t("cloud.gallery.no_location").into());
-                places.entry(name).or_default().push(asset.clone());
+                let Some(name) = &asset.place_name else {
+                    unlocated.push(asset.clone());
+                    continue;
+                };
+                let index = *places.entry(name).or_insert_with(|| {
+                    groups.push((name.clone(), String::new(), Vec::new()));
+                    groups.len() - 1
+                });
+                groups[index].2.push(asset.clone());
             }
-            let mut groups: Vec<_> = places
-                .into_iter()
-                .map(|(name, mut assets)| {
-                    assets
-                        .sort_by_key(|a| std::cmp::Reverse(a.captured_at.unwrap_or(a.modified_at)));
-                    (name, String::new(), assets)
-                })
-                .collect();
-            groups.sort_by_key(|(name, _, assets)| {
-                (
-                    name == t("cloud.gallery.no_location"),
-                    std::cmp::Reverse(assets.len()),
-                )
-            });
+            if !unlocated.is_empty() {
+                groups.push((
+                    t("cloud.gallery.no_location").into(),
+                    String::new(),
+                    unlocated,
+                ));
+            }
             groups
         }
         GroupBy::Date => {
-            let taken = |a: &Asset| a.captured_at.unwrap_or(a.modified_at);
+            // The modification time can be the import date for an entire library.
             let mut months: BTreeMap<String, Vec<Asset>> = BTreeMap::new();
             for asset in assets {
-                let key = chrome::month_key(taken(asset) as i64);
+                let key = asset
+                    .captured_at
+                    .map(|t| {
+                        let minutes = asset.metadata.capture_offset_minutes.unwrap_or(0);
+                        chrome::month_key((t as i64).saturating_add(i64::from(minutes) * 60))
+                    })
+                    .unwrap_or_default();
                 months.entry(key).or_default().push(asset.clone());
             }
             months
                 .into_iter()
                 .rev()
                 .map(|(key, mut assets)| {
-                    assets.sort_by_key(|a| std::cmp::Reverse(taken(a)));
+                    assets.sort_by_key(|a| std::cmp::Reverse(a.captured_at));
                     (chrome::month_title(&key), String::new(), assets)
                 })
                 .collect()
@@ -271,15 +278,16 @@ fn group_assets(
 
 impl Workspace {
     /// The order the provider sorts a page in: by relevance while
-    /// searching, newest first under month headers, by name under
-    /// folder headers.
+    /// searching, newest first by date, north to south by place,
+    /// or by name under folder headers.
     pub(crate) fn cloud_sort(&self) -> String {
         if !self.cloud.query.text.trim().is_empty() {
             "relevance"
         } else {
             match self.gallery_group_by() {
                 GroupBy::Date => "captured_desc",
-                _ => "name",
+                GroupBy::Place => "location",
+                GroupBy::Folder => "name",
             }
         }
         .into()
@@ -623,7 +631,17 @@ pub(crate) fn tray_info(ws: &Workspace) -> TrayInfo {
                 ) as Act,
             )
         }),
-        name: lead.map(|a| a.name),
+        name: lead.map(|a| {
+            if ws.cloud.opening.contains_key(&a.id) {
+                tf!("cloud.status.opening", name = a.name)
+            } else if let Some((_, error)) =
+                ws.cloud.open_error.as_ref().filter(|(id, _)| id == &a.id)
+            {
+                tf!("cloud.error.named", name = a.name, error = error)
+            } else {
+                a.name
+            }
+        }),
         selected: ws.cloud.selected.len(),
         notes,
         count: if ws.cloud.load_error.is_some() && !ws.cloud.loaded {
@@ -1196,7 +1214,7 @@ pub(crate) fn grid(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::Any
 }
 
 fn cloud_grid(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyElement {
-    ws.cloud.grid_wanted.clear();
+    ws.cloud.begin_grid_frame();
     let cell = ws.gallery_thumb_px();
     let selected = ws.cloud.selected.clone();
     let mut sections = ws.cloud_grouped();
@@ -1208,7 +1226,13 @@ fn cloud_grid(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyEleme
                 .people
                 .as_ref()
                 .and_then(|p| p.people.iter().find(|p| &p.id == id))
-                .map(|p| p.name.as_str())
+                .map(|p| {
+                    if p.name.is_empty() {
+                        t("cloud.people.skipped")
+                    } else {
+                        p.name.as_str()
+                    }
+                })
                 .unwrap_or(t("cloud.people.person"))
         };
         for (title, _, _) in &mut sections {
@@ -1271,7 +1295,7 @@ fn cloud_grid(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyEleme
                 entity.update(cx, |ws, cx| {
                     let view = ws.cloud.grid.bounds;
                     if view.size.height > px(0.0)
-                        && bounds.origin.y <= view.origin.y + view.size.height * 2.0
+                        && bounds.origin.y <= view.origin.y + view.size.height * 2.5
                     {
                         ws.cloud_load_more(cx);
                     }
@@ -1333,17 +1357,20 @@ fn cloud_cell(
         thumb,
         failed,
         asset.edited,
+        asset.mime_type.starts_with("video/"),
     )
     .child(
         gpui::canvas(
             move |bounds, _window, cx| {
                 probe_entity.update(cx, |ws, _| {
-                    let mut near = ws.cloud.grid.bounds;
-                    near.origin.y -= near.size.height;
-                    near.size.height *= 3.0;
-                    if near.intersects(&bounds) {
-                        ws.cloud.grid_wanted.insert(probe_id.clone());
-                    }
+                    let view = ws.cloud.grid.bounds;
+                    let top = bounds.origin.y - view.origin.y;
+                    ws.cloud.buffer_grid_tile(
+                        &probe_id,
+                        top.into(),
+                        (top + bounds.size.height).into(),
+                        view.size.height.into(),
+                    );
                 });
             },
             |_, _, _, _| {},
@@ -1352,6 +1379,16 @@ fn cloud_cell(
         .size_full(),
     )
     .children(super::cloud_gallery::badge(&asset))
+    .children(ws.cloud.opening.contains_key(&asset.id).then(|| {
+        div()
+            .absolute()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(gpui::rgba(0x00000080))
+            .child(schist_ui::Spinner::new("cloud-open-spinner").color(0xffffff))
+    }))
     .on_drag(drag, move |drag, _offset, _window, cx| {
         let label = drag.label.clone();
         let count = drag.items.len();
@@ -1687,10 +1724,39 @@ pub(crate) fn context_menu(
                 }),
                 cx,
             );
+            let visibility = person.clone();
+            row(
+                &mut rows,
+                if person.hidden {
+                    t("cloud.people.show")
+                } else {
+                    t("cloud.people.hide")
+                }
+                .into(),
+                std::rc::Rc::new(move |ws, _, cx| {
+                    ws.cloud_mutate(
+                        "people.visibility",
+                        vec![
+                            ("id", visibility.id.clone().into()),
+                            ("hidden", (!visibility.hidden).into()),
+                        ],
+                    );
+                    if ws.cloud.query.filters.person_id.as_ref() == Some(&visibility.id) {
+                        ws.cloud_person(None, cx);
+                    }
+                    cx.notify();
+                }),
+                cx,
+            );
             rows.push(menu_sep());
             row(
                 &mut rows,
-                t("cloud.menu.forget_person").into(),
+                if person.name.is_empty() {
+                    t("cloud.people.restore")
+                } else {
+                    t("cloud.menu.forget_person")
+                }
+                .into(),
                 std::rc::Rc::new(move |ws, _w, cx| {
                     ws.cloud_mutate("people.forget", vec![("id", person.id.clone().into())]);
                     cx.notify();
@@ -1841,6 +1907,63 @@ pub(crate) fn dialog(
     if matches!(kind, "face-name" | "face-add") {
         if let Some(preview) = super::cloud_people::naming_preview(ws, &fields) {
             body = body.child(preview);
+        }
+    }
+    if kind == "face-name" {
+        let get = |key: &str| {
+            fields
+                .iter()
+                .find(|(k, _, _)| *k == key)
+                .map(|(_, _, v)| v.clone())
+                .unwrap_or_default()
+        };
+        let person = get("cloud-person-id");
+        let identity = ws
+            .cloud
+            .people
+            .as_ref()
+            .and_then(|s| s.people.iter().find(|p| p.id == person));
+        let hidden = identity.is_some_and(|p| p.hidden);
+        let skip = if person.is_empty() {
+            Some(("face.skip", t("cloud.people.skip")))
+        } else if identity.is_some_and(|p| p.name.is_empty()) {
+            Some(("people.forget", t("cloud.people.restore")))
+        } else {
+            None
+        };
+        let visibility = if hidden {
+            ("face.show", t("cloud.people.show"))
+        } else {
+            ("face.hide", t("cloud.people.hide"))
+        };
+        for (method, label) in skip.into_iter().chain([visibility]) {
+            let id = person.clone();
+            let asset = get("cloud-asset-id");
+            let revision = get("cloud-revision").parse::<u64>().unwrap_or_default();
+            let face = get("cloud-face-id");
+            body = body.child(chrome::gallery_button(
+                label,
+                false,
+                move |ws, _, cx| {
+                    if method == "people.forget" {
+                        ws.cloud_mutate(method, vec![("id", id.clone().into())]);
+                    } else {
+                        ws.cloud_mutate(
+                            method,
+                            vec![
+                                ("asset_id", asset.clone().into()),
+                                ("revision", revision.into()),
+                                ("face_id", face.clone().into()),
+                            ],
+                        );
+                    }
+                    ws.close_modal(cx);
+                    if !id.is_empty() && ws.cloud.query.filters.person_id.as_ref() == Some(&id) {
+                        ws.cloud_person(None, cx);
+                    }
+                },
+                cx,
+            ));
         }
     }
     if kind == "people-rename" {
@@ -2175,7 +2298,7 @@ mod grouping_tests {
     }
 
     #[test]
-    fn places_match_local_ordering_with_unlocated_photos_last() {
+    fn places_preserve_provider_order_with_unlocated_photos_last() {
         let mut older = asset("older", None, Some(10), 100);
         older.place_name = Some("New York City".into());
         let mut newer = asset("newer", None, Some(20), 50);
@@ -2186,15 +2309,15 @@ mod grouping_tests {
         let groups = group_assets(&assets, &[], &[], &Scope::Library, "", GroupBy::Place);
         assert_eq!(
             groups.iter().map(|g| g.0.as_str()).collect::<Vec<_>>(),
-            ["New York City", "Tokyo", "No location"]
+            ["Tokyo", "New York City", "No location"]
         );
         assert_eq!(
-            groups[0]
+            groups[1]
                 .2
                 .iter()
                 .map(|a| a.id.as_str())
                 .collect::<Vec<_>>(),
-            ["newer", "older"]
+            ["older", "newer"]
         );
     }
 
@@ -2233,7 +2356,7 @@ mod grouping_tests {
     const JAN_2023: u64 = 1_673_000_000;
 
     #[test]
-    fn months_come_newest_first_with_upload_time_standing_in_for_capture() {
+    fn months_come_newest_first_and_missing_capture_dates_stay_undated() {
         let assets = vec![
             asset("old", None, Some(JAN_2023), APRIL_2024),
             asset("march-a", None, Some(MARCH_2024), 0),
@@ -2242,10 +2365,21 @@ mod grouping_tests {
         ];
         let groups = group_assets(&assets, &[], &[], &Scope::Library, "", GroupBy::Date);
         let titles: Vec<&str> = groups.iter().map(|(t, _, _)| t.as_str()).collect();
-        assert_eq!(titles, ["April 2024", "March 2024", "January 2023"]);
-        let march: Vec<&str> = groups[1].2.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(
+            titles,
+            ["March 2024", "January 2023", t("library.month.undated")]
+        );
+        let march: Vec<&str> = groups[0].2.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(march, ["march-b", "march-a"], "newest first inside a month");
-        assert_eq!(groups[0].2[0].id, "undated-april");
+        assert_eq!(groups[2].2[0].id, "undated-april");
+    }
+
+    #[test]
+    fn date_groups_keep_the_month_recorded_by_the_camera() {
+        let mut photo = asset("late-september", None, Some(1790816400), 0);
+        photo.metadata.capture_offset_minutes = Some(-420);
+        let groups = group_assets(&[photo], &[], &[], &Scope::Library, "", GroupBy::Date);
+        assert_eq!(groups[0].0, "September 2026");
     }
 
     #[test]

@@ -117,6 +117,47 @@ pub(super) fn naming_preview(
 
 /// People belong to the library on show. Local and remote detections can
 /// cover the same photos and have independent identities and face boxes.
+pub(super) fn disclosure(
+    section: usize,
+    expanded: bool,
+    count: usize,
+    cloud: bool,
+    cx: &mut Context<Workspace>,
+) -> gpui::AnyElement {
+    let title = if section == 0 {
+        t("cloud.people.skipped")
+    } else {
+        t("cloud.people.hidden")
+    };
+    let arrow = if expanded { "▾" } else { "▸" };
+    div()
+        .id(SharedString::from(format!(
+            "people-section-{cloud}-{section}"
+        )))
+        .flex()
+        .items_center()
+        .px_2()
+        .h(px(26.))
+        .cursor_pointer()
+        .text_size(px(12.))
+        .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
+        .child(format!("{arrow}  {title} ({count})"))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |ws, _: &MouseDownEvent, _, cx| {
+                if cloud {
+                    ws.cloud.expanded_people[section] = !expanded;
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if !cloud {
+                    ws.library.expanded_people[section] = !expanded;
+                }
+                cx.notify();
+            }),
+        )
+        .into_any_element()
+}
+
 pub(crate) fn rows(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Vec<gpui::AnyElement> {
     if !crate::feature_enabled("schist-cloud") || ws.cloud.account.is_none() {
         return vec![];
@@ -183,37 +224,63 @@ pub(crate) fn rows(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Vec<gpui:
             )
             .into_any_element()
     };
-    for person in &people.people {
-        let portrait = person
-            .avatar
-            .as_ref()
-            .map(|avatar| {
-                let image = ws.cloud.avatar_source(avatar).and_then(|(revision, _)| {
-                    ws.cloud
-                        .thumbnails
-                        .get(&avatar.asset_id)
-                        .filter(|(r, _)| *r == revision)
-                        .map(|(_, image)| image.clone())
-                });
-                face_preview(&mut ws.cloud, image, &avatar.rect, 20.0)
+    for group in 0..3 {
+        let members: Vec<_> = people
+            .people
+            .iter()
+            .filter(|p| {
+                (if p.hidden {
+                    2
+                } else if p.name.is_empty() {
+                    1
+                } else {
+                    0
+                }) == group
             })
-            .unwrap_or_else(|| {
-                let initial = person.name.trim().graphemes(true).next().unwrap_or("?");
-                Badge::new(initial.to_owned())
-                    .size(px(20.0))
-                    .colors(pal().sidebar_selected, pal().text)
-                    .into_any_element()
-            });
-        rows.push(person_row(
-            SharedString::from(format!("cloud-person-{}", person.id)),
-            portrait,
-            person.name.clone(),
-            person.asset_count,
-            viewing.as_deref() == Some(&person.id),
-            person.id.clone(),
-            Some(person.id.clone()),
-            cx,
-        ));
+            .collect();
+        if group > 0 && !members.is_empty() {
+            let expanded = ws.cloud.expanded_people[group - 1];
+            rows.push(disclosure(group - 1, expanded, members.len(), true, cx));
+            if !expanded {
+                continue;
+            }
+        }
+        for person in members {
+            let portrait = person
+                .avatar
+                .as_ref()
+                .map(|avatar| {
+                    let image = ws.cloud.avatar_source(avatar).and_then(|(revision, _)| {
+                        ws.cloud
+                            .thumbnails
+                            .get(&avatar.asset_id)
+                            .filter(|(r, _)| *r == revision)
+                            .map(|(_, image)| image.clone())
+                    });
+                    face_preview(&mut ws.cloud, image, &avatar.rect, 20.0)
+                })
+                .unwrap_or_else(|| {
+                    let initial = person.name.trim().graphemes(true).next().unwrap_or("?");
+                    Badge::new(initial.to_owned())
+                        .size(px(20.0))
+                        .colors(pal().sidebar_selected, pal().text)
+                        .into_any_element()
+                });
+            rows.push(person_row(
+                SharedString::from(format!("cloud-person-{}", person.id)),
+                portrait,
+                if person.name.is_empty() {
+                    t("cloud.people.skipped").into()
+                } else {
+                    person.name.clone()
+                },
+                person.asset_count,
+                viewing.as_deref() == Some(&person.id),
+                person.id.clone(),
+                Some(person.id.clone()),
+                cx,
+            ));
+        }
     }
     if show_unnamed {
         rows.push(person_row(
@@ -272,7 +339,7 @@ impl Workspace {
             );
         }
     }
-    fn cloud_face_name(
+    pub(super) fn cloud_face_name(
         &mut self,
         asset: &schist_cloud::Asset,
         face: Option<&Face>,
@@ -312,6 +379,11 @@ impl Workspace {
                         rect.map(|r| serde_json::to_string(&r).unwrap())
                             .unwrap_or_default(),
                     ),
+                    (
+                        "cloud-person-id",
+                        "".into(),
+                        face.and_then(|f| f.person_id.clone()).unwrap_or_default(),
+                    ),
                     ("cloud-name", t("common.name").into(), name.clone()),
                 ],
             },
@@ -331,6 +403,17 @@ pub(crate) fn viewer(
         .map(|(_, _, v)| v);
     let asset = id.and_then(|id| ws.cloud.people_asset(id)).cloned();
     let mut body = div().flex().flex_col().gap_2();
+    let edit = asset.clone().map(|asset| {
+        chrome::gallery_button(
+            t("common.edit"),
+            true,
+            move |ws, _, cx| {
+                ws.close_modal(cx);
+                ws.cloud_open(asset.clone(), cx);
+            },
+            cx,
+        )
+    });
     if let Some(asset) = asset {
         let image = ws
             .cloud
@@ -407,6 +490,8 @@ pub(crate) fn viewer(
                 for face in &asset.faces {
                     let a = asset.clone();
                     let f = face.clone();
+                    let right_asset = a.clone();
+                    let right_face = f.clone();
                     let rect = &face.rect;
                     frame = frame.child(
                         div()
@@ -423,6 +508,13 @@ pub(crate) fn viewer(
                                 pal().header
                             }))
                             .cursor_pointer()
+                            .on_mouse_down(
+                                MouseButton::Right,
+                                cx.listener(move |ws, _: &MouseDownEvent, _, cx| {
+                                    cx.stop_propagation();
+                                    ws.cloud_face_name(&right_asset, Some(&right_face), None, cx);
+                                }),
+                            )
                             .on_click(cx.listener(move |ws, _, _, cx| {
                                 ws.cloud_face_name(&a, Some(&f), None, cx)
                             })),
@@ -441,7 +533,11 @@ pub(crate) fn viewer(
                         .border_color(gpui::rgb(pal().header)),
                 );
             }
-            body = body.child(frame);
+            body = body.child(frame.flex_none());
+        } else if asset.thumbnail_url.is_some() && !ws.cloud.thumbnail_failed.contains(&asset.id) {
+            body = body.child(chrome::loading_spinner("people-photo-loading"));
+        } else {
+            body = body.child(t("cloud.people.photo_unavailable"));
         }
         body = body.child(chrome::gallery_button(
             if ws.cloud.face_drawing {
@@ -470,11 +566,26 @@ pub(crate) fn viewer(
                         .iter()
                         .find(|p| &p.id == id)
                 })
-                .map(|p| p.name.clone())
+                .map(|p| {
+                    if p.name.is_empty() {
+                        t("cloud.people.skipped").into()
+                    } else {
+                        p.name.clone()
+                    }
+                })
                 .unwrap_or_else(|| t("cloud.people.unnamed").to_string());
             let a = asset.clone();
             let f = face.clone();
+            let right_asset = a.clone();
+            let right_face = f.clone();
             let mut row = div()
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |ws, _: &MouseDownEvent, _, cx| {
+                        ws.cloud_face_name(&right_asset, Some(&right_face), None, cx);
+                        cx.stop_propagation();
+                    }),
+                )
                 .flex()
                 .gap_2()
                 .items_center()
@@ -520,7 +631,7 @@ pub(crate) fn viewer(
                     .as_ref()?
                     .people
                     .iter()
-                    .find(|p| &p.id == id)
+                    .find(|p| &p.id == id && !p.name.is_empty())
             }) {
                 let name = person.name.clone();
                 let a = asset.clone();
@@ -554,7 +665,17 @@ pub(crate) fn viewer(
         t("cloud.people.title"),
         620.,
         body,
-        chrome::gallery_button(t("common.close"), false, |ws, _, cx| ws.close_modal(cx), cx),
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(chrome::gallery_button(
+                t("common.close"),
+                false,
+                |ws, _, cx| ws.close_modal(cx),
+                cx,
+            ))
+            .children(edit),
     )
     .into_any_element()
 }

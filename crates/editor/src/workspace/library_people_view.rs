@@ -71,7 +71,7 @@ pub(super) fn people_rows(
         .map(|(i, p)| {
             (
                 i,
-                p.name.clone(),
+                super::library::Library::person_label(p),
                 summary.photo_counts.get(i).copied().unwrap_or(0),
                 p.faces.first().map(|f| (f.photo.clone(), f.rect)),
             )
@@ -79,52 +79,79 @@ pub(super) fn people_rows(
         .collect();
     let viewing = ws.library.person_filter;
     let any_people = !people.is_empty();
-    for (index, name, count, face) in people {
-        let image = face.and_then(|(path, rect)| ws.face_avatar(&path, &rect, cx));
-        let selected = viewing == Some(PersonFilter::Person(index));
-        rows.push(
-            div()
-                .id(SharedString::from(format!("person-{index}")))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .px_2()
-                .h(px(26.0))
-                .text_size(px(12.0))
-                .cursor_pointer()
-                .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
-                .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |ws, _e: &MouseDownEvent, _w, cx| {
-                        let next = if ws.library.person_filter == Some(PersonFilter::Person(index))
-                        {
-                            None
-                        } else {
-                            Some(PersonFilter::Person(index))
-                        };
-                        ws.show_person(next, cx);
-                    }),
-                )
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |ws, ev: &MouseDownEvent, _w, cx| {
-                        ws.library.context = Some((ev.position, GalleryContext::Person(index)));
-                        ws.cloud.context = None;
-                        cx.notify();
-                    }),
-                )
-                .child(avatar(image, 20.0))
-                .child(div().flex_grow().truncate().child(SharedString::from(name)))
-                .child(
-                    div()
-                        .text_size(px(10.0))
-                        .text_color(gpui::rgb(pal().text_dim))
-                        .child(format!("{count}")),
-                )
-                .into_any_element(),
-        );
+    let mut groups: [Vec<PersonRow>; 3] = Default::default();
+    for row in people {
+        let p = &ws.library.people[row.0];
+        groups[if p.hidden {
+            2
+        } else if p.name.is_empty() {
+            1
+        } else {
+            0
+        }]
+        .push(row);
+    }
+    for (group, members) in groups.into_iter().enumerate() {
+        if group > 0 && !members.is_empty() {
+            let expanded = ws.library.expanded_people[group - 1];
+            rows.push(super::cloud_people::disclosure(
+                group - 1,
+                expanded,
+                members.len(),
+                false,
+                cx,
+            ));
+            if !expanded {
+                continue;
+            }
+        }
+        for (index, name, count, face) in members {
+            let image = face.and_then(|(path, rect)| ws.face_avatar(&path, &rect, cx));
+            let selected = viewing == Some(PersonFilter::Person(index));
+            rows.push(
+                div()
+                    .id(SharedString::from(format!("person-{index}")))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .h(px(26.0))
+                    .text_size(px(12.0))
+                    .cursor_pointer()
+                    .when(selected, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
+                    .hover(|s| s.bg(gpui::rgb(pal().sidebar_selected)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |ws, _e: &MouseDownEvent, _w, cx| {
+                            let next =
+                                if ws.library.person_filter == Some(PersonFilter::Person(index)) {
+                                    None
+                                } else {
+                                    Some(PersonFilter::Person(index))
+                                };
+                            ws.show_person(next, cx);
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |ws, ev: &MouseDownEvent, _w, cx| {
+                            ws.library.context = Some((ev.position, GalleryContext::Person(index)));
+                            ws.cloud.context = None;
+                            cx.notify();
+                        }),
+                    )
+                    .child(avatar(image, 20.0))
+                    .child(div().flex_grow().truncate().child(SharedString::from(name)))
+                    .child(
+                        div()
+                            .text_size(px(10.0))
+                            .text_color(gpui::rgb(pal().text_dim))
+                            .child(format!("{count}")),
+                    )
+                    .into_any_element(),
+            );
+        }
     }
     let unnamed = summary.unnamed_faces;
     if unnamed > 0 || viewing == Some(PersonFilter::Unnamed) {
@@ -275,7 +302,12 @@ pub(super) fn viewer(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::A
     let drawing = v.drawing;
     let pick = v.pick;
     let faces = ws.library.faces_in(&path);
-    let names: Vec<String> = ws.library.people.iter().map(|p| p.name.clone()).collect();
+    let names: Vec<String> = ws
+        .library
+        .people
+        .iter()
+        .map(super::library::Library::person_label)
+        .collect();
     let file_name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -468,6 +500,12 @@ fn picture_element(
             MouseButton::Left,
             cx.listener(|ws, ev: &MouseDownEvent, _w, cx| {
                 ws.viewer_mouse_down(ev.position, cx);
+            }),
+        )
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(|ws, ev: &MouseDownEvent, _, cx| {
+                ws.viewer_face_menu(ev.position, cx);
             }),
         )
         .on_mouse_move(cx.listener(|ws, ev: &gpui::MouseMoveEvent, _w, cx| {
@@ -695,7 +733,7 @@ fn face_row(
     let named = face
         .person
         .and_then(|i| ws.library.people.get(i))
-        .map(|p| p.name.clone());
+        .map(super::library::Library::person_label);
     let guess = face
         .suggestion
         .and_then(|(i, _)| ws.library.people.get(i).map(|p| (i, p.name.clone())));
@@ -725,10 +763,20 @@ fn face_row(
                 cx.notify();
             }),
         )
+        .on_mouse_down(
+            MouseButton::Right,
+            cx.listener(move |ws, _: &MouseDownEvent, _, cx| {
+                ws.viewer_pick(rect);
+                cx.notify();
+            }),
+        )
         .child(avatar(crop, AVATAR_PX as f32 * 0.75));
     if picked {
         top = top.child(name_field(ws, cx));
         row = row.child(top);
+        if let Some(path) = ws.library.viewer.as_ref().map(|v| v.path.clone()) {
+            row = row.child(face_actions(ws, path, rect, cx));
+        }
         // Completions: the names that begin with what is typed, so a
         // known person is one click, not a whole name.
         let typed = ws.field_buffer.clone();
@@ -924,13 +972,17 @@ fn name_field(ws: &Workspace, cx: &mut Context<Workspace>) -> impl IntoElement {
         }))
 }
 
-/// Rename a person. Renaming to a name somebody else has merges them.
+/// Name a new face or rename an existing person.
 pub(crate) fn person_name_dialog(
     ws: &mut Workspace,
-    index: usize,
+    target: PersonNameTarget,
     name: String,
     cx: &mut Context<Workspace>,
 ) -> impl IntoElement {
+    let index = match target {
+        PersonNameTarget::Rename(i) => Some(i),
+        PersonNameTarget::Face { .. } => None,
+    };
     let field = bucket_field("person-name", name, t("common.name").to_string(), ws, cx);
     let live = field.value().trim();
     let merges = ws
@@ -938,23 +990,28 @@ pub(crate) fn person_name_dialog(
         .people
         .iter()
         .enumerate()
-        .any(|(i, p)| i != index && p.name.eq_ignore_ascii_case(live));
+        .any(|(i, p)| Some(i) != index && p.name.eq_ignore_ascii_case(live));
     let message = if merges {
         tf!("library.people.merge_warning", name = live)
     } else {
         t("library.people.merge_note").to_owned()
+    };
+    let extra = match target {
+        PersonNameTarget::Face { path, rect } => Some(face_actions(ws, path, rect, cx)),
+        _ => None,
     };
     let body = div()
         .flex()
         .flex_col()
         .gap_2()
         .child(crate::ui::field_row(t("common.name"), field))
-        .child(
+        .children(extra)
+        .children(index.map(|_| {
             div()
                 .text_size(px(11.0))
                 .text_color(gpui::rgb(crate::ui::palette().text_dim))
-                .child(message),
-        );
+                .child(message)
+        }));
     let actions = div()
         .flex()
         .flex_row()
@@ -970,12 +1027,87 @@ pub(crate) fn person_name_dialog(
             true,
             |ws, _w, cx| {
                 ws.commit_focused_field();
-                if let Some(Modal::PersonName { index, name }) = ws.modal.clone() {
-                    ws.library.rename_person(index, &name);
+                if let Some(Modal::PersonName { target, name }) = ws.modal.clone() {
+                    match target {
+                        PersonNameTarget::Rename(index) => {
+                            ws.library.rename_person(index, &name);
+                        }
+                        PersonNameTarget::Face { path, rect } => {
+                            if name.trim().is_empty() {
+                                ws.focus_field("person-name", name);
+                                return;
+                            }
+                            ws.library.tag_face(&path, rect, &name);
+                        }
+                    }
                 }
                 ws.close_modal(cx);
             },
             cx,
         ));
-    crate::ui::modal_frame(t("library.people.rename_title"), 420.0, body, actions)
+    let title = if index.is_some() {
+        t("library.people.rename_title")
+    } else {
+        t("cloud.dialog.face_name_title")
+    };
+    crate::ui::modal_frame(title, 420.0, body, actions)
+}
+
+fn face_actions(
+    ws: &mut Workspace,
+    path: std::path::PathBuf,
+    rect: FaceRect,
+    cx: &mut Context<Workspace>,
+) -> gpui::AnyElement {
+    let person = ws
+        .library
+        .person_of(&path, &rect)
+        .and_then(|i| ws.library.people.get(i));
+    let hidden = person.is_some_and(|p| p.hidden);
+    let mut buttons = div().flex().flex_col().gap_1();
+    for action in [0, 1] {
+        if action == 0 && person.is_some_and(|p| !p.name.is_empty()) {
+            continue;
+        }
+        let label = if action == 0 {
+            if person.is_some() {
+                t("cloud.people.restore")
+            } else {
+                t("cloud.people.skip")
+            }
+        } else if hidden {
+            t("cloud.people.show")
+        } else {
+            t("cloud.people.hide")
+        };
+        let path = path.clone();
+        buttons = buttons.child(small_button(
+            label,
+            false,
+            move |ws, cx| {
+                if let Some(index) = ws.library.person_of(&path, &rect) {
+                    if action == 0 {
+                        ws.library.delete_person(index);
+                    } else {
+                        ws.library.set_hidden(index, !hidden);
+                    }
+                } else {
+                    ws.library.leave_unnamed(&path, rect, action == 1);
+                }
+                if matches!(ws.modal, Some(Modal::PersonName { .. })) {
+                    ws.close_modal(cx);
+                }
+                if ws.library.viewer.is_some() {
+                    ws.viewer_unpick();
+                    if action == 1 && !hidden {
+                        ws.close_viewer(cx);
+                    }
+                }
+                ws.retain_gallery_selection();
+                cx.notify();
+            },
+            cx,
+        ));
+    }
+    buttons.into_any_element()
 }

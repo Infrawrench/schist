@@ -491,6 +491,8 @@ pub struct Library {
     faces: FxHashMap<PathBuf, Vec<DetectedFace>>,
     /// The people: every name given to a face. Persisted.
     pub people: Vec<PersonFile>,
+    pub expanded_people: [bool; 2],
+    hidden_photos: FxHashSet<PathBuf>,
     /// Detected faces waved away — not a face, or not worth naming —
     /// so they stop being offered. Persisted.
     pub ignored_faces: Vec<TaggedFace>,
@@ -775,6 +777,8 @@ impl Library {
             taken: FxHashMap::default(),
             places: FxHashMap::default(),
             faces: FxHashMap::default(),
+            hidden_photos: Self::hidden_paths(&people),
+            expanded_people: [false; 2],
             people,
             ignored_faces: file.ignored_faces,
             denied_faces: file.denied_faces,
@@ -821,6 +825,7 @@ impl Library {
     }
 
     pub(super) fn save(&mut self) {
+        self.hidden_photos = Self::hidden_paths(&self.people);
         // Whatever was saved, the sidebar's counts may have moved.
         self.people_rev += 1;
         // Unit tests build libraries from thin air; writing them over
@@ -1378,6 +1383,10 @@ impl Library {
 
     /// Whether the gallery's spatial and culling filters let a photo through.
     pub fn passes_map(&self, path: &Path) -> bool {
+        !self.hidden_photos.contains(path) && self.passes_location_and_culling(path)
+    }
+
+    fn passes_location_and_culling(&self, path: &Path) -> bool {
         if !self.culling_filter.matches(self.culling_of(path)) {
             return false;
         }
@@ -1446,9 +1455,13 @@ impl Library {
                     Some(person) => vec![(
                         match &scope {
                             Some(scope) => {
-                                tf!("library.group.person_in", name = person.name, scope = scope)
+                                tf!(
+                                    "library.group.person_in",
+                                    name = Self::person_label(person),
+                                    scope = scope
+                                )
                             }
-                            None => tf!("library.group.person", name = person.name),
+                            None => tf!("library.group.person", name = Self::person_label(person)),
                         },
                         String::new(),
                         self.person_photos(i),
@@ -2054,7 +2067,7 @@ impl Library {
         (looked, total)
     }
 
-    fn is_ignored(&self, path: &Path, rect: &FaceRect) -> bool {
+    pub(super) fn is_ignored(&self, path: &Path, rect: &FaceRect) -> bool {
         self.ignored_faces
             .iter()
             .any(|f| f.photo == path && f.rect.same_face(rect))
@@ -2128,7 +2141,7 @@ impl Library {
                 rect: face.rect,
                 person: None,
                 auto: false,
-                suggestion,
+                suggestion: suggestion.filter(|(index, _)| !self.people[*index].name.is_empty()),
                 detected: true,
             });
         }
@@ -2142,9 +2155,58 @@ impl Library {
     pub fn names_in(&self, path: &Path) -> Vec<String> {
         self.people
             .iter()
-            .filter(|p| p.faces.iter().any(|f| f.photo == path))
+            .filter(|p| !p.name.is_empty() && p.faces.iter().any(|f| f.photo == path))
             .map(|p| p.name.clone())
             .collect()
+    }
+
+    fn hidden_paths(people: &[PersonFile]) -> FxHashSet<PathBuf> {
+        people
+            .iter()
+            .filter(|p| p.hidden)
+            .flat_map(|p| p.faces.iter().map(|f| f.photo.clone()))
+            .collect()
+    }
+
+    pub(super) fn set_hidden(&mut self, index: usize, hidden: bool) {
+        let Some(person) = self.people.get_mut(index) else {
+            return;
+        };
+        person.hidden = hidden;
+        if self.person_filter == Some(PersonFilter::Person(index)) {
+            self.person_filter = None;
+        }
+        self.save();
+    }
+
+    // An empty display name represents a deliberate choice. Each such person
+    // has their own tags and centroid, never a shared "unknown" identity.
+    pub(super) fn leave_unnamed(&mut self, path: &Path, rect: FaceRect, hidden: bool) {
+        if let Some(index) = self.person_of(path, &rect) {
+            if hidden {
+                self.set_hidden(index, true);
+            }
+            return;
+        }
+        self.people.push(PersonFile {
+            name: String::new(),
+            hidden,
+            faces: vec![TaggedFace {
+                photo: path.to_path_buf(),
+                rect,
+                auto: false,
+            }],
+        });
+        self.auto_tag_all();
+        self.save();
+    }
+
+    pub(super) fn person_label(person: &PersonFile) -> String {
+        if person.name.is_empty() {
+            t("cloud.people.skipped").into()
+        } else {
+            person.name.clone()
+        }
     }
 
     /// Name a face by hand: it joins the person called `name` — created
@@ -2158,6 +2220,17 @@ impl Library {
         let name = name.trim();
         if name.is_empty() {
             return None;
+        }
+        if let Some(index) = self.person_of(path, &rect) {
+            if self.people[index].name.is_empty()
+                && self.people[index]
+                    .faces
+                    .iter()
+                    .any(|f| f.photo == path && f.rect.same_face(&rect) && !f.auto)
+            {
+                self.rename_person(index, name);
+                return Some((self.person_of(path, &rect)?, 0));
+            }
         }
         self.untag_face_quietly(path, &rect, false);
         self.ignored_faces
@@ -2173,6 +2246,7 @@ impl Library {
             Some(index) => index,
             None => {
                 self.people.push(PersonFile {
+                    hidden: false,
                     name: name.to_string(),
                     faces: Vec::new(),
                 });
@@ -2341,6 +2415,7 @@ impl Library {
             .position(|p| p.name.eq_ignore_ascii_case(name))
             .filter(|&other| other != index)
         {
+            self.people[other].hidden |= self.people[index].hidden;
             let faces = std::mem::take(&mut self.people[index].faces);
             self.people[other].faces.extend(faces);
             // Denials of the old name now mean the merged one.
@@ -2349,7 +2424,7 @@ impl Library {
                 self.people[other].name.clone(),
             );
             for d in &mut self.denied_faces {
-                if d.name.eq_ignore_ascii_case(&old) {
+                if !old.is_empty() && d.name.eq_ignore_ascii_case(&old) {
                     d.name = new.clone();
                 }
             }
@@ -2364,7 +2439,7 @@ impl Library {
         } else {
             let old = std::mem::replace(&mut self.people[index].name, name.to_string());
             for d in &mut self.denied_faces {
-                if d.name.eq_ignore_ascii_case(&old) {
+                if !old.is_empty() && d.name.eq_ignore_ascii_case(&old) {
                     d.name = name.to_string();
                 }
             }
@@ -2413,7 +2488,10 @@ impl Library {
     }
 
     fn scope_allows(&self, scope: &Scope, path: &Path) -> bool {
-        self.passes_map(path)
+        !self.hidden_photos.contains(path) && self.in_location(scope, path)
+    }
+    fn in_location(&self, scope: &Scope, path: &Path) -> bool {
+        self.passes_location_and_culling(path)
             && match scope {
                 Scope::All => true,
                 Scope::Folder(root) => path.starts_with(root),
@@ -2450,7 +2528,10 @@ impl Library {
             .photos()
             .iter()
             .filter_map(|p| self.entry_of(p).cloned())
-            .filter(|e| self.scope_allows(scope, &e.path))
+            .filter(|e| {
+                (person.hidden || !self.hidden_photos.contains(&e.path))
+                    && self.in_location(scope, &e.path)
+            })
             .collect()
     }
 
@@ -2545,7 +2626,11 @@ impl Library {
             && self.culling_filter == Default::default();
         // Until the indexer has caught up, the live count would be a
         // fraction of the truth climbing towards it: show last time's.
-        if !self.index_caught_up && unscoped && !self.by_path.is_empty() {
+        if !self.index_caught_up
+            && unscoped
+            && !self.by_path.is_empty()
+            && !self.people.iter().any(|p| p.name.is_empty() || p.hidden)
+        {
             if let Some((scan, seed)) = &self.summary_seed {
                 if *scan == self.people_scan {
                     return seed.clone();
@@ -2611,6 +2696,7 @@ impl Library {
         self.people
             .iter()
             .enumerate()
+            .filter(|(_, p)| !p.name.is_empty())
             .filter(|(_, p)| prefix.is_empty() || p.name.to_lowercase().starts_with(&prefix))
             .map(|(i, p)| (i, p.name.clone()))
             .collect()
@@ -3420,7 +3506,7 @@ impl Workspace {
             .collect()
     }
 
-    /// Videos belong in local browsing/import, not cloud image backup.
+    /// Local browsing and import always include video, regardless of camera backup settings.
     pub(super) fn gallery_extensions(&self) -> Vec<String> {
         let exts = self.codec_extensions();
         #[cfg(not(target_arch = "wasm32"))]
@@ -5220,6 +5306,30 @@ mod tests {
 
     fn found(rect: FaceRect, embed: Option<Vec<f32>>) -> DetectedFace {
         DetectedFace { rect, embed }
+    }
+
+    #[test]
+    fn skipped_and_hidden_people_are_distinct_and_reversible() {
+        let mut lib = library_with(&["/p/a.jpg", "/p/b.jpg"]);
+        let a = Path::new("/p/a.jpg");
+        let b = Path::new("/p/b.jpg");
+        for path in [a, b] {
+            lib.faces
+                .insert(path.to_path_buf(), vec![found(face_at(0.1), None)]);
+        }
+        lib.leave_unnamed(a, face_at(0.1), false);
+        assert_eq!(lib.unnamed_face_count(), 1);
+        assert!(lib.passes_map(a));
+        lib.leave_unnamed(b, face_at(0.1), true);
+        assert_eq!(lib.people.len(), 2);
+        assert!(lib.passes_map(a) && !lib.passes_map(b));
+        assert_eq!(lib.person_photos(1).len(), 1);
+        lib.rename_person(1, "Sam");
+        assert!(!lib.passes_map(b));
+        lib.set_hidden(1, false);
+        assert!(lib.passes_map(b));
+        lib.delete_person(0);
+        assert_eq!(lib.unnamed_face_count(), 1);
     }
 
     #[test]
