@@ -367,3 +367,10 @@ library.geotag.invalid = Sisesta vahe minutites, korrektsioon nagu -1:30 ja ajav
 library.geotag.no_points = GPX-failid ei sisalda ajatembeldatud punkte.
 library.geotag.select_photos = Vali kõigepealt fotod, millele asukoht lisada.
 library.geotag.read_failed = GPX-faile ei õnnestunud lugeda: {error}
+
+library.welcome.cloud = Hoia pilte ja kujundusi koos Schist Cloudis.
+library.welcome.folder = Jälgi kausta lisatud pilte ja kujundusi.
+library.welcome.camera = Kopeeri fotod ühendatud kaamerast.
+library.welcome.photos = Vali fotod oma fotokogust.
+library.welcome.open = Ava pilt või InDesigni fail.
+library.welcome.new = Loo pilt või leheküljekujundus.

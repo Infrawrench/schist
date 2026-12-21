@@ -392,3 +392,10 @@ library.geotag.invalid = 请输入以分钟为单位的间隔、类似 -1:30 的
 library.geotag.no_points = GPX 文件中没有带时间的点。
 library.geotag.select_photos = 请先选择要添加地理标记的照片。
 library.geotag.read_failed = 无法读取 GPX 文件：{error}
+
+library.welcome.cloud = 将图像和设计一起保存在 Schist Cloud 中。
+library.welcome.folder = 监视文件夹中的图像和设计。
+library.welcome.camera = 从已连接的相机复制照片。
+library.welcome.photos = 从图库中选择照片。
+library.welcome.open = 打开图像或 InDesign 文件。
+library.welcome.new = 创建图像或页面布局。

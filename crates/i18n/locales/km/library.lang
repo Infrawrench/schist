@@ -339,3 +339,10 @@ library.geotag.invalid = បញ្ចូលគម្លាតជានាទី 
 library.geotag.no_points = ឯកសារ GPX មិនមានចំណុចដែលមានពេលវេលាទេ។
 library.geotag.select_photos = សូមជ្រើសរើសរូបថតដែលត្រូវបន្ថែមទីតាំងជាមុនសិន។
 library.geotag.read_failed = មិនអាចអានឯកសារ GPX បានទេ៖ {error}
+
+library.welcome.cloud = រក្សារូបភាពនិងប្លង់រួមគ្នាក្នុង Schist Cloud។
+library.welcome.folder = តាមដានរូបភាពនិងប្លង់ក្នុងថត។
+library.welcome.camera = ចម្លងរូបពីកាមេរ៉ាដែលបានភ្ជាប់។
+library.welcome.photos = ជ្រើសរូបថតពីបណ្ណាល័យ។
+library.welcome.open = បើករូបភាពឬឯកសារ InDesign។
+library.welcome.new = បង្កើតរូបភាពឬប្លង់ទំព័រ។

@@ -395,3 +395,10 @@ library.geotag.invalid = Įveskite tarpą minutėmis, pataisą, pavyzdžiui, -1:
 library.geotag.no_points = GPX failuose nėra taškų su laiku.
 library.geotag.select_photos = Pirmiausia pasirinkite nuotraukas vietai pažymėti.
 library.geotag.read_failed = Nepavyko perskaityti GPX failų: {error}
+
+library.welcome.cloud = Laikykite vaizdus ir maketus kartu „Schist Cloud“.
+library.welcome.folder = Stebėkite, ar aplanke yra vaizdų ir maketų.
+library.welcome.camera = Kopijuokite nuotraukas iš prijungto fotoaparato.
+library.welcome.photos = Pasirinkite nuotraukas iš bibliotekos.
+library.welcome.open = Atverkite vaizdą arba „InDesign“ failą.
+library.welcome.new = Kurkite vaizdą arba puslapio maketą.

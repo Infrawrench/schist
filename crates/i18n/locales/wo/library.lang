@@ -339,3 +339,10 @@ library.geotag.invalid = Dugalal pàcc bi ci miniit, ab defar ni -1:30 ak gox ni
 library.geotag.no_points = Dencukaay GPX yi amuñu bët yu am waxtu.
 library.geotag.select_photos = Tànnal nataal yi ngay teg bérab njëkk.
 library.geotag.read_failed = Mënuñu jàng dencukaay GPX yi: {error}
+
+library.welcome.cloud = Dencal nataal ak tëralin yi ci Schist Cloud benn yoon.
+library.welcome.folder = Saytul wayndare ngir nataal ak tëralin yi.
+library.welcome.camera = Duppil nataal yi ci kamera bi ñu boole.
+library.welcome.photos = Tànnal nataal ci sa kàggu.
+library.welcome.open = Ubbil nataal walla dencukaay InDesign.
+library.welcome.new = Sosal nataal walla tëralinu xët.

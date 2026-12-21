@@ -367,3 +367,10 @@ library.geotag.invalid = فاصله را بر حسب دقیقه، یک تصحی�
 library.geotag.no_points = پرونده‌های GPX هیچ نقطهٔ زمان‌داری ندارند.
 library.geotag.select_photos = ابتدا عکس‌هایی را برای برچسب‌گذاری مکانی انتخاب کنید.
 library.geotag.read_failed = پرونده‌های GPX خوانده نشدند: {error}
+
+library.welcome.cloud = تصاویر و طرح‌ها را کنار هم در Schist Cloud نگه دارید.
+library.welcome.folder = پوشه‌ای را برای تصاویر و طرح‌ها زیر نظر بگیرید.
+library.welcome.camera = عکس‌ها را از دوربین متصل کپی کنید.
+library.welcome.photos = از کتابخانه عکس انتخاب کنید.
+library.welcome.open = تصویر یا پروندهٔ InDesign باز کنید.
+library.welcome.new = تصویر یا صفحه‌آرایی بسازید.

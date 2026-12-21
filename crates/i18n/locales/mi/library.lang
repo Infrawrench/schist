@@ -339,3 +339,10 @@ library.geotag.invalid = Whakaurua te āputa ki ngā meneti, he whakatikatika p�
 library.geotag.no_points = Kāore he tūnga whai wā i ngā kōnae GPX.
 library.geotag.select_photos = Kōwhiria ngā whakaahua hei tohu wāhi i te tuatahi.
 library.geotag.read_failed = Kāore i taea te pānui i ngā kōnae GPX: {error}
+
+library.welcome.cloud = Puritia ngā atahanga me ngā hoahoa ki Schist Cloud.
+library.welcome.folder = Aroturukitia tētahi kōpaki mō ngā atahanga me ngā hoahoa.
+library.welcome.camera = Tāruatia ngā whakaahua mai i te kāmera hono.
+library.welcome.photos = Kōwhiria ngā whakaahua o tō puna.
+library.welcome.open = Huakina he atahanga, he kōnae InDesign rānei.
+library.welcome.new = Hangaia he atahanga, he tahora whārangi rānei.

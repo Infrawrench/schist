@@ -391,3 +391,10 @@ library.geotag.invalid = පරතරය මිනිත්තුවලින්
 library.geotag.no_points = GPX ගොනුවල කාල සහිත ලක්ෂ්‍ය නොමැත.
 library.geotag.select_photos = පළමුව භූ ටැග් කිරීමට ඡායාරූප තෝරන්න.
 library.geotag.read_failed = GPX ගොනු කියවිය නොහැකි විය: {error}
+
+library.welcome.cloud = රූප සහ සැලසුම් Schist Cloud තුළ එක්ව තබන්න.
+library.welcome.folder = රූප සහ සැලසුම් සඳහා ෆෝල්ඩරයක් නිරීක්ෂණය කරන්න.
+library.welcome.camera = සම්බන්ධ කැමරාවෙන් ඡායාරූප පිටපත් කරන්න.
+library.welcome.photos = පුස්තකාලයෙන් ඡායාරූප තෝරන්න.
+library.welcome.open = රූපයක් හෝ InDesign ගොනුවක් විවෘත කරන්න.
+library.welcome.new = රූපයක් හෝ පිටු සැකැස්මක් සාදන්න.

@@ -495,3 +495,10 @@ library.geotag.invalid = Rhowch y bwlch mewn munudau, cywiriad fel -1:30 a phart
 library.geotag.no_points = Nid oes pwyntiau ag amser yn y ffeiliau GPX.
 library.geotag.select_photos = Dewiswch luniau i'w geoddodi yn gyntaf.
 library.geotag.read_failed = Methwyd darllen y ffeiliau GPX: {error}
+
+library.welcome.cloud = Cadwch ddelweddau a dyluniadau gyda’i gilydd yn Schist Cloud.
+library.welcome.folder = Gwyliwch ffolder am ddelweddau a dyluniadau.
+library.welcome.camera = Copïwch luniau o gamera cysylltiedig.
+library.welcome.photos = Dewiswch luniau o’ch llyfrgell.
+library.welcome.open = Agorwch ddelwedd neu ffeil InDesign.
+library.welcome.new = Crëwch ddelwedd neu gynllun tudalen.

@@ -367,3 +367,10 @@ library.geotag.invalid = واټن په دقیقو، لکه -1:30 غوندې سم
 library.geotag.no_points = د GPX دوتنې هېڅ وخت لرونکی ټکی نه لري.
 library.geotag.select_photos = لومړی هغه انځورونه وټاکئ چې جيوټګ یې کوئ.
 library.geotag.read_failed = د GPX دوتنې ونه لوستل شوې: {error}
+
+library.welcome.cloud = انځورونه او ډیزاینونه په Schist Cloud کې یوځای وساتئ.
+library.welcome.folder = د انځورونو او ډیزاینونو لپاره پوښۍ وڅارئ.
+library.welcome.camera = له تړلې کامرې عکسونه کاپي کړئ.
+library.welcome.photos = له خپل کتابتونه عکسونه غوره کړئ.
+library.welcome.open = انځور یا د InDesign دوتنه پرانیزئ.
+library.welcome.new = انځور یا د مخ بڼه جوړه کړئ.

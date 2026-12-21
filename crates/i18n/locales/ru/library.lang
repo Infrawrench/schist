@@ -423,3 +423,10 @@ library.geotag.invalid = Введите разрыв в минутах, попр
 library.geotag.no_points = В файлах GPX нет точек со временем.
 library.geotag.select_photos = Сначала выберите фото для геотегов.
 library.geotag.read_failed = Не удалось прочитать файлы GPX: {error}
+
+library.welcome.cloud = Храните изображения и макеты вместе в Schist Cloud.
+library.welcome.folder = Следите за изображениями и макетами в папке.
+library.welcome.camera = Скопируйте фото с подключённой камеры.
+library.welcome.photos = Выберите снимки из медиатеки.
+library.welcome.open = Откройте изображение или файл InDesign.
+library.welcome.new = Создайте изображение или макет страницы.

@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = सक्रिय स्तराच्या Ca
 dialog.export_lut.note = LUT फक्त प्रत्येक पिक्सेलसाठी सारखे असणारे रंग बदल ठेवू शकते. स्तर मास्क, क्लिप केलेली समायोजने, स्वतंत्र गट, पिक्सेल स्तर, स्पष्टता, शार्पनिंग, विन्येट आणि इतर स्थानिक प्रभाव वगळले जातात.
 dialog.export_lut.saved = {name} निर्यात केले
 dialog.export_lut.saved_skipped = {name} निर्यात केले. वगळलेले स्थानिक समायोजन स्तर: {count}
+
+dialog.new_doc.design_hint = मांडणीसाठी पानाचा आकार निवडा. INDD किंवा IDML उघडून IDML म्हणून जतन करा.
+dialog.new_doc.open_layout = InDesign फाइल उघडा…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

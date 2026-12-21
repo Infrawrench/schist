@@ -395,3 +395,10 @@ library.geotag.invalid = Introdu intervalul în minute, o corecție precum -1:30
 library.geotag.no_points = Fișierele GPX nu conțin puncte cu oră.
 library.geotag.select_photos = Selectează mai întâi fotografiile de geotaghat.
 library.geotag.read_failed = Nu s-au putut citi fișierele GPX: {error}
+
+library.welcome.cloud = Păstrează imaginile și machetele împreună în Schist Cloud.
+library.welcome.folder = Urmărește un dosar pentru imagini și machete.
+library.welcome.camera = Copiază poze de pe aparatul conectat.
+library.welcome.photos = Alege poze din bibliotecă.
+library.welcome.open = Deschide o imagine sau un fișier InDesign.
+library.welcome.new = Creează o imagine sau o machetă de pagină.

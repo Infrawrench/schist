@@ -278,3 +278,12 @@ dialog.export_lut.camera_raw = Mete paramèt koulè Camera Raw kouch aktif la la
 dialog.export_lut.note = Yon LUT ka kenbe sèlman chanjman koulè ki menm pou chak piksèl. Mas kouch, ajisteman bloke, gwoup izole, kouch piksèl, klète, nette, viyèt ak lòt efè espasyal pa enkli.
 dialog.export_lut.saved = {name} ekspòte
 dialog.export_lut.saved_skipped = {name} ekspòte. Kouch ajisteman espasyal ki kite deyò: {count}
+
+dialog.new_doc.design_hint = Chwazi gwosè paj la pou kòmanse. Louvri INDD oswa IDML epi anrejistre kòm IDML.
+dialog.new_doc.open_layout = Louvri fichye InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

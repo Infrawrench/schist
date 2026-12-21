@@ -339,3 +339,10 @@ library.geotag.invalid = Tinye oghere n’ime nkeji, mmezi dị ka -1:30 na mpag
 library.geotag.no_points = Faịlụ GPX enweghị isi ọ bụla nwere oge.
 library.geotag.select_photos = Buru ụzọ họrọ foto ị ga-etinye ebe.
 library.geotag.read_failed = Enweghị ike ịgụ faịlụ GPX: {error}
+
+library.welcome.cloud = Debe onyonyo na nhazi ọnụ na Schist Cloud.
+library.welcome.folder = Lelee folda maka onyonyo na nhazi.
+library.welcome.camera = Detuo foto na kamera ejikọtara.
+library.welcome.photos = Họrọ foto n’ọbá akwụkwọ gị.
+library.welcome.open = Mepee onyonyo ma ọ bụ faịlụ InDesign.
+library.welcome.new = Mepụta onyonyo ma ọ bụ nhazi ibe.

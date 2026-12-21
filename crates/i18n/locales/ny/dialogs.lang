@@ -287,3 +287,12 @@ dialog.export_lut.camera_raw = Phatikizani makonda a mtundu a Camera Raw a gawo 
 dialog.export_lut.note = LUT imatha kusunga kusintha kwa mtundu komwe kuli kofanana pa pixel iliyonse. Zophimba za gawo, zosintha zodulidwa, magulu odzipatula, magawo a pixel, kumveka bwino, kunoleza, vignette ndi zotsatira zina zapamalo sizikuphatikizidwa.
 dialog.export_lut.saved = Yatumizidwa {name}
 dialog.export_lut.saved_skipped = Yatumizidwa {name}. Magawo osintha apamalo omwe asiyidwa: {count}
+
+dialog.new_doc.design_hint = Sankhani kukula kwa tsamba. Tsegulani INDD kapena IDML n’kusunga ngati IDML.
+dialog.new_doc.open_layout = Tsegulani fayilo ya InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

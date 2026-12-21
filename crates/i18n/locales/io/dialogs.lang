@@ -274,3 +274,12 @@ dialog.export_lut.camera_raw = Inkluzar la koloro-ajusti Camera Raw dil aktiva t
 dialog.export_lut.note = LUT povas tenar nur koloro-chanji quo esas la sama por omna pikselo. Tavolomaski, tranchita ajusti, izolita grupi, pikseltavoli, klareso, akutigo, vinjetado e altra spaciala efekti esas omisita.
 dialog.export_lut.saved = Exportita {name}
 dialog.export_lut.saved_skipped = Exportita {name}. Spaciala ajustotavoli omisita: {count}
+
+dialog.new_doc.design_hint = Selektez paginala grandeso por komencar aranjo. Apertez INDD o IDML e konservez kom IDML.
+dialog.new_doc.open_layout = Apertar dokumento InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

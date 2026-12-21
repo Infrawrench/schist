@@ -289,3 +289,12 @@ dialog.export_lut.camera_raw = Включить параметры цвета Ca
 dialog.export_lut.note = LUT может содержать только такие изменения цвета, которые одинаковы для каждого пикселя. Маски слоя, обрезанные коррекции, изолированные группы, пиксельные слои, чёткость, резкость, виньетирование и другие пространственные эффекты не учитываются.
 dialog.export_lut.saved = Экспортировано: {name}
 dialog.export_lut.saved_skipped = Экспортировано: {name}. Пропущено пространственных корректирующих слоёв: {count}
+
+dialog.new_doc.design_hint = Выберите размер страницы. Открывайте INDD или IDML и сохраняйте работу в IDML.
+dialog.new_doc.open_layout = Открыть файл InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

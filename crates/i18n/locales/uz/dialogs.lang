@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = Faol qatlamning Camera Raw rang sozlamalarini kir
 dialog.export_lut.note = LUT faqat har bir piksel uchun bir xil bo‘lgan rang o‘zgarishlarini saqlay oladi. Qatlam maskalari, kesilgan tuzatishlar, ajratilgan guruhlar, piksel qatlamlari, aniqlik, keskinlashtirish, vinyetka va boshqa fazoviy effektlar kiritilmaydi.
 dialog.export_lut.saved = {name} eksport qilindi
 dialog.export_lut.saved_skipped = {name} eksport qilindi. Qoldirilgan fazoviy tuzatish qatlamlari: {count}
+
+dialog.new_doc.design_hint = Maket uchun sahifa oʻlchamini tanlang. INDD yoki IDML faylini oching va IDML sifatida saqlang.
+dialog.new_doc.open_layout = InDesign faylini ochish…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

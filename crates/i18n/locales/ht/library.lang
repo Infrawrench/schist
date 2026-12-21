@@ -345,3 +345,10 @@ library.geotag.invalid = Antre ekart la an minit, yon koreksyon tankou -1:30 ak 
 library.geotag.no_points = Fichye GPX yo pa gen pwen ki gen lè.
 library.geotag.select_photos = Chwazi foto pou make kote yo anvan.
 library.geotag.read_failed = Pa t ka li fichye GPX yo: {error}
+
+library.welcome.cloud = Kenbe imaj ak desen ansanm nan Schist Cloud.
+library.welcome.folder = Siveye yon dosye pou imaj ak desen.
+library.welcome.camera = Kopye foto nan yon kamera konekte.
+library.welcome.photos = Chwazi foto nan bibliyotèk ou.
+library.welcome.open = Louvri yon imaj oswa fichye InDesign.
+library.welcome.new = Kreye yon imaj oswa yon miz an paj.

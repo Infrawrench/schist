@@ -388,3 +388,10 @@ library.geotag.invalid = Voer die gaping in minute in, 'n regstelling soos -1:30
 library.geotag.no_points = Die GPX-lêers bevat geen punte met tyd nie.
 library.geotag.select_photos = Kies eers foto's om te merk.
 library.geotag.read_failed = Kon nie die GPX-lêers lees nie: {error}
+
+library.welcome.cloud = Hou beelde en ontwerpe saam in Schist Cloud.
+library.welcome.folder = Monitor ’n vouer vir beelde en ontwerpe.
+library.welcome.camera = Kopieer foto’s vanaf ’n gekoppelde kamera.
+library.welcome.photos = Kies foto’s uit jou biblioteek.
+library.welcome.open = Maak ’n beeld of InDesign-lêer oop.
+library.welcome.new = Skep ’n beeld of bladsyuitleg.

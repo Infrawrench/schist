@@ -320,3 +320,12 @@ dialog.export_lut.camera_raw = Cynnwys gosodiadau lliw Camera Raw yr haen weithr
 dialog.export_lut.note = Dim ond newidiadau lliw sy'n union yr un fath ar gyfer pob picsel y gall LUT eu dal. Mae masgiau haen, addasiadau wedi'u clipio, grwpiau ynysig, haenau picsel, eglurder, hogi, amlinellu tywyll ac effeithiau gofodol eraill yn cael eu gadael allan.
 dialog.export_lut.saved = Wedi allforio {name}
 dialog.export_lut.saved_skipped = Wedi allforio {name}. Haenau addasu gofodol a adawyd allan: {count}
+
+dialog.new_doc.design_hint = Dewiswch faint tudalen i ddechrau cynllun. Agorwch INDD neu IDML a chadw fel IDML.
+dialog.new_doc.open_layout = Agor ffeil InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

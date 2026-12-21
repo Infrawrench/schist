@@ -367,3 +367,10 @@ library.geotag.invalid = అంతరాన్ని నిమిషాల్ల
 library.geotag.no_points = GPX ఫైల్‌లలో సమయంతో ఉన్న పాయింట్‌లు లేవు.
 library.geotag.select_photos = ముందుగా జియోట్యాగ్ చేయడానికి ఫోటోలను ఎంచుకోండి.
 library.geotag.read_failed = GPX ఫైల్‌లను చదవలేకపోయాము: {error}
+
+library.welcome.cloud = చిత్రాలు, డిజైన్లు కలిపి Schist Cloudలో ఉంచండి.
+library.welcome.folder = చిత్రాలు, డిజైన్ల కోసం ఫోల్డర్ గమనించండి.
+library.welcome.camera = కలిపిన కెమెరా నుండి ఫోటోలు కాపీ చేయండి.
+library.welcome.photos = లైబ్రరీలో ఫోటోలు ఎంచుకోండి.
+library.welcome.open = చిత్రం లేదా InDesign ఫైల్ తెరవండి.
+library.welcome.new = చిత్రం లేదా పేజీ లేఅవుట్ సృష్టించండి.

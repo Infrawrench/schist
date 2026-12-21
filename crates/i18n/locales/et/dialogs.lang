@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = Kaasa aktiivse kihi Camera Rawi värviseaded
 dialog.export_lut.note = LUT saab sisaldada ainult värvimuudatusi, mis on kõigi pikslite jaoks samad. Kihimaskid, kärbitud korrektsioonid, isoleeritud rühmad, pikslikihid, selgus, teravdamine, vinjetid ja muud ruumilised efektid jäetakse välja.
 dialog.export_lut.saved = Eksporditud {name}
 dialog.export_lut.saved_skipped = Eksporditud {name}. Välja jäetud ruumilisi korrektsioonikihte: {count}
+
+dialog.new_doc.design_hint = Vali kujunduse jaoks lehekülje suurus. Ava INDD või IDML ja salvesta IDML-vormingus.
+dialog.new_doc.open_layout = Ava InDesigni fail…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

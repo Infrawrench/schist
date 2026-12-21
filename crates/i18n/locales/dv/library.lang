@@ -367,3 +367,10 @@ library.geotag.invalid = ހުސްހިސާބު މިނިޓުން، -1:30 ފަދަ 
 library.geotag.no_points = GPX ފައިލްތަކުގައި ވަގުތު ހުރި ޕޮއިންޓެއް ނެތް.
 library.geotag.select_photos = ފުރަތަމަ ޖިއޯޓެގްކުރާނެ ފޮޓޯތައް ހޮވާ.
 library.geotag.read_failed = GPX ފައިލްތައް ކިޔާލެވޭ ނުޖެހުނު: {error}
+
+library.welcome.cloud = ފޮޓޯ އަދި ޑިޒައިން Schist Cloud ގައި އެއްކޮށް ބާއްވާ.
+library.welcome.folder = ފޮޓޯ އަދި ޑިޒައިނަށް ފޯލްޑަރެއް ބަލާ.
+library.welcome.camera = ގުޅިފައިވާ ކެމެރާއިން ފޮޓޯ ކޮޕީ ކުރޭ.
+library.welcome.photos = ލައިބްރަރީން ފޮޓޯ ހޮވާ.
+library.welcome.open = ފޮޓޯއެއް ނުވަތަ InDesign ފައިލެއް ހުޅުވާ.
+library.welcome.new = ފޮޓޯއެއް ނުވަތަ ސަފްޙާގެ ލޭއައުޓެއް ހަދާ.

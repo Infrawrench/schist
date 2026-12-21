@@ -339,3 +339,10 @@ library.geotag.invalid = Tusi le avanoa i minute, se faʻatonuga e pei o -1:30 m
 library.geotag.no_points = E leai ni nofoaga e iai le taimi i faila GPX.
 library.geotag.select_photos = Filifili muamua ni ata pue e faʻailogaina.
 library.geotag.read_failed = Na le mafai ona faitau faila GPX: {error}
+
+library.welcome.cloud = Teu faatasi ata ma mamanu i Schist Cloud.
+library.welcome.folder = Mataʻitu se faila teu mo ata ma mamanu.
+library.welcome.camera = Kopi ata mai se meapueata ua fesootaʻi.
+library.welcome.photos = Filifili ata mai lau faletusi.
+library.welcome.open = Tatala se ata po o se faila InDesign.
+library.welcome.new = Fai se ata po o se faatulagaga o itulau.

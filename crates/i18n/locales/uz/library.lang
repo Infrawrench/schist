@@ -367,3 +367,10 @@ library.geotag.invalid = Oraliqni daqiqalarda, -1:30 kabi tuzatishni va +02:00 k
 library.geotag.no_points = GPX fayllarida vaqtli nuqtalar yo‘q.
 library.geotag.select_photos = Avval geoteg qo‘yiladigan suratlarni tanlang.
 library.geotag.read_failed = GPX fayllarini o‘qib bo‘lmadi: {error}
+
+library.welcome.cloud = Rasm va dizaynlarni Schist Cloud xizmatida birga saqlang.
+library.welcome.folder = Jilddagi rasm va dizaynlarni kuzating.
+library.welcome.camera = Ulangan kameradan suratlarni nusxalang.
+library.welcome.photos = Kutubxonadan suratlarni tanlang.
+library.welcome.open = Rasm yoki InDesign faylini oching.
+library.welcome.new = Rasm yoki sahifa maketini yarating.

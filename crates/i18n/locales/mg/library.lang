@@ -367,3 +367,10 @@ library.geotag.invalid = Ampidiro ny elanelana amin'ny minitra, fanitsiana toa n
 library.geotag.no_points = Tsy misy teboka misy ora ny rakitra GPX.
 library.geotag.select_photos = Fidio aloha ny sary hasiana toerana.
 library.geotag.read_failed = Tsy voavaky ny rakitra GPX: {error}
+
+library.welcome.cloud = Tehirizo miaraka ao amin’ny Schist Cloud ny sary sy ny endrika.
+library.welcome.folder = Araho ny sary sy ny endrika ao anaty lahatahiry.
+library.welcome.camera = Adikao ny sary avy amin’ny fakantsary mifandray.
+library.welcome.photos = Misafidiana sary ao amin’ny tahirinao.
+library.welcome.open = Manokafa sary na rakitra InDesign.
+library.welcome.new = Mamoròna sary na firafitry ny pejy.

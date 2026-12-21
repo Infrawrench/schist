@@ -339,3 +339,10 @@ library.geotag.invalid = Nhập khoảng trống theo phút, giá trị hiệu c
 library.geotag.no_points = Các tệp GPX không chứa điểm nào có thời gian.
 library.geotag.select_photos = Hãy chọn ảnh cần gắn thẻ vị trí trước.
 library.geotag.read_failed = Không thể đọc các tệp GPX: {error}
+
+library.welcome.cloud = Lưu chung ảnh và thiết kế trên Schist Cloud.
+library.welcome.folder = Theo dõi ảnh và thiết kế trong một thư mục.
+library.welcome.camera = Sao chép ảnh từ máy ảnh đã kết nối.
+library.welcome.photos = Chọn ảnh từ thư viện.
+library.welcome.open = Mở hình ảnh hoặc tệp InDesign.
+library.welcome.new = Tạo hình ảnh hoặc bố cục trang.

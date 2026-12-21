@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = యాక్టివ్ లేయర్ యొ�
 dialog.export_lut.note = LUT ప్రతి పిక్సెల్‌కూ ఒకేలా ఉండే రంగు మార్పులను మాత్రమే కలిగి ఉండగలదు. లేయర్ మాస్క్‌లు, క్లిప్ చేసిన సర్దుబాట్లు, వేరు చేసిన గ్రూప్‌లు, పిక్సెల్ లేయర్‌లు, స్పష్టత, షార్పెనింగ్, విగ్నెటింగ్ మరియు ఇతర స్థానిక ప్రభావాలు చేర్చబడవు.
 dialog.export_lut.saved = {name} ఎగుమతి చేయబడింది
 dialog.export_lut.saved_skipped = {name} ఎగుమతి చేయబడింది. వదిలివేసిన స్థానిక సర్దుబాటు లేయర్‌లు: {count}
+
+dialog.new_doc.design_hint = లేఅవుట్ కోసం పేజీ పరిమాణం ఎంచుకోండి. INDD లేదా IDML తెరిచి IDMLగా భద్రపరచండి.
+dialog.new_doc.open_layout = InDesign ఫైల్ తెరువు…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

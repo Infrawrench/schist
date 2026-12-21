@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = Συμπερίληψη των ρυθμίσεων 
 dialog.export_lut.note = Ένα LUT μπορεί να περιέχει μόνο αλλαγές χρώματος που είναι ίδιες για κάθε pixel. Οι μάσκες επιπέδων, οι περικομμένες προσαρμογές, οι απομονωμένες ομάδες, τα επίπεδα pixel, η διαύγεια, η όξυνση, η βινιέτα και άλλα χωρικά εφέ παραλείπονται.
 dialog.export_lut.saved = Έγινε εξαγωγή του {name}
 dialog.export_lut.saved_skipped = Έγινε εξαγωγή του {name}. Χωρικά επίπεδα προσαρμογής που παραλείφθηκαν: {count}
+
+dialog.new_doc.design_hint = Επιλέξτε μέγεθος σελίδας για τη διάταξη. Ανοίξτε INDD ή IDML και αποθηκεύστε ως IDML.
+dialog.new_doc.open_layout = Άνοιγμα αρχείου InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

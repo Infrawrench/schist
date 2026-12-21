@@ -422,3 +422,10 @@ library.geotag.invalid = মিনিটত ব্যৱধান, -1:30 ৰ দ
 library.geotag.no_points = GPX ফাইলত সময়সহ কোনো বিন্দু নাই।
 library.geotag.select_photos = প্ৰথমে জিঅ'টেগ কৰিবলৈ ফটো বাছনি কৰক।
 library.geotag.read_failed = GPX ফাইল পঢ়িব পৰা নগ'ল: {error}
+
+library.welcome.cloud = ছবি আৰু ডিজাইন Schist Cloud-ত একেলগে ৰাখক।
+library.welcome.folder = ছবি আৰু ডিজাইনৰ বাবে ফ’ল্ডাৰ নিৰীক্ষণ কৰক।
+library.welcome.camera = সংযুক্ত কেমেৰাৰ পৰা ফটো কপি কৰক।
+library.welcome.photos = লাইব্ৰেৰীৰ পৰা ফটো লওক।
+library.welcome.open = ছবি বা InDesign ফাইল খোলক।
+library.welcome.new = ছবি বা পৃষ্ঠাৰ সজ্জা তৈয়াৰ কৰক।

@@ -287,3 +287,12 @@ dialog.export_lut.camera_raw = Sluit die aktiewe laag se Camera Raw-kleurinstell
 dialog.export_lut.note = 'n LUT kan slegs kleurveranderinge bevat wat vir elke piksel dieselfde is. Laagmaskers, afgesnyde aanpassings, geïsoleerde groepe, pikssellae, helderheid, verskerping, vignettering en ander ruimtelike effekte word uitgelaat.
 dialog.export_lut.saved = {name} uitgevoer
 dialog.export_lut.saved_skipped = {name} uitgevoer. Ruimtelike aanpassingslae uitgelaat: {count}
+
+dialog.new_doc.design_hint = Kies ’n bladsygrootte vir die uitleg. Maak INDD of IDML oop en stoor as IDML.
+dialog.new_doc.open_layout = Maak InDesign-lêer oop…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

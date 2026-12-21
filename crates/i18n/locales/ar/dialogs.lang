@@ -304,3 +304,12 @@ dialog.export_lut.camera_raw = تضمين إعدادات ألوان Camera Raw �
 dialog.export_lut.note = لا يمكن لـ LUT أن تحتوي إلا على تغييرات الألوان المتماثلة لكل البكسلات. تُستثنى أقنعة الطبقات والتعديلات المقصوصة والمجموعات المعزولة وطبقات البكسل والوضوح والتحديد والتظليل الطرفي وسائر المؤثرات المكانية.
 dialog.export_lut.saved = تم تصدير {name}
 dialog.export_lut.saved_skipped = تم تصدير {name}. طبقات التعديل المكانية المستثناة: {count}
+
+dialog.new_doc.design_hint = اختر حجم الصفحة لبدء التخطيط. افتح ملفات INDD أو IDML واحفظ العمل بتنسيق IDML.
+dialog.new_doc.open_layout = فتح ملف InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

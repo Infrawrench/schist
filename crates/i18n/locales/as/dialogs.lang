@@ -323,3 +323,12 @@ dialog.export_lut.camera_raw = সক্ৰিয় লেয়াৰৰ Camer
 dialog.export_lut.note = LUT-এ কেৱল সকলো পিক্সেলৰ বাবে একে হোৱা ৰং সলনিহে ধাৰণ কৰিব পাৰে। লেয়াৰ মাস্ক, ক্লিপ কৰা সমন্বয়, বিচ্ছিন্ন গ্ৰুপ, পিক্সেল লেয়াৰ, স্পষ্টতা, শ্বাৰ্পনিং, ভিনিয়েটিং আৰু অন্য স্থানিক প্ৰভাৱ বাদ দিয়া হয়।
 dialog.export_lut.saved = {name} ৰপ্তানি কৰা হ'ল
 dialog.export_lut.saved_skipped = {name} ৰপ্তানি কৰা হ'ল। বাদ দিয়া স্থানিক সমন্বয় লেয়াৰ: {count}
+
+dialog.new_doc.design_hint = সজ্জাৰ বাবে পৃষ্ঠাৰ আকাৰ বাছক। INDD বা IDML খুলি IDML ৰূপে সংৰক্ষণ কৰক।
+dialog.new_doc.open_layout = InDesign ফাইল খোলক…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

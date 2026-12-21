@@ -367,3 +367,10 @@ library.geotag.invalid = अंतर मिनिटांत, -1:30 सार�
 library.geotag.no_points = GPX फाइलमध्ये वेळेसह कोणतेही पॉइंट नाहीत.
 library.geotag.select_photos = आधी जिओटॅग करण्यासाठी फोटो निवडा.
 library.geotag.read_failed = GPX फाइल वाचता आल्या नाहीत: {error}
+
+library.welcome.cloud = प्रतिमा व रचना Schist Cloud मध्ये एकत्र ठेवा.
+library.welcome.folder = प्रतिमा व रचनांसाठी फोल्डरवर लक्ष ठेवा.
+library.welcome.camera = जोडलेल्या कॅमेऱ्यातून फोटो कॉपी करा.
+library.welcome.photos = संग्रहातून फोटो निवडा.
+library.welcome.open = प्रतिमा किंवा InDesign फाइल उघडा.
+library.welcome.new = प्रतिमा किंवा पानाची मांडणी तयार करा.

@@ -367,3 +367,10 @@ library.geotag.invalid = Εισαγάγετε το κενό σε λεπτά, μ�
 library.geotag.no_points = Τα αρχεία GPX δεν περιέχουν σημεία με ώρα.
 library.geotag.select_photos = Επιλέξτε πρώτα φωτογραφίες για γεωσήμανση.
 library.geotag.read_failed = Δεν ήταν δυνατή η ανάγνωση των αρχείων GPX: {error}
+
+library.welcome.cloud = Κρατήστε εικόνες και σχέδια μαζί στο Schist Cloud.
+library.welcome.folder = Παρακολουθήστε φάκελο για εικόνες και σχέδια.
+library.welcome.camera = Αντιγράψτε φωτογραφίες από συνδεδεμένη κάμερα.
+library.welcome.photos = Επιλέξτε φωτογραφίες από τη βιβλιοθήκη σας.
+library.welcome.open = Ανοίξτε εικόνα ή αρχείο InDesign.
+library.welcome.new = Δημιουργήστε εικόνα ή διάταξη σελίδας.

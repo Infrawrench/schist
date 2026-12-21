@@ -448,7 +448,7 @@ design.path_start = Path start
 design.path_end = Path end
 design.path_end_help = Blank end follows the curve
 design.idml_list_unsupported = Unsupported or invalid list setting: {value}
-design.idml_list_implicit_tabs = Lists without explicit tab stops use the hanging indent, then Schist's 36 pt tab interval.
+design.idml_list_implicit_tabs = Listoj sen eksplicitaj tabhaltejoj uzas pendan krommarĝenon, poste la 36-punktan intervalon de Schist.
 design.list_type = List
 design.list_none = No list
 design.list_bullets = Bullets
@@ -459,7 +459,7 @@ design.list_expression = Number expression
 design.list_tab = List tab (pt)
 design.list_continue = Continue numbering
 design.list_restart = Restart numbering
-design.list_hint = Blank fields inherit. Use ^# for the number and a final ^t for a tab. Left and first-line indents position the marker.
+design.list_hint = Malplenaj kampoj heredas valorojn. Uzu ^# por la numero kaj finan ^t por tabo. La maldekstra kaj unualinia krommarĝenoj lokas la markilon.
 
 # UNTRANSLATED PLACEHOLDER
 design.list_format = Number format
@@ -479,7 +479,7 @@ design.list_restart_higher = Restart after higher levels
 design.list_keep_level = Continue this level
 
 design.idml_tabs_unsupported = Unsupported paragraph tab setting: {value}
-design.idml_tabs_implicit = Implicit tabs use the hanging indent, then Schist’s 36-point interval.
+design.idml_tabs_implicit = Implicaj taboj uzas pendan krommarĝenon, poste la 36-punktan intervalon de Schist.
 design.paragraph_tabs = Paragraph tabs (pt)
 
 # Design workspace controls (English placeholders pending translation)
@@ -504,7 +504,7 @@ design.tab_leader = Leader
 design.preflight_unavailable_text = Text could not be rendered
 design.idml_paragraph_orientation = Paragraph orientation retained in Schist only
 design.idml_creation_order = Unverified object creation order
-design.idml_cross_story_order = Cross-story numbering uses Schist creation order
+design.idml_cross_story_order = Numerado inter tekstoj sekvas la kreordon en Schist
 design.list_sequence = Sequence
 design.list_default = Default list
 design.list_across_stories = Continue across stories

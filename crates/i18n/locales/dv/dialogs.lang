@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = އެކްޓިވް ލޭޔަރގެ Camera Raw ކުލ
 dialog.export_lut.note = LUT އެއްގައި ހިފެހެއްޓޭނީ ކޮންމެ ޕިކްސެލްއަކަށްވެސް އެއްފަދަ ކުލަ ބަދަލުތަކެވެ. ލޭޔަރ މާސްކްތައް، ކްލިޕްކުރެވުނު އެޑްޖަސްޓްމަންޓްތައް، ވަކިކުރެވިފައިވާ ގްރޫޕްތައް، ޕިކްސެލް ލޭޔަރުތައް، ކްލެރިޓީ، ޝާޕްނިންގ، ވިންޔެޓިންގ އަދި އެހެނިހެން ސްޕޭޝަލް އިފެކްޓްތައް ބޭރުކުރެވިފައިވެއެވެ.
 dialog.export_lut.saved = {name} އެކްސްޕޯޓްކުރެވިއްޖެ
 dialog.export_lut.saved_skipped = {name} އެކްސްޕޯޓްކުރެވިއްޖެ. ބޭރުކުރެވުނު ސްޕޭޝަލް އެޑްޖަސްޓްމަންޓް ލޭޔަރު: {count}
+
+dialog.new_doc.design_hint = ސަފްޙާގެ މިން ހޮވާ. INDD ނުވަތަ IDML ހުޅުވައި IDML ގޮތަށް ސޭވް ކުރޭ.
+dialog.new_doc.open_layout = InDesign ފައިލް ހުޅުވާ…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

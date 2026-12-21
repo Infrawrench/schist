@@ -367,3 +367,10 @@ library.geotag.invalid = Geli farqiga daqiiqado, hagaajin sida -1:30 iyo aag wak
 library.geotag.no_points = Faylasha GPX ma laha bar wakhti leh.
 library.geotag.select_photos = Marka hore dooro sawirrada aad goob ku dari rabto.
 library.geotag.read_failed = Ma akhriy karin faylasha GPX: {error}
+
+library.welcome.cloud = Ku wada kaydi sawirrada iyo naqshadaha Schist Cloud.
+library.welcome.folder = Ka ilaali gal sawirro iyo naqshado cusub.
+library.welcome.camera = Ka soo guuri sawirro kamarad ku xidhan.
+library.welcome.photos = Sawirro ka dooro maktabaddaada.
+library.welcome.open = Fur sawir ama fayl InDesign ah.
+library.welcome.new = Samee sawir ama qaab bog.

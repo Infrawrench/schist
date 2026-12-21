@@ -377,3 +377,10 @@ library.geotag.invalid = Lowetsani mpata mu mphindi, kukonza monga -1:30 ndi nth
 library.geotag.no_points = Mafayilo a GPX alibe mfundo zokhala ndi nthawi.
 library.geotag.select_photos = Sankhani zithunzi zoti mulembe malo choyamba.
 library.geotag.read_failed = Sitinathe kuwerenga mafayilo a GPX: {error}
+
+library.welcome.cloud = Sungani zithunzi ndi mapangidwe pamodzi mu Schist Cloud.
+library.welcome.folder = Yang’anirani zithunzi ndi mapangidwe mufoda.
+library.welcome.camera = Koperani zithunzi kuchokera ku kamera yolumikizidwa.
+library.welcome.photos = Sankhani zithunzi mulaibulale yanu.
+library.welcome.open = Tsegulani chithunzi kapena fayilo ya InDesign.
+library.welcome.new = Pangani chithunzi kapena masanjidwe a tsamba.

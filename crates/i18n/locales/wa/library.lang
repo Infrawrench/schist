@@ -367,3 +367,10 @@ library.geotag.invalid = Dinez l' trô e minutes, on coridjmint come -1:30 et on
 library.geotag.no_points = Les fitchîs GPX n' ont nole pwint avou eure.
 library.geotag.select_photos = Tchoezixhoz d' abord les fotos a geoetiketer.
 library.geotag.read_failed = Dji n' a nén polou lére les fitchîs GPX: {error}
+
+library.welcome.cloud = Wårdez les imådjes et dessins eshonne dins Schist Cloud.
+library.welcome.folder = Waitîz les imådjes et dessins d’on ridant.
+library.welcome.camera = Copyîz les fotos di l’ aparey raloyî.
+library.welcome.photos = Tchoezixhoz les fotos dins vosse livreye.
+library.welcome.open = Drouvoz ene imådje ou on fitchî InDesign.
+library.welcome.new = Fijhoz ene imådje ou ene metaedje e pådje.

@@ -391,3 +391,10 @@ library.geotag.invalid = Koma ndambo na miniti, bobongisi lokola -1:30 mpe zone 
 library.geotag.no_points = Bafisyé ya GPX ezali na ndambo ya nzela na ngonga te.
 library.geotag.select_photos = Pona liboso bafɔtɔ ya kotia esika.
 library.geotag.read_failed = Ekoki te kotánga bafisyé ya GPX: {error}
+
+library.welcome.cloud = Bomba bilili mpe mayemi esika moko na Schist Cloud.
+library.welcome.folder = Landela bilili mpe mayemi na dosye.
+library.welcome.camera = Kopi bafɔtɔ uta na kamera oyo ekangisami.
+library.welcome.photos = Pona bafɔtɔ na bibliotɛkɛ.
+library.welcome.open = Fungola elili to fisye InDesign.
+library.welcome.new = Salá elili to ebongiseli ya lokasa.

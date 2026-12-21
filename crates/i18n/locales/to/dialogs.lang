@@ -284,3 +284,12 @@ dialog.export_lut.camera_raw = Fakakau ʻa e ngaahi seti lanu Camera Raw ʻo e l
 dialog.export_lut.note = ʻE lava ʻe he LUT ke ʻomi pē ʻa e ngaahi liliu lanu ʻoku tatau ki he pikisela kotoa. ʻOku tuku ʻa e ngaahi makasi laʻē, ngaahi fakatonutonu kuopi, ngaahi kulupu vahe, laʻē pikisela, clarity, sharpening, vignetting mo e ngaahi ola kehe ʻo e feituʻu.
 dialog.export_lut.saved = Kuo ʻave ʻa e {name}
 dialog.export_lut.saved_skipped = Kuo ʻave ʻa e {name}. Ngaahi laʻē fakatonutonu feituʻu kuo tuku: {count}
+
+dialog.new_doc.design_hint = Fili e lahi ʻo e pēsí. Fakaava ʻa e INDD pe IDML pea tauhi ko e IDML.
+dialog.new_doc.open_layout = Fakaava e faile InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = സജീവ ലെയറിന്റെ Camera R
 dialog.export_lut.note = ഓരോ പിക്സലിനും ഒരുപോലെയുള്ള വർണ്ണമാറ്റങ്ങൾ മാത്രമേ ഒരു LUT-ന് ഉൾക്കൊള്ളാൻ കഴിയൂ. ലെയർ മാസ്കുകൾ, ക്ലിപ്പ് ചെയ്ത അഡ്ജസ്റ്റ്മെന്റുകൾ, ഐസൊലേറ്റ് ചെയ്ത ഗ്രൂപ്പുകൾ, പിക്സൽ ലെയറുകൾ, ക്ലാരിറ്റി, ഷാർപ്പനിംഗ്, വിന്യേറ്റിംഗ്, മറ്റ് സ്പേഷ്യൽ ഇഫക്റ്റുകൾ എന്നിവ ഒഴിവാക്കപ്പെടും.
 dialog.export_lut.saved = {name} എക്സ്പോർട്ട് ചെയ്തു
 dialog.export_lut.saved_skipped = {name} എക്സ്പോർട്ട് ചെയ്തു. ഒഴിവാക്കിയ സ്പേഷ്യൽ അഡ്ജസ്റ്റ്മെന്റ് ലെയറുകൾ: {count}
+
+dialog.new_doc.design_hint = വിന്യാസത്തിനായി പേജ് വലുപ്പം തിരഞ്ഞെടുക്കുക. INDD അല്ലെങ്കിൽ IDML തുറന്ന് IDML ആയി സൂക്ഷിക്കുക.
+dialog.new_doc.open_layout = InDesign ഫയൽ തുറക്കുക…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

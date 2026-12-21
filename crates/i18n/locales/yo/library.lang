@@ -339,3 +339,10 @@ library.geotag.invalid = Tẹ àlàfo ní ìṣẹ́jú, àtúnṣe bíi -1:30 �
 library.geotag.no_points = Àwọn fáìlì GPX kò ní ojú-ọ̀nà tó ní àkókò.
 library.geotag.select_photos = Kọ́kọ́ yan àwọn fọ́tò tí a fẹ́ fi ibi sí.
 library.geotag.read_failed = Kò ṣeé ka àwọn fáìlì GPX: {error}
+
+library.welcome.cloud = Fi àwòrán àti àpẹẹrẹ pamọ́ pọ̀ sínú Schist Cloud.
+library.welcome.folder = Ṣọ́ fódà kan fún àwòrán àti àpẹẹrẹ.
+library.welcome.camera = Da àwọn fọ́tò kọ láti inú kámẹ́rà tí a so mọ́ ẹ̀rọ.
+library.welcome.photos = Yan àwọn fọ́tò láti ibi ìkópamọ́ rẹ.
+library.welcome.open = Ṣí àwòrán tàbí fáìlì InDesign.
+library.welcome.new = Ṣẹ̀dá àwòrán tàbí ìṣètò ojú ìwé.

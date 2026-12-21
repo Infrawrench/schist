@@ -368,3 +368,10 @@ library.geotag.invalid = Enirez l'interstico en minuti, korekto quale -1:30 e ho
 library.geotag.no_points = La GPX-arkivi ne kontenas tempizita punti.
 library.geotag.select_photos = Unesme selektez fotografuri por geotagar.
 library.geotag.read_failed = Ne povis lektar la GPX-arkivi: {error}
+
+library.welcome.cloud = Konservez imaji e desegni kune en Schist Cloud.
+library.welcome.folder = Surveyez dokumentuyo por imaji e desegni.
+library.welcome.camera = Kopiez fotografuri de konektita fotograf aparato.
+library.welcome.photos = Selektez fotografuri de via biblioteko.
+library.welcome.open = Apertez imajo o dokumento InDesign.
+library.welcome.new = Kreez imajo o aranjo di pagino.

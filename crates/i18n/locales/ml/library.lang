@@ -398,3 +398,10 @@ library.geotag.invalid = ഇടവേള മിനിറ്റിലും -1:30
 library.geotag.no_points = GPX ഫയലുകളിൽ സമയമുള്ള പോയിന്റുകളൊന്നുമില്ല.
 library.geotag.select_photos = ആദ്യം ജിയോടാഗ് ചെയ്യാനുള്ള ചിത്രങ്ങൾ തിരഞ്ഞെടുക്കുക.
 library.geotag.read_failed = GPX ഫയലുകൾ വായിക്കാനായില്ല: {error}
+
+library.welcome.cloud = ചിത്രങ്ങളും ഡിസൈനുകളും Schist Cloud-ൽ ഒരുമിച്ച് സൂക്ഷിക്കുക.
+library.welcome.folder = ചിത്രങ്ങളും ഡിസൈനുകളും വരുന്നതറിയാൻ ഫോൾഡർ നിരീക്ഷിക്കുക.
+library.welcome.camera = ബന്ധിപ്പിച്ച ക്യാമറയിൽ നിന്ന് ഫോട്ടോകൾ പകർത്തുക.
+library.welcome.photos = ലൈബ്രറിയിൽ നിന്ന് ഫോട്ടോകൾ തിരഞ്ഞെടുക്കുക.
+library.welcome.open = ചിത്രമോ InDesign ഫയലോ തുറക്കുക.
+library.welcome.new = ചിത്രമോ പേജ് വിന്യാസമോ സൃഷ്ടിക്കുക.

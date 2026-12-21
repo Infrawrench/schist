@@ -391,3 +391,10 @@ library.geotag.invalid = Weka pengo kwa dakika, marekebisho kama -1:30 na saa za
 library.geotag.no_points = Faili za GPX hazina nukta zenye muda.
 library.geotag.select_photos = Chagua picha za kuwekea eneo kwanza.
 library.geotag.read_failed = Imeshindwa kusoma faili za GPX: {error}
+
+library.welcome.cloud = Weka picha na miundo pamoja kwenye Schist Cloud.
+library.welcome.folder = Fuatilia picha na miundo katika folda.
+library.welcome.camera = Nakili picha kutoka kamera iliyounganishwa.
+library.welcome.photos = Chagua picha kwenye maktaba yako.
+library.welcome.open = Fungua picha au faili la InDesign.
+library.welcome.new = Unda picha au mpangilio wa ukurasa.

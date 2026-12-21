@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = شامل تنظیمات رنگ Camera Raw لای�
 dialog.export_lut.note = یک LUT فقط می‌تواند تغییرات رنگی را در خود نگه دارد که برای همهٔ پیکسل‌ها یکسان‌اند. ماسک‌های لایه، تنظیمات بریده‌شده، گروه‌های ایزوله، لایه‌های پیکسلی، وضوح، تیزکردن، وینیت و سایر جلوه‌های مکانی کنار گذاشته می‌شوند.
 dialog.export_lut.saved = {name} صادر شد
 dialog.export_lut.saved_skipped = {name} صادر شد. لایه‌های تنظیم مکانیِ کنار گذاشته‌شده: {count}
+
+dialog.new_doc.design_hint = برای صفحه‌آرایی اندازهٔ صفحه را انتخاب کنید. پرونده‌های INDD یا IDML را باز و به‌صورت IDML ذخیره کنید.
+dialog.new_doc.open_layout = باز کردن پروندهٔ InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = Ampidiro ny fanamafisana loko Camera Raw an'ny so
 dialog.export_lut.note = Ny LUT dia afaka mitazona fiovan'loko mitovy amin'ny pixel rehetra ihany. Ny saron-tsosona, ny fanitsiana voasafidy, ny vondrona manokana, ny sosona pixel, ny fahaverezan-javatra, ny fanamafisana, ny fanamaizinana sisiny ary ny voka-dalina hafa mifototra amin'ny habaka dia avela.
 dialog.export_lut.saved = Avoaka ny {name}
 dialog.export_lut.saved_skipped = Avoaka ny {name}. Sosona fanitsiana mifototra amin'ny habaka navela: {count}
+
+dialog.new_doc.design_hint = Fidio ny haben’ny pejy. Sokafy ny INDD na IDML ary tehirizo ho IDML.
+dialog.new_doc.open_layout = Sokafy ny rakitra InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

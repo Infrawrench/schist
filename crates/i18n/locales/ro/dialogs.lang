@@ -280,3 +280,12 @@ dialog.export_lut.camera_raw = Include setările de culoare Camera Raw ale strat
 dialog.export_lut.note = Un LUT poate conține doar modificări de culoare identice pentru fiecare pixel. Măștile de strat, ajustările decupate, grupurile izolate, straturile de pixeli, claritatea, accentuarea, vignetarea și alte efecte spațiale sunt omise.
 dialog.export_lut.saved = Exportat: {name}
 dialog.export_lut.saved_skipped = Exportat: {name}. Straturi de ajustare spațiale omise: {count}
+
+dialog.new_doc.design_hint = Alege formatul paginii pentru machetă. Deschide fișiere INDD sau IDML și salvează în IDML.
+dialog.new_doc.open_layout = Deschide fișier InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

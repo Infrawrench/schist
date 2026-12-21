@@ -479,3 +479,10 @@ library.geotag.invalid = أدخل الفجوة بالدقائق، وتصحيحً
 library.geotag.no_points = لا تحتوي ملفات GPX على نقاط ذات توقيت.
 library.geotag.select_photos = حدّد الصور المراد وسمها بالموقع أولًا.
 library.geotag.read_failed = تعذّرت قراءة ملفات GPX: {error}
+
+library.welcome.cloud = اجمع الصور والتصاميم في Schist Cloud.
+library.welcome.folder = راقب مجلدًا بحثًا عن صور وتصاميم.
+library.welcome.camera = انسخ الصور من كاميرا متصلة.
+library.welcome.photos = اختر صورًا من مكتبتك.
+library.welcome.open = افتح صورة أو ملف InDesign.
+library.welcome.new = أنشئ صورة أو تخطيط صفحة.

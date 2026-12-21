@@ -340,3 +340,10 @@ library.geotag.invalid = Lebokna jarak ing menit, koreksi kayata -1:30 lan zona 
 library.geotag.no_points = Berkas GPX ora ngemot titik kanthi wektu.
 library.geotag.select_photos = Pilih foto sing arep di-geotag dhisik.
 library.geotag.read_failed = Berkas GPX ora bisa diwaca: {error}
+
+library.welcome.cloud = Simpen gambar lan rancangan bebarengan ing Schist Cloud.
+library.welcome.folder = Awasi gambar lan rancangan ing folder.
+library.welcome.camera = Salin foto saka kaméra sing kasambung.
+library.welcome.photos = Pilih foto saka pustaka.
+library.welcome.open = Bukak gambar utawa berkas InDesign.
+library.welcome.new = Gawe gambar utawa tata kaca.

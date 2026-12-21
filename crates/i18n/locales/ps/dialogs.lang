@@ -272,3 +272,12 @@ dialog.export_lut.camera_raw = د فعالې طبقې د Camera Raw رنګ تن�
 dialog.export_lut.note = LUT یوازې هغه رنګي بدلونونه ساتلی شي چې د هر پکسل لپاره یو شان وي. د طبقې ماسکونه، پرې شوي تنظیمات، جلا شوي ګروپونه، د پکسل طبقې، وضاحت، تیزول، څنډه‌تیاروالی او نور فضايي اغېزې پرېښودل کېږي.
 dialog.export_lut.saved = {name} صادر شو
 dialog.export_lut.saved_skipped = {name} صادر شو. پرېښودل شوې فضايي تنظیمي طبقې: {count}
+
+dialog.new_doc.design_hint = د مخ کچه غوره کړئ. INDD یا IDML پرانیزئ او د IDML په بڼه یې وساتئ.
+dialog.new_doc.open_layout = د InDesign دوتنه پرانیزئ…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

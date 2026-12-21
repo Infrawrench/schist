@@ -280,3 +280,12 @@ dialog.export_lut.camera_raw = Įtraukti aktyvaus sluoksnio Camera Raw spalvų n
 dialog.export_lut.note = LUT gali saugoti tik tuos spalvų pakeitimus, kurie vienodi visiems pikseliams. Sluoksnių kaukės, apkarpyti koregavimai, izoliuotos grupės, pikselių sluoksniai, aiškumas, paryškinimas, vinjetė ir kiti erdviniai efektai praleidžiami.
 dialog.export_lut.saved = Eksportuota: {name}
 dialog.export_lut.saved_skipped = Eksportuota: {name}. Praleistų erdvinių koregavimo sluoksnių: {count}
+
+dialog.new_doc.design_hint = Pasirinkite puslapio dydį. Atverkite INDD arba IDML failus ir išsaugokite IDML formatu.
+dialog.new_doc.open_layout = Atverti „InDesign“ failą…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

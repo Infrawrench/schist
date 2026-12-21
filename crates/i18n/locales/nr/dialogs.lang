@@ -315,3 +315,12 @@ dialog.export_lut.camera_raw = Faka iisetingi zombala we-Camera Raw zeleyara ese
 dialog.export_lut.note = I-LUT ingabamba kwaphela iinguquko zombala ezifana kupikseli ngamunye. Iimaski zamaleyara, iinhlelo ezinqunyiweko, amaqembu azihlukanisileko, amaleyara kapikseli, ukucaca, ukukhahlisa, i-vignette nezinye iinkhambiso zendawo azifakwa.
 dialog.export_lut.saved = Kuthunyelwe {name}
 dialog.export_lut.saved_skipped = Kuthunyelwe {name}. Amaleyara wenhlelo yendawo adlulisiweko: {count}
+
+dialog.new_doc.design_hint = Khetha ubukhulu bekhasi. Vula i-INDD namkha i-IDML bese ubulunga njenge-IDML.
+dialog.new_doc.open_layout = Vula ifayili ye-InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

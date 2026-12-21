@@ -264,3 +264,12 @@ dialog.export_lut.camera_raw = Boole natt yi ci melo yu Camera Raw ci xaaj bi ne
 dialog.export_lut.note = LUT mën na denc rekk coppite yu melo yi yemu ci pikseel yépp. Mask yu xaaj, yoonu ndayjoor yu ñu dog, mbooloo yu ñu xaaral, xaaj yu pikseel, leeral, ñaw, vinyet ak yeneen yoon yu tolluwaay dafay des.
 dialog.export_lut.saved = Génne nañu {name}
 dialog.export_lut.saved_skipped = Génne nañu {name}. Xaaj yu ndayjoor yu tolluwaay yu ñu bàyyi: {count}
+
+dialog.new_doc.design_hint = Tànnal dayo xët wi. Ubbil INDD walla IDML nga denc ko ci IDML.
+dialog.new_doc.open_layout = Ubbi dencukaay InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

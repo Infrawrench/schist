@@ -264,3 +264,12 @@ dialog.export_lut.camera_raw = Aofia ai tulaga o lanu Camera Raw o le vaega o lo
 dialog.export_lut.note = E mafai e se LUT ona teu naʻo suiga o lanu e tutusa mo pika taʻitasi. E le aofia ai ufiufi o vaega, fetuutuunaiga ua tipi, vaega ua vavaeese, vaega pika, manino, faamatala, faapouliuli pito ma isi aafiaga o le avanoa.
 dialog.export_lut.saved = Ua auina atu {name}
 dialog.export_lut.saved_skipped = Ua auina atu {name}. Vaega fetuutuunaiga o le avanoa ua tuua: {count}
+
+dialog.new_doc.design_hint = Filifili le telē o le itulau. Tatala INDD po o IDML ma teu o se IDML.
+dialog.new_doc.open_layout = Tatala le faila InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

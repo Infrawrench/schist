@@ -391,3 +391,10 @@ library.geotag.invalid = Nghenisa mpfhuka hi timinete, ku lulamisa ku fana na -1
 library.geotag.no_points = Tifayili ta GPX a ti na swikombo leswi nga ni nkarhi.
 library.geotag.select_photos = Sungula u hlawula swifaniso leswi u lavaka ku swi geotag.
 library.geotag.read_failed = A ku koteka ku hlaya tifayili ta GPX: {error}
+
+library.welcome.cloud = Hlayisa swifaniso ni tipulani swin’we eka Schist Cloud.
+library.welcome.folder = Langutela swifaniso ni tipulani eka foldara.
+library.welcome.camera = Kopa swifaniso eka khamera leyi hlanganisiweke.
+library.welcome.photos = Hlawula swifaniso elayiburari.
+library.welcome.open = Pfula xifaniso kumbe fayili ya InDesign.
+library.welcome.new = Endla xifaniso kumbe malongoloxelo ya pheji.

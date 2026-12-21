@@ -362,3 +362,10 @@ library.geotag.invalid = Hū ʻa e vaeua ʻi he miniti, ha fakatonutonu hangē k
 library.geotag.no_points = ʻOku ʻikai ʻi ai ha ngaahi tuʻunga ʻoku ʻi ai ʻa e taimi ʻi he ngaahi faile GPX.
 library.geotag.select_photos = Fili ʻuluaki ʻa e ngaahi tā ke tānaki ʻenau feituʻu.
 library.geotag.read_failed = Naʻe ʻikai lava ʻo lau ʻa e ngaahi faile GPX: {error}
+
+library.welcome.cloud = Tauhi fakataha e ngaahi tā mo e tisaini ʻi Schist Cloud.
+library.welcome.folder = Vakaiʻi ha faile faʻoʻanga ki he ngaahi tā mo e tisaini.
+library.welcome.camera = Hiki e ngaahi tā mei he meʻafaitaá kuo fakafehokotaki.
+library.welcome.photos = Fili ha ngaahi tā mei hoʻo tauhiʻangá.
+library.welcome.open = Fakaava ha tā pe faile InDesign.
+library.welcome.new = Faʻu ha tā pe fokotuʻutuʻu peesi.

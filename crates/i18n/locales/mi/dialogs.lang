@@ -264,3 +264,12 @@ dialog.export_lut.camera_raw = Whakauru i ngā tautuhinga tae Camera Raw o te pa
 dialog.export_lut.note = Ka taea e te LUT te pupuri i ngā huringa tae e ōrite ana mō ia pika anake. Ka waihohia ngā kopare paparanga, ngā whakatikatika kua tapahia, ngā rōpū wehe, ngā paparanga pika, te pāthaka, te whakakoi, te tāpare ātauri me ētahi atu paanga mokowā.
 dialog.export_lut.saved = Kua kawea {name}
 dialog.export_lut.saved_skipped = Kua kawea {name}. Ngā paparanga whakatikatika mokowā i waihohia: {count}
+
+dialog.new_doc.design_hint = Kōwhiria te rahi o te whārangi mō te tahora. Huakina he INDD, he IDML rānei, ka tiaki hei IDML.
+dialog.new_doc.open_layout = Huakina te kōnae InDesign…
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in

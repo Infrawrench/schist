@@ -408,3 +408,10 @@ library.geotag.invalid = Faka isikhala ngemizuzu, ukulungisa okunjenge -1:30 kan
 library.geotag.no_points = Iifayili ze-GPX azinaphoyinti ezinesikhathi.
 library.geotag.select_photos = Khetha iinthombe ozitshwayako kuthome.
 library.geotag.read_failed = Ayikhonanga ukufunda iifayili ze-GPX: {error}
+
+library.welcome.cloud = Bulunga iinthombe nemitlamo ndawonye ku-Schist Cloud.
+library.welcome.folder = Qala iinthombe nemitlamo efolideni.
+library.welcome.camera = Kopa iinthombe ekhamereni ehlanganisiweko.
+library.welcome.photos = Khetha iinthombe ebulungelweni lakho.
+library.welcome.open = Vula isithombe namkha ifayili ye-InDesign.
+library.welcome.new = Yenza isithombe namkha ihlelo lekhasi.
