@@ -1,8 +1,8 @@
 //! Backing up the camera roll to Schist Cloud.
 //!
-//! A rule — one source of photos, one cloud folder — kept with the
+//! A rule — one source of photos and videos, one cloud folder — kept with the
 //! preferences, and an engine that brings the folder up to date with the
-//! source: every photo the ledger has not seen goes through the same
+//! source: every file the ledger has not seen goes through the same
 //! upload pipeline a drag into the cloud gallery uses (`cloud.rs`'s
 //! `upload_files`), which hashes it, asks the provider whether the
 //! library already holds it, and sends the rest up in compressed batches.
@@ -228,7 +228,7 @@ impl Outcome {
 pub struct Engine {
     pub source: Source,
     pub folder_id: Option<String>,
-    /// Lower-case extensions that count as photos.
+    /// Lower-case extensions selected for backup.
     pub extensions: HashSet<String>,
     pub ledger_path: PathBuf,
     pub ledger_key: String,
@@ -255,7 +255,12 @@ impl Engine {
                 list_folder(path, &self.extensions)
             }
             #[cfg(target_os = "ios")]
-            Source::Album { id, .. } => ios::list_assets(id),
+            Source::Album { id, .. } => ios::list_assets(
+                id,
+                schist_gallery::VIDEO_EXTENSIONS
+                    .iter()
+                    .any(|ext| self.extensions.contains(*ext)),
+            ),
             #[cfg(not(target_os = "ios"))]
             Source::Album { .. } => Err(anyhow!(t("cloud.sync.albums_ios_only"))),
         }
@@ -415,16 +420,34 @@ fn materialize(
     Err(anyhow!(t("cloud.sync.albums_ios_only")))
 }
 
-/// The codecs' extensions, less the document formats: a camera roll
-/// holds photos, and a `.psd` or `.afphoto` found beside them is someone's
-/// project, not a capture to back up.
-pub fn photo_extensions(codec_extensions: Vec<String>) -> HashSet<String> {
+/// A saved photo-only rule must keep its existing scope on upgrade.
+pub fn includes_videos(extensions: &[String]) -> bool {
+    extensions.iter().any(|ext| {
+        schist_gallery::VIDEO_EXTENSIONS
+            .iter()
+            .any(|v| v.eq_ignore_ascii_case(ext))
+    })
+}
+
+/// Keep project files out of camera backups even when their codecs are installed.
+pub fn backup_extensions(codec_extensions: Vec<String>, include_videos: bool) -> HashSet<String> {
     const DOCUMENTS: &[&str] = &["psd", "psb", "afphoto", "afdesign", "afpub", "af"];
-    codec_extensions
+    let mut extensions: HashSet<_> = codec_extensions
         .into_iter()
         .map(|e| e.to_ascii_lowercase())
-        .filter(|e| !DOCUMENTS.contains(&e.as_str()))
-        .collect()
+        .filter(|e| {
+            !DOCUMENTS.contains(&e.as_str())
+                && !schist_gallery::VIDEO_EXTENSIONS.contains(&e.as_str())
+        })
+        .collect();
+    if include_videos {
+        extensions.extend(
+            schist_gallery::VIDEO_EXTENSIONS
+                .iter()
+                .map(|s| s.to_string()),
+        );
+    }
+    extensions
 }
 
 /// The seconds since the epoch, for `last_run`.
@@ -495,6 +518,37 @@ mod tests {
             .iter()
             .map(|s| s.to_string())
             .collect()
+    }
+
+    #[test]
+    fn backup_includes_gallery_videos_only_when_selected() {
+        let dir = tempfile::tempdir().unwrap();
+        for file in [
+            "a.JPG",
+            "b.MOV",
+            "c.Mp4",
+            "d.mkv",
+            ".private.mov",
+            "project.psd",
+        ] {
+            std::fs::write(dir.path().join(file), b"capture").unwrap();
+        }
+        let codecs = vec!["JPG".into(), "psd".into(), "MOV".into()];
+        for enabled in [false, true] {
+            let extensions = backup_extensions(codecs.clone(), enabled);
+            let listed = list_folder(dir.path(), &extensions).unwrap();
+            assert_eq!(listed.len(), if enabled { 4 } else { 1 });
+            assert!(listed.iter().any(|file| file.name == "a.JPG"));
+            for video in schist_gallery::VIDEO_EXTENSIONS {
+                assert_eq!(extensions.contains(*video), enabled);
+                assert!(
+                    schist_cloud_transfer::mime(&dir.path().join(format!("clip.{video}")))
+                        .starts_with("video/")
+                );
+            }
+            let saved: Vec<_> = extensions.into_iter().collect();
+            assert_eq!(includes_videos(&saved), enabled);
+        }
     }
 
     #[test]

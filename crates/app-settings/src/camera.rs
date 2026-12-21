@@ -31,8 +31,7 @@ pub struct CameraSync {
     /// What the last run said when it did not finish.
     #[serde(default)]
     pub last_error: Option<String>,
-    /// The extensions the app's codecs decode, lower-case, as they stood
-    /// when the rule was made: what counts as a photo. Kept with the rule
+    /// Photo and video extensions selected for backup. Kept with the rule
     /// so a headless run (Android's job, which has no codec registry)
     /// agrees with the app.
     #[serde(default)]

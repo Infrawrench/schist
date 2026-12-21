@@ -88,6 +88,8 @@ const SUBTYPE_USER_LIBRARY: isize = 209;
 const SUBTYPE_ANY: isize = isize::MAX;
 /// `PHAssetResourceTypePhoto`.
 const RESOURCE_PHOTO: isize = 1;
+const RESOURCE_VIDEO: isize = 2;
+const MEDIA_TYPE_VIDEO: isize = 2;
 /// How long one asset's bytes are waited for: an iCloud original can
 /// take a while on a slow link.
 const EXPORT_TIMEOUT: Duration = Duration::from_secs(180);
@@ -238,11 +240,15 @@ pub fn albums() -> Vec<(String, String, u64)> {
     })
 }
 
-/// A fetch of every image asset in the library, or in one album.
-unsafe fn fetch_images(album: &str) -> Result<*mut AnyObject> {
+/// A fetch of selected media types in the library, or in one album.
+unsafe fn fetch_assets(album: &str, include_videos: bool) -> Result<*mut AnyObject> {
     unsafe {
         let options: *mut AnyObject = msg_send![class!(PHFetchOptions), new];
-        let format = ns("mediaType == 1");
+        let format = ns(if include_videos {
+            "mediaType == 1 OR mediaType == 2"
+        } else {
+            "mediaType == 1"
+        });
         let predicate: *mut AnyObject =
             msg_send![class!(NSPredicate), predicateWithFormat: &*format];
         let _: () = msg_send![options, setPredicate: predicate];
@@ -267,16 +273,16 @@ unsafe fn fetch_images(album: &str) -> Result<*mut AnyObject> {
     }
 }
 
-/// Every image in the album, by identifier. The name is filled in when
+/// Every selected asset in the album, by identifier. The name is filled in when
 /// the asset is written out: asking the library for each original
 /// filename up front would cost a resource fetch per photo, and the
 /// ledger only needs the identifier and the modification date.
-pub fn list_assets(album: &str) -> Result<Vec<Candidate>> {
+pub fn list_assets(album: &str, include_videos: bool) -> Result<Vec<Candidate>> {
     if !authorized() {
         return Err(anyhow!(t("cloud.sync.permission_denied")));
     }
     autoreleasepool(|_| unsafe {
-        let assets = fetch_images(album)?;
+        let assets = fetch_assets(album, include_videos)?;
         let count: usize = msg_send![assets, count];
         let mut out = Vec::with_capacity(count);
         for i in 0..count {
@@ -322,11 +328,19 @@ pub fn export_original(
         let resources: *mut AnyObject =
             msg_send![class!(PHAssetResource), assetResourcesForAsset: asset];
         let count: usize = msg_send![resources, count];
+        // Only standalone movies use the video resource. A Live Photo
+        // keeps its original photo without also uploading its paired clip.
+        let media_type: isize = msg_send![asset, mediaType];
+        let wanted = if media_type == MEDIA_TYPE_VIDEO {
+            RESOURCE_VIDEO
+        } else {
+            RESOURCE_PHOTO
+        };
         let mut chosen: *mut AnyObject = std::ptr::null_mut();
         for i in 0..count {
             let resource: *mut AnyObject = msg_send![resources, objectAtIndex: i];
             let kind: isize = msg_send![resource, type];
-            if kind == RESOURCE_PHOTO {
+            if kind == wanted {
                 chosen = resource;
                 break;
             }
@@ -336,7 +350,13 @@ pub fn export_original(
         let filename = filename
             .map(|f| f.to_string())
             .filter(|f| !f.is_empty() && !f.contains('/') && f != "." && f != "..")
-            .unwrap_or_else(|| "photo".into());
+            .unwrap_or_else(|| {
+                if wanted == RESOURCE_VIDEO {
+                    "video.mov".into()
+                } else {
+                    "photo".into()
+                }
+            });
         let folder = staging.join(schist_cloud::Uuid::new_v4().to_string());
         std::fs::create_dir_all(&folder)?;
         let target = folder.join(&filename);

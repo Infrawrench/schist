@@ -5,14 +5,18 @@ use serde::{Deserialize, Serialize};
 
 pub const DEFAULT_DOMAIN: &str = "schist.app";
 pub const MAX_FRAME: usize = 256 * 1024 * 1024;
-/// The provider's per-file upload limit, separate from the wire frame limit.
+/// Larger originals use resumable multipart transport.
 pub const MAX_SINGLE_UPLOAD_BYTES: u64 = 100 * 1024 * 1024;
-pub const MAX_UPLOAD_BYTES: u64 = 5 * 1024 * 1024 * 1024;
+/// R2 permits up to 10,000 parts in one upload.
+pub const MAX_UPLOAD_BYTES: u64 = crate::multipart::PART_BYTES as u64 * 10_000;
 pub const IMAGE_MODEL: &str = "schist.image.v1";
 
 pub fn validate_upload_size(size: u64) -> Result<()> {
     ensure!(size > 0, t("cloud.upload.file_empty"));
-    ensure!(size <= MAX_UPLOAD_BYTES, t("cloud.upload.over_5gib"));
+    ensure!(
+        size <= MAX_UPLOAD_BYTES,
+        t("cloud.upload.selection_too_large")
+    );
     Ok(())
 }
 
@@ -268,6 +272,8 @@ pub struct Failure {
 pub enum ServerMessage {
     Ready {
         protocol: u32,
+        #[serde(default)]
+        fragments: bool,
     },
     Result {
         id: String,
@@ -620,6 +626,7 @@ mod people_contract_tests {
     #[test]
     fn upload_size_checks_match_the_provider_boundary() {
         assert!(validate_upload_size(1).is_ok());
+        assert!(validate_upload_size(6 * 1024 * 1024 * 1024).is_ok());
         assert!(validate_upload_size(MAX_UPLOAD_BYTES).is_ok());
         assert_eq!(
             validate_upload_size(0).unwrap_err().to_string(),
@@ -629,7 +636,7 @@ mod people_contract_tests {
             validate_upload_size(MAX_UPLOAD_BYTES + 1)
                 .unwrap_err()
                 .to_string(),
-            t("cloud.upload.over_5gib")
+            t("cloud.upload.selection_too_large")
         );
         assert!(validate_upload_size(u64::MAX).is_err());
     }

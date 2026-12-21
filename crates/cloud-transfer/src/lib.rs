@@ -120,9 +120,7 @@ pub async fn upload_files_in_range(
             selection_bytes = selection_bytes
                 .checked_add(size)
                 .ok_or_else(|| anyhow!(t("cloud.upload.selection_too_large")))?;
-            if size > remote::MAX_SINGLE_UPLOAD_BYTES {
-                candidates.push((path, relative, size));
-            }
+            candidates.push((path, relative, size));
         }
         let initial: remote::multipart::UploadCapacity = parse(
             handle
@@ -133,27 +131,61 @@ pub async fn upload_files_in_range(
                 .await?,
         )?;
         if !initial.fits {
+            // If the selection exceeds quota, check only the unique missing
+            // bytes. The normal upload pipeline rechecks before committing.
             let mut resumes = Vec::new();
-            for (path, relative, size) in candidates {
-                #[cfg(not(target_arch = "wasm32"))]
-                let resume_key = remote::multipart::resume_key_for_path(
-                    path,
-                    mime(path),
-                    folder.as_deref(),
-                    relative.as_deref(),
-                )?;
-                #[cfg(target_arch = "wasm32")]
-                let resume_key = remote::multipart::resume_key_for_bytes(
-                    &crate::web::read_file(path)?,
-                    &path.file_name().unwrap_or_default().to_string_lossy(),
-                    mime(path),
-                    folder.as_deref(),
-                    relative.as_deref(),
-                );
-                resumes.push(map([
-                    ("resume_key", resume_key.into()),
-                    ("size", size.into()),
-                ]));
+            selection_bytes = 0;
+            let mut seen = std::collections::HashSet::new();
+            for group in candidates.chunks(500) {
+                let mut group_files = Vec::new();
+                let mut hashes = Vec::new();
+                for &(path, relative, size) in group {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let (digest, resume) = {
+                        let input = remote::multipart::PreparedFile::open(path, || false)?;
+                        (
+                            input.sha256(),
+                            (size > remote::MAX_SINGLE_UPLOAD_BYTES).then(|| {
+                                input.resume_key(mime(path), folder.as_deref(), relative.as_deref())
+                            }),
+                        )
+                    };
+                    #[cfg(target_arch = "wasm32")]
+                    let (digest, resume) = {
+                        let bytes = crate::web::read_file(path)?;
+                        (
+                            remote::transfer::sha256_hex(&bytes),
+                            (size > remote::MAX_SINGLE_UPLOAD_BYTES).then(|| {
+                                remote::multipart::resume_key_for_bytes(
+                                    &bytes,
+                                    &path.file_name().unwrap_or_default().to_string_lossy(),
+                                    mime(path),
+                                    folder.as_deref(),
+                                    relative.as_deref(),
+                                )
+                            }),
+                        )
+                    };
+                    if seen.insert(digest.clone()) {
+                        hashes.push(digest);
+                        group_files.push((size, resume));
+                    }
+                }
+                if hashes.is_empty() {
+                    continue;
+                }
+                let found = existing_assets(handle, &hashes).await?.unwrap_or_default();
+                for (digest, (size, resume)) in hashes.iter().zip(group_files) {
+                    if !found.contains_key(digest) {
+                        selection_bytes += size;
+                        if let Some(resume_key) = resume {
+                            resumes.push(map([
+                                ("resume_key", resume_key.into()),
+                                ("size", size.into()),
+                            ]));
+                        }
+                    }
+                }
             }
             let capacity: remote::multipart::UploadCapacity = parse(
                 handle
@@ -166,7 +198,9 @@ pub async fn upload_files_in_range(
                     )
                     .await?,
             )?;
-            capacity.require_space()?;
+            if selection_bytes > 0 {
+                capacity.require_space()?;
+            }
         }
     }
     let total = files.len() as u64;
@@ -194,6 +228,7 @@ pub async fn upload_files_in_range(
         skipped: Vec::new(),
         skipped_sources: Vec::new(),
         dedupe: SUPPORT_UNKNOWN,
+        sent: HashMap::new(),
     };
     let preparer = Preparer::new(files, support);
     #[cfg(not(target_arch = "wasm32"))]
@@ -299,12 +334,42 @@ impl From<&BatchFile> for BatchEntry {
         }
     }
 }
+// Separate known library items from aliases of an upload in this selection.
+// A backup must only checkpoint an alias once the first copy has committed.
+fn filter_batch(
+    entries: &mut Vec<BatchEntry>,
+    found: &HashMap<String, String>,
+    sent: &HashMap<String, String>,
+    existing: &mut Vec<String>,
+) -> Vec<(PathBuf, String)> {
+    let mut repeats = Vec::new();
+    let mut unique = std::collections::HashSet::new();
+    entries.retain(|entry| {
+        if let Some(id) = found.get(&entry.digest).or_else(|| sent.get(&entry.digest)) {
+            existing.push(id.clone());
+            return false;
+        }
+        if unique.insert(entry.digest.clone()) {
+            return true;
+        }
+        repeats.push((entry.source.clone(), entry.digest.clone()));
+        false
+    });
+    repeats
+}
 /// Read a batch's members again, for a repack after deduplication or
 /// the single-file fallback.
 fn reread(entries: &[BatchEntry]) -> Result<Vec<BatchFile>> {
     entries
         .iter()
-        .map(|e| read_cloud_upload(&e.source, Some(e.path.clone())))
+        .map(|e| {
+            let file = read_cloud_upload(&e.source, Some(e.path.clone()))?;
+            anyhow::ensure!(
+                file.digest == e.digest,
+                t("cloud.transport.source_changed_select_again")
+            );
+            Ok(file)
+        })
         .collect()
 }
 /// The batch payload: magic, a MessagePack manifest, then the files
@@ -511,15 +576,18 @@ pub struct Uploader {
     /// Whether the provider answers `assets.exists`, learned from the
     /// first reply.
     dedupe: u8,
+    sent: HashMap<String, String>,
 }
 impl Uploader {
     /// Include both new assets and deduplicated originals in the destination.
     pub async fn add_to_bucket(&self, bucket: &str) -> Result<()> {
         self.report(t("cloud.upload.adding_to_bucket").into());
+        let mut unique = std::collections::HashSet::new();
         let members: Vec<String> = self
             .uploaded
             .iter()
             .chain(self.existing.iter())
+            .filter(|id| unique.insert(*id))
             .cloned()
             .collect();
         for chunk in members.chunks(1000) {
@@ -643,6 +711,18 @@ impl Uploader {
             )
         });
     }
+    // Only acknowledge repeated paths once their representative committed.
+    fn record_repeats(&mut self, repeats: Vec<(PathBuf, String)>) -> Result<()> {
+        for (source, digest) in repeats {
+            let id = self
+                .sent
+                .get(&digest)
+                .ok_or_else(|| anyhow!(t("cloud.upload.incomplete_batch")))?;
+            self.handled(&[source])?;
+            self.existing.push(id.clone());
+        }
+        Ok(())
+    }
     async fn take(&mut self, item: Prepared) -> Result<()> {
         if self.cancelled() {
             anyhow::bail!(t("cloud.upload.cancelled"));
@@ -653,6 +733,7 @@ impl Uploader {
                 mut entries,
             } => {
                 let count = entries.len();
+                let mut repeats = Vec::new();
                 // Ask first what the library already holds: those files
                 // stay home, and the payload is packed again without
                 // them. A provider without the question uploads all.
@@ -669,19 +750,16 @@ impl Uploader {
                             self.handled(
                                 &entries
                                     .iter()
-                                    .filter(|e| found.contains_key(&e.digest))
+                                    .filter(|e| {
+                                        found.contains_key(&e.digest)
+                                            || self.sent.contains_key(&e.digest)
+                                    })
                                     .map(|e| e.source.clone())
                                     .collect::<Vec<_>>(),
                             )?;
                             let before = entries.len();
-                            let existing = &mut self.existing;
-                            entries.retain(|e| match found.get(&e.digest) {
-                                Some(id) => {
-                                    existing.push(id.clone());
-                                    false
-                                }
-                                None => true,
-                            });
+                            repeats =
+                                filter_batch(&mut entries, &found, &self.sent, &mut self.existing);
                             if entries.len() != before {
                                 payload = None;
                             }
@@ -690,6 +768,7 @@ impl Uploader {
                     }
                 }
                 if entries.is_empty() {
+                    self.record_repeats(repeats)?;
                     self.step(count);
                     return Ok(());
                 }
@@ -743,6 +822,12 @@ impl Uploader {
                         self.handled(
                             &entries.iter().map(|e| e.source.clone()).collect::<Vec<_>>(),
                         )?;
+                        self.sent.extend(
+                            entries
+                                .iter()
+                                .zip(&ids)
+                                .map(|(e, id)| (e.digest.clone(), id.clone())),
+                        );
                         self.uploaded.extend(ids);
                     }
                     None => {
@@ -754,11 +839,13 @@ impl Uploader {
                                     send_single(&self.handle, folder.as_deref(), file, &mutation)
                                 })
                                 .await?;
+                            self.sent.insert(file.digest.clone(), id.clone());
                             self.uploaded.push(id);
                             self.handled(std::slice::from_ref(&file.source))?;
                         }
                     }
                 }
+                self.record_repeats(repeats)?;
                 self.step(count);
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -767,8 +854,9 @@ impl Uploader {
                 relative,
                 size,
             } => {
-                if self.cancel.is_some() && self.dedupe != SUPPORT_SINGLES {
-                    let digest = upload_path_digest(&path, self.cancel.as_ref())?;
+                let input = remote::multipart::PreparedFile::open(&path, || self.cancelled())?;
+                let digest = input.sha256();
+                if self.dedupe != SUPPORT_SINGLES {
                     match self
                         .retrying(t("cloud.upload.step.checking_duplicates"), || {
                             existing_assets(&self.handle, std::slice::from_ref(&digest))
@@ -777,7 +865,8 @@ impl Uploader {
                     {
                         Some(found) => {
                             self.dedupe = SUPPORT_BATCH;
-                            if let Some(id) = found.get(&digest) {
+                            if let Some(id) = found.get(&digest).or_else(|| self.sent.get(&digest))
+                            {
                                 self.handled(std::slice::from_ref(&path))?;
                                 self.existing.push(id.clone());
                                 self.step(1);
@@ -801,8 +890,8 @@ impl Uploader {
                 let asset = self
                     .retrying(t("cloud.upload.step.uploading_large_file"), || {
                         let (report, name, range) = (report.clone(), name.clone(), range.clone());
-                        self.handle.upload_path_async(
-                            &path,
+                        self.handle.upload_prepared_async(
+                            &input,
                             mime(&path),
                             self.folder.as_deref(),
                             relative.as_deref(),
@@ -824,6 +913,7 @@ impl Uploader {
                         )
                     })
                     .await?;
+                self.sent.insert(digest, asset.id.clone());
                 self.uploaded.push(asset.id);
                 self.handled(std::slice::from_ref(&path))?;
                 self.step(1);
@@ -840,7 +930,10 @@ impl Uploader {
                     {
                         Some(found) => {
                             self.dedupe = SUPPORT_BATCH;
-                            if let Some(id) = found.get(&entry.digest) {
+                            if let Some(id) = found
+                                .get(&entry.digest)
+                                .or_else(|| self.sent.get(&entry.digest))
+                            {
                                 self.handled(std::slice::from_ref(&entry.source))?;
                                 self.existing.push(id.clone());
                                 self.step(1);
@@ -852,6 +945,10 @@ impl Uploader {
                 }
                 let folder = self.folder.clone();
                 let file = read_cloud_upload(&entry.source, Some(entry.path.clone()))?;
+                anyhow::ensure!(
+                    file.digest == entry.digest,
+                    t("cloud.transport.source_changed_select_again")
+                );
                 self.check_space(file.bytes.len() as u64).await?;
                 let mutation = remote::Uuid::new_v4().to_string();
                 let id = self
@@ -859,6 +956,7 @@ impl Uploader {
                         send_single(&self.handle, folder.as_deref(), &file, &mutation)
                     })
                     .await?;
+                self.sent.insert(file.digest.clone(), id.clone());
                 self.uploaded.push(id);
                 self.handled(std::slice::from_ref(&entry.source))?;
                 self.step(1);
@@ -923,37 +1021,6 @@ impl UploadSummary {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn upload_path_digest(path: &std::path::Path, cancel: Option<&Arc<AtomicBool>>) -> Result<String> {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
-    let mut file = std::fs::File::open(path)?;
-    let metadata = file.metadata()?;
-    let mut hash = Sha256::new();
-    let mut buffer = vec![0; 1024 * 1024];
-    let mut read = 0u64;
-    loop {
-        anyhow::ensure!(
-            !cancel.is_some_and(|c| c.load(Ordering::Relaxed)),
-            t("cloud.upload.cancelled")
-        );
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        read += count as u64;
-        anyhow::ensure!(
-            read <= metadata.len(),
-            t("cloud.transport.source_grew_during_preparation")
-        );
-        hash.update(&buffer[..count]);
-    }
-    anyhow::ensure!(
-        read == metadata.len() && file.metadata()?.modified()? == metadata.modified()?,
-        t("cloud.transport.source_changed_during_preparation")
-    );
-    Ok(format!("{:x}", hash.finalize()))
-}
 /// Which of these digests the library already holds, as digest → asset
 /// ID. `None` when the provider cannot say, so everything uploads.
 async fn existing_assets(
@@ -1064,7 +1131,18 @@ pub fn mime(path: &std::path::Path) -> &'static str {
         .as_str()
     {
         "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
+        "jpg" | "jpeg" | "jfif" => "image/jpeg",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "mov" => "video/quicktime",
+        "mp4" | "m4v" => "video/mp4",
+        "mkv" => "video/x-matroska",
+        "webm" => "video/webm",
+        "avi" => "video/x-msvideo",
+        "mpg" | "mpeg" => "video/mpeg",
+        "mts" | "m2ts" => "video/mp2t",
+        "3gp" => "video/3gpp",
+        "gif" => "image/gif",
         "webp" => "image/webp",
         "tif" | "tiff" => "image/tiff",
         "jxl" => "image/jxl",
@@ -1078,6 +1156,46 @@ pub fn mime(path: &std::path::Path) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn duplicate_sources_only_send_one_new_copy_per_digest() {
+        let mut entries: Vec<_> = ["old", "new", "new", "previous_batch"]
+            .iter()
+            .enumerate()
+            .map(|(i, digest)| BatchEntry {
+                source: PathBuf::from(i.to_string()),
+                path: i.to_string(),
+                size: 3,
+                digest: digest.to_string(),
+            })
+            .collect();
+        let mut existing = Vec::new();
+        let aliases = filter_batch(
+            &mut entries,
+            &HashMap::from([("old".into(), "first".into())]),
+            &HashMap::from([("previous_batch".into(), "second".into())]),
+            &mut existing,
+        );
+        assert_eq!(existing, ["first", "second"]);
+        assert_eq!(aliases, [(PathBuf::from("2"), "new".to_string())]);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].path, "1");
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn prepared_file_uses_original_hash_and_keeps_resume_compatibility() {
+        let name = format!("schist-{}.mov", remote::Uuid::new_v4());
+        let path = std::env::temp_dir().join(&name);
+        let bytes = b"multipart test bytes";
+        std::fs::write(&path, bytes).unwrap();
+        let input = remote::multipart::PreparedFile::open(&path, || false).unwrap();
+        assert_eq!(input.sha256(), remote::transfer::sha256_hex(bytes));
+        assert_eq!(
+            input.resume_key(mime(&path), None, None),
+            remote::multipart::resume_key_for_bytes(bytes, &name, mime(&path), None, None)
+        );
+        assert!(remote::multipart::PreparedFile::open(&path, || true).is_err());
+        std::fs::remove_file(path).unwrap();
+    }
     #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn oversized_and_empty_files_do_not_discard_the_valid_batch() {
@@ -1116,16 +1234,16 @@ mod tests {
             skipped: skipped.clone(),
         }
         .message();
-        assert!(message.contains("Uploaded 2 photos; skipped 2 files"));
+        assert!(message.contains("Uploaded 2 files; skipped 2 files"));
         let deduped = UploadSummary {
             uploaded: batch.len(),
             existing: 3,
             skipped,
         }
         .message();
-        assert!(deduped.contains("Uploaded 2 photos; 3 were already in Schist Cloud; skipped 2"));
+        assert!(deduped.contains("Uploaded 2 files; 3 were already in Schist Cloud; skipped 2"));
         assert!(message.contains("large.mov"));
-        assert!(message.contains("5 GiB"));
+        assert!(message.contains("Selection is too large"));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

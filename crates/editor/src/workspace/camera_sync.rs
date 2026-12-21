@@ -33,6 +33,7 @@ pub(crate) enum FolderChoice {
 pub(crate) struct PendingSetup {
     pub source: Source,
     pub folder: FolderChoice,
+    pub include_videos: bool,
 }
 /// What the engine and the platform bridges send the tick.
 pub(crate) enum SyncJob {
@@ -153,7 +154,10 @@ impl Workspace {
         Ok(Engine {
             source,
             folder_id: rule.folder_id.clone(),
-            extensions: photo_extensions(self.codec_extensions()),
+            extensions: backup_extensions(
+                self.codec_extensions(),
+                includes_videos(&rule.extensions),
+            ),
             ledger_path: ledger_path(),
             ledger_key: rule.ledger_key.clone(),
             staging: staging_dir(),
@@ -167,8 +171,8 @@ impl Workspace {
         if !offered() {
             return;
         }
-        if let Some((since, _)) = &self.cloud.sync.permission_wait {
-            if platform_permission_granted() {
+        if let Some((since, setup)) = &self.cloud.sync.permission_wait {
+            if platform_permission_granted(setup.include_videos) {
                 let (_, setup) = self.cloud.sync.permission_wait.take().unwrap();
                 self.camera_sync_finish_setup(setup, cx);
             } else if since.elapsed() > PERMISSION_WAIT {
@@ -258,7 +262,7 @@ impl Workspace {
         };
         let handle = client.handle.clone();
         self.cloud.sync.last_run_at = Some(Instant::now());
-        if !platform_permission_granted() {
+        if !platform_permission_granted(includes_videos(&self.view.camera_sync.extensions)) {
             self.camera_sync_error(t("cloud.sync.permission_denied"), cx);
             #[cfg(target_os = "ios")]
             super::camera_sync_ios::run_finished(false);
@@ -376,7 +380,9 @@ impl Workspace {
                 }
             },
             SyncJob::FolderCreated { setup, result } => match result {
-                Ok((id, name)) => self.camera_sync_apply(setup.source, Some(id), name, cx),
+                Ok((id, name)) => {
+                    self.camera_sync_apply(setup.source, Some(id), name, setup.include_videos, cx)
+                }
                 Err(error) => {
                     self.camera_sync_error(tf!("cloud.sync.folder_failed", error = error), cx);
                     self.cloud_refresh_catalogue();
@@ -424,6 +430,15 @@ impl Workspace {
                         "cloud-sync-source",
                         String::new(),
                         serde_json::to_string(&source).unwrap_or_default(),
+                    ),
+                    (
+                        "cloud-sync-videos",
+                        String::new(),
+                        if rule.source.is_none() || includes_videos(&rule.extensions) {
+                            "1".into()
+                        } else {
+                            String::new()
+                        },
                     ),
                     ("cloud-folder", String::new(), folder),
                     ("cloud-name", t("cloud.dialog.folder_name").into(), name),
@@ -493,17 +508,22 @@ impl Workspace {
                 }
             }
         };
-        let setup = PendingSetup { source, folder };
+        let include_videos = get("cloud-sync-videos") == "1";
+        let setup = PendingSetup {
+            source,
+            folder,
+            include_videos,
+        };
         self.view.camera_sync.asked = true;
         self.save_view_options();
-        if platform_permission_granted() {
+        if platform_permission_granted(include_videos) {
             self.camera_sync_finish_setup(setup, cx);
             return Ok(());
         }
         self.cloud.sync.permission_wait = Some((Instant::now(), setup));
         self.status = t("cloud.sync.waiting_for_permission").into();
         #[cfg(target_os = "android")]
-        super::camera_sync_android::request_media_permission();
+        super::camera_sync_android::request_media_permission(include_videos);
         #[cfg(target_os = "ios")]
         {
             let sender = self.cloud.sender.clone();
@@ -523,7 +543,7 @@ impl Workspace {
     fn camera_sync_finish_setup(&mut self, setup: PendingSetup, cx: &mut Context<Self>) {
         match setup.folder.clone() {
             FolderChoice::Existing { id, name } => {
-                self.camera_sync_apply(setup.source, Some(id), name, cx)
+                self.camera_sync_apply(setup.source, Some(id), name, setup.include_videos, cx)
             }
             FolderChoice::New { name } => {
                 let Some(client) = &self.cloud.client else {
@@ -539,7 +559,7 @@ impl Workspace {
                     .find(|f| f.parent_id.is_none() && f.name == name)
                 {
                     let (id, name) = (folder.id.clone(), folder.name.clone());
-                    self.camera_sync_apply(setup.source, Some(id), name, cx);
+                    self.camera_sync_apply(setup.source, Some(id), name, setup.include_videos, cx);
                     return;
                 }
                 let handle = client.handle.clone();
@@ -567,6 +587,7 @@ impl Workspace {
         source: Source,
         folder_id: Option<String>,
         folder_name: String,
+        include_videos: bool,
         cx: &mut Context<Self>,
     ) {
         self.camera_sync_cancel();
@@ -582,9 +603,10 @@ impl Workspace {
         rule.folder_id = folder_id;
         rule.folder_name = folder_name;
         rule.last_error = None;
-        let mut extensions: Vec<String> = photo_extensions(self.codec_extensions())
-            .into_iter()
-            .collect();
+        let mut extensions: Vec<String> =
+            backup_extensions(self.codec_extensions(), include_videos)
+                .into_iter()
+                .collect();
         extensions.sort();
         self.view.camera_sync.extensions = extensions;
         self.save_view_options();
@@ -696,10 +718,10 @@ fn default_source() -> Source {
 
 /// Whether the OS lets the app read the source. Only the phones have a
 /// permission to ask for.
-fn platform_permission_granted() -> bool {
+fn platform_permission_granted(_include_videos: bool) -> bool {
     #[cfg(target_os = "android")]
     {
-        super::camera_sync_android::has_media_permission()
+        super::camera_sync_android::has_media_permission(_include_videos)
     }
     #[cfg(target_os = "ios")]
     {
@@ -796,6 +818,21 @@ pub(crate) fn form(
         ));
     }
     body = body.child(crate::ui::field_row(t("cloud.sync.photos_from"), sources));
+    let entity = cx.entity();
+    body = body.child(
+        schist_ui::Checkbox::new(
+            "cloud-sync-videos",
+            t("cloud.sync.include_videos"),
+            get("cloud-sync-videos") == "1",
+        )
+        .on_change(move |checked, _window, cx| {
+            let value = if *checked { "1" } else { "" }.to_string();
+            entity.update(cx, |ws, cx| {
+                set(ws, "cloud-sync-videos", value);
+                cx.notify();
+            });
+        }),
+    );
 
     // The folder: the library's top-level folders, or a new one.
     let committed = get("cloud-folder");

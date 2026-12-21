@@ -376,7 +376,47 @@ enum Outcome {
     Stop,
     Refresh,
 }
+// Optional protocol-1 transport for messages too large for the edge.
+// MessagePack reserves 0xc1, so ordinary frames never need escaping.
+const PART_SIZE: usize = 4 * 1024 * 1024;
+const FRAGMENT: u8 = 0xc1;
+
+fn fragment(data: &[u8], last: bool) -> Vec<u8> {
+    let mut part = Vec::with_capacity(data.len() + 2);
+    part.extend_from_slice(&[FRAGMENT, u8::from(last)]);
+    part.extend_from_slice(data);
+    part
+}
+
+fn assemble(buffer: &mut Vec<u8>, bytes: Vec<u8>, limit: usize) -> Result<Option<Vec<u8>>> {
+    let invalid = || tf!("cloud.transport.frame_too_large", bytes = limit);
+    if bytes.first() != Some(&FRAGMENT) {
+        ensure!(buffer.is_empty() && bytes.len() <= limit, "{}", invalid());
+        return Ok(Some(bytes));
+    }
+    ensure!(
+        bytes.len() > 2 && bytes.len() <= PART_SIZE + 2,
+        "{}",
+        invalid()
+    );
+    let last = bytes[1] == 1;
+    ensure!(
+        if last {
+            !buffer.is_empty()
+        } else {
+            bytes[1] == 0 && bytes.len() == PART_SIZE + 2
+        },
+        "{}",
+        invalid()
+    );
+    ensure!(buffer.len() + bytes.len() - 2 <= limit, "{}", invalid());
+    buffer.extend_from_slice(&bytes[2..]);
+    Ok(last.then(|| std::mem::take(buffer)))
+}
+
 struct Session<'a> {
+    fragments: bool,
+    incoming: Vec<u8>,
     frame_limit: usize,
     socket: Socket,
     watches: &'a mut HashMap<String, WatchQuery>,
@@ -412,6 +452,8 @@ async fn connected(
     let socket = runtime::timeout(Duration::from_secs(15), Socket::connect(url)).await??;
     let now = Instant::now();
     let mut session = Session {
+        fragments: false,
+        incoming: Vec::new(),
         frame_limit: MAX_FRAME,
         socket,
         watches,
@@ -428,6 +470,7 @@ async fn connected(
         .send(map([
             ("type", "hello".into()),
             ("protocol", 1.into()),
+            ("fragments", true.into()),
             (
                 "access_token",
                 account.credentials.access_token.clone().into(),
@@ -449,7 +492,16 @@ async fn connected(
 impl Session<'_> {
     async fn send(&mut self, value: Value) -> Result<()> {
         let bytes = encode_with_limit(&value, self.frame_limit)?;
-        runtime::timeout(Duration::from_secs(10), self.socket.send(bytes)).await??;
+        if self.fragments && bytes.len() > PART_SIZE {
+            let parts = bytes.chunks(PART_SIZE);
+            let count = parts.len();
+            for (i, data) in parts.enumerate() {
+                let part = fragment(data, i + 1 == count);
+                runtime::timeout(Duration::from_secs(30), self.socket.send(part)).await??;
+            }
+        } else {
+            runtime::timeout(Duration::from_secs(10), self.socket.send(bytes)).await??;
+        }
         Ok(())
     }
     async fn run(
@@ -588,12 +640,24 @@ impl Session<'_> {
             "Incoming workspace frame exceeds the negotiated limit"
         );
         self.received = Instant::now();
+        let bytes = if self.fragments {
+            let Some(complete) = assemble(&mut self.incoming, bytes, self.frame_limit)? else {
+                return Ok(None);
+            };
+            complete
+        } else {
+            bytes
+        };
         let message = decode(&bytes)?;
         if !self.ready {
-            ensure!(
-                matches!(message, ServerMessage::Ready { protocol: 1 }),
-                "Expected cloud ready protocol 1"
-            );
+            let ServerMessage::Ready {
+                protocol: 1,
+                fragments,
+            } = message
+            else {
+                return Err(anyhow!("Expected cloud ready protocol 1"));
+            };
+            self.fragments = fragments;
             self.ready = true;
             for (id, query) in self.watches.clone() {
                 self.subscribe(&id, &query).await?;
@@ -978,5 +1042,24 @@ mod tests {
         assert_eq!(client.handle.request("small", map([])).unwrap(), Value::Nil);
         drop(client);
         server.join().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::*;
+    #[test]
+    fn fragments_round_trip_and_respect_the_original_budget() {
+        let data = vec![0x33; PART_SIZE + 13];
+        let first = fragment(&data[..PART_SIZE], false);
+        let last = fragment(&data[PART_SIZE..], true);
+        let mut buf = Vec::new();
+        assert!(assemble(&mut buf, last.clone(), MAX_FRAME).is_err());
+        assert!(assemble(&mut buf, first, MAX_FRAME).unwrap().is_none());
+        assert!(assemble(&mut buf, vec![0x80], MAX_FRAME).is_err());
+        assert!(assemble(&mut buf, last.clone(), data.len() - 1).is_err());
+        assert_eq!(assemble(&mut buf, last, data.len()).unwrap().unwrap(), data);
+        assert!(buf.is_empty());
+        assert_eq!(assemble(&mut buf, vec![0x80], 1).unwrap(), Some(vec![0x80]));
     }
 }

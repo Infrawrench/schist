@@ -39,15 +39,19 @@ public class CameraSyncJob extends JobService {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     // gpui's Rust thread is separate from Android's activity thread.
-    public static void requestMediaPermission(Activity activity) {
+    public static void requestMediaPermission(Activity activity, boolean includeVideos) {
         activity.runOnUiThread(() -> {
-            String[] permissions = Build.VERSION.SDK_INT >= 34
-                ? new String[] {"android.permission.READ_MEDIA_IMAGES",
-                    "android.permission.READ_MEDIA_VISUAL_USER_SELECTED"}
-                : new String[] {Build.VERSION.SDK_INT >= 33
-                    ? "android.permission.READ_MEDIA_IMAGES"
-                    : "android.permission.READ_EXTERNAL_STORAGE"};
-            activity.requestPermissions(permissions, 1);
+            java.util.ArrayList<String> permissions = new java.util.ArrayList<>();
+            if (Build.VERSION.SDK_INT >= 33) {
+                permissions.add("android.permission.READ_MEDIA_IMAGES");
+                if (includeVideos) permissions.add("android.permission.READ_MEDIA_VIDEO");
+                if (Build.VERSION.SDK_INT >= 34) {
+                    permissions.add("android.permission.READ_MEDIA_VISUAL_USER_SELECTED");
+                }
+            } else {
+                permissions.add("android.permission.READ_EXTERNAL_STORAGE");
+            }
+            activity.requestPermissions(permissions.toArray(new String[0]), 1);
         });
     }
 

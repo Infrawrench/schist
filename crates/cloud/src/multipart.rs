@@ -156,14 +156,27 @@ impl Handle {
         relative: Option<&str>,
         progress: impl FnMut(u64),
     ) -> Result<Asset> {
+        let prepared = PreparedFile::open(path, || false)?;
+        self.upload_prepared_async(&prepared, mime, folder, relative, progress)
+            .await
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn upload_prepared_async(
+        &self,
+        prepared: &PreparedFile,
+        mime: &str,
+        folder: Option<&str>,
+        relative: Option<&str>,
+        progress: impl FnMut(u64),
+    ) -> Result<Asset> {
         use std::io::{Read, Seek, SeekFrom};
-        let mut file = std::fs::File::open(path)?;
-        let metadata = file.metadata()?;
-        validate_upload_size(metadata.len())?;
+        let path = &prepared.path;
+        let mut file = prepared.file.try_clone()?;
+        let metadata = &prepared.metadata;
         let modified = metadata.modified()?;
-        let digest = file_digest(&mut file, &metadata)?;
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let resume_key = key(&digest, &name, mime, folder, relative);
+        let resume_key = prepared.resume_key(mime, folder, relative);
         self.upload_chunks_async(
             ChunkUpload {
                 name: &name,
@@ -273,12 +286,52 @@ mod tests {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn file_digest(file: &mut std::fs::File, metadata: &std::fs::Metadata) -> Result<Vec<u8>> {
+pub struct PreparedFile {
+    path: std::path::PathBuf,
+    file: std::fs::File,
+    metadata: std::fs::Metadata,
+    digest: [u8; 32],
+}
+#[cfg(not(target_arch = "wasm32"))]
+impl PreparedFile {
+    // Hold the same file handle through the preflight and multipart transfer.
+    pub fn open(path: &std::path::Path, cancelled: impl Fn() -> bool) -> Result<Self> {
+        let mut file = std::fs::File::open(path)?;
+        let metadata = file.metadata()?;
+        validate_upload_size(metadata.len())?;
+        let digest = file_digest(&mut file, &metadata, cancelled)?;
+        Ok(Self {
+            path: path.to_owned(),
+            file,
+            metadata,
+            digest,
+        })
+    }
+    pub fn sha256(&self) -> String {
+        self.digest.iter().map(|b| format!("{b:02x}")).collect()
+    }
+    pub fn resume_key(&self, mime: &str, folder: Option<&str>, relative: Option<&str>) -> String {
+        key(
+            &self.digest,
+            &self.path.file_name().unwrap_or_default().to_string_lossy(),
+            mime,
+            folder,
+            relative,
+        )
+    }
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn file_digest(
+    file: &mut std::fs::File,
+    metadata: &std::fs::Metadata,
+    cancelled: impl Fn() -> bool,
+) -> Result<[u8; 32]> {
     use std::io::Read;
     let mut digest = Sha256::new();
     let mut buffer = vec![0; PART_BYTES];
     let mut hashed = 0u64;
     loop {
+        ensure!(!cancelled(), t("cloud.upload.cancelled"));
         let length = file.read(&mut buffer)?;
         hashed += length as u64;
         ensure!(
@@ -295,7 +348,7 @@ fn file_digest(file: &mut std::fs::File, metadata: &std::fs::Metadata) -> Result
         t("cloud.transport.source_changed_during_preparation")
     );
     drop(buffer);
-    Ok(digest.finalize().to_vec())
+    Ok(digest.finalize().into())
 }
 #[cfg(not(target_arch = "wasm32"))]
 pub fn resume_key_for_path(
@@ -304,17 +357,7 @@ pub fn resume_key_for_path(
     folder: Option<&str>,
     relative: Option<&str>,
 ) -> Result<String> {
-    let mut file = std::fs::File::open(path)?;
-    let metadata = file.metadata()?;
-    validate_upload_size(metadata.len())?;
-    let digest = file_digest(&mut file, &metadata)?;
-    Ok(key(
-        &digest,
-        &path.file_name().unwrap_or_default().to_string_lossy(),
-        mime,
-        folder,
-        relative,
-    ))
+    Ok(PreparedFile::open(path, || false)?.resume_key(mime, folder, relative))
 }
 pub fn resume_key_for_bytes(
     bytes: &[u8],

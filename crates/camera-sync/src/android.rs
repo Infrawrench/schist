@@ -69,27 +69,34 @@ fn sdk(env: &mut Env<'_>) -> jni::errors::Result<i32> {
     )?
     .i()
 }
-fn permission(env: &mut Env<'_>, context: &JObject<'_>) -> jni::errors::Result<bool> {
-    let name = if sdk(env)? >= 33 {
-        "android.permission.READ_MEDIA_IMAGES"
-    } else {
-        "android.permission.READ_EXTERNAL_STORAGE"
+fn permission(
+    env: &mut Env<'_>,
+    context: &JObject<'_>,
+    include_videos: bool,
+) -> jni::errors::Result<bool> {
+    let modern = sdk(env)? >= 33;
+    let mut granted = |name: &str| -> jni::errors::Result<bool> {
+        let name = env.new_string(name)?;
+        Ok(env
+            .call_method(
+                context,
+                jni_str!("checkSelfPermission"),
+                jni_sig!((name: JString) -> int),
+                &[JValue::Object(&name)],
+            )?
+            .i()?
+            == 0)
     };
-    let name = env.new_string(name)?;
-    Ok(env
-        .call_method(
-            context,
-            jni_str!("checkSelfPermission"),
-            jni_sig!((name: JString) -> int),
-            &[JValue::Object(&name)],
-        )?
-        .i()?
-        == 0)
+    if !modern {
+        return granted("android.permission.READ_EXTERNAL_STORAGE");
+    }
+    Ok(granted("android.permission.READ_MEDIA_IMAGES")?
+        && (!include_videos || granted("android.permission.READ_MEDIA_VIDEO")?))
 }
-pub fn has_media_permission() -> bool {
-    with_activity(permission).unwrap_or(false)
+pub fn has_media_permission(include_videos: bool) -> bool {
+    with_activity(|env, context| permission(env, context, include_videos)).unwrap_or(false)
 }
-pub fn request_media_permission() {
+pub fn request_media_permission(include_videos: bool) {
     let result = with_activity(|env, activity| {
         let loader = env
             .call_method(
@@ -112,8 +119,8 @@ pub fn request_media_permission() {
         env.call_static_method(
             &*class,
             jni_str!("requestMediaPermission"),
-            jni_sig!((activity: android.app.Activity)),
-            &[JValue::Object(activity)],
+            jni_sig!((activity: android.app.Activity, videos: boolean)),
+            &[JValue::Object(activity), JValue::Bool(include_videos)],
         )?;
         Ok(())
     });
@@ -357,7 +364,11 @@ fn run_job(env: &mut Env<'_>, class: &JClass<'_>, context: &JObject<'_>) -> Resu
     let state = root.join(".local/state/schist/cloud");
     std::fs::create_dir_all(&state)?;
     let result: Result<Outcome> = (|| {
-        anyhow::ensure!(permission(env, context)?, t("cloud.sync.permission_denied"));
+        let include_videos = camera_sync::includes_videos(&rule.extensions);
+        anyhow::ensure!(
+            permission(env, context, include_videos)?,
+            t("cloud.sync.permission_denied")
+        );
         let path = credential_path(&root);
         if !path.exists() {
             return Ok(Outcome::default());
@@ -390,7 +401,7 @@ fn run_job(env: &mut Env<'_>, class: &JClass<'_>, context: &JObject<'_>) -> Resu
         let engine = Engine {
             source: rule.source.clone().unwrap(),
             folder_id: rule.folder_id.clone(),
-            extensions: camera_sync::photo_extensions(rule.extensions.clone()),
+            extensions: camera_sync::backup_extensions(rule.extensions.clone(), include_videos),
             ledger_key: rule.ledger_key.clone(),
             ledger_path: state.join("camera-sync.json"),
             staging: root.join("camera-sync-staging"),
