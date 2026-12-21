@@ -6852,7 +6852,7 @@ dependencies = [
 
 [[package]]
 name = "schist-adjustments"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "log",
@@ -6868,7 +6868,7 @@ dependencies = [
 
 [[package]]
 name = "schist-animation"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "color_quant",
@@ -6883,7 +6883,7 @@ dependencies = [
 
 [[package]]
 name = "schist-app"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "console_error_panic_hook",
  "console_log",
@@ -6921,7 +6921,7 @@ dependencies = [
 
 [[package]]
 name = "schist-app-actions"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "gpui",
  "log",
@@ -6934,7 +6934,7 @@ dependencies = [
 
 [[package]]
 name = "schist-app-ai"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -6949,7 +6949,7 @@ dependencies = [
 
 [[package]]
 name = "schist-app-fonts"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "schist-core",
@@ -6961,7 +6961,7 @@ dependencies = [
 
 [[package]]
 name = "schist-app-platform"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "ash",
@@ -6987,7 +6987,7 @@ dependencies = [
 
 [[package]]
 name = "schist-app-services"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "log",
@@ -7004,7 +7004,7 @@ dependencies = [
 
 [[package]]
 name = "schist-app-settings"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "log",
@@ -7018,7 +7018,7 @@ dependencies = [
 
 [[package]]
 name = "schist-camera-sync"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "block2",
@@ -7043,7 +7043,7 @@ dependencies = [
 
 [[package]]
 name = "schist-cloud"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -7076,7 +7076,7 @@ dependencies = [
 
 [[package]]
 name = "schist-cloud-transfer"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "flate2",
@@ -7090,7 +7090,7 @@ dependencies = [
 
 [[package]]
 name = "schist-codec-affinity"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "crc32fast",
  "image",
@@ -7114,7 +7114,7 @@ dependencies = [
 
 [[package]]
 name = "schist-codec-idml"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -7133,7 +7133,7 @@ dependencies = [
 
 [[package]]
 name = "schist-codec-indd"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -7146,7 +7146,7 @@ dependencies = [
 
 [[package]]
 name = "schist-codec-psd"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "byteorder",
@@ -7168,7 +7168,7 @@ dependencies = [
 
 [[package]]
 name = "schist-codec-raw"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "image",
  "jxl-oxide",
@@ -7183,7 +7183,7 @@ dependencies = [
 
 [[package]]
 name = "schist-codecs-common"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "core-foundation 0.10.0",
@@ -7224,14 +7224,14 @@ dependencies = [
 
 [[package]]
 name = "schist-color"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "schist-colormgmt"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "log",
@@ -7243,7 +7243,7 @@ dependencies = [
 
 [[package]]
 name = "schist-commands-core"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "schist-animation",
@@ -7256,7 +7256,7 @@ dependencies = [
 
 [[package]]
 name = "schist-compositor"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "rayon",
@@ -7272,7 +7272,7 @@ dependencies = [
 
 [[package]]
 name = "schist-compositor-gpu"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "futures",
  "image",
@@ -7308,7 +7308,7 @@ dependencies = [
 
 [[package]]
 name = "schist-core"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "getrandom 0.3.4",
@@ -7328,7 +7328,7 @@ dependencies = [
 
 [[package]]
 name = "schist-document"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "image",
@@ -7350,7 +7350,7 @@ dependencies = [
 
 [[package]]
 name = "schist-editor"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "block2",
@@ -7431,7 +7431,7 @@ dependencies = [
 
 [[package]]
 name = "schist-filters-core"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "roxmltree",
@@ -7446,14 +7446,14 @@ dependencies = [
 
 [[package]]
 name = "schist-fx"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "rayon",
 ]
 
 [[package]]
 name = "schist-gallery"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -7470,7 +7470,7 @@ dependencies = [
 
 [[package]]
 name = "schist-gallery-ui"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "gpui",
  "schist-gallery",
@@ -7480,7 +7480,7 @@ dependencies = [
 
 [[package]]
 name = "schist-i18n"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "log",
@@ -7491,7 +7491,7 @@ dependencies = [
 
 [[package]]
 name = "schist-layer-fx"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "schist-color",
  "schist-core",
@@ -7501,7 +7501,7 @@ dependencies = [
 
 [[package]]
 name = "schist-layout"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "hypher",
  "log",
@@ -7520,7 +7520,7 @@ dependencies = [
 
 [[package]]
 name = "schist-library"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -7539,7 +7539,7 @@ dependencies = [
 
 [[package]]
 name = "schist-map-view"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "gpui",
  "image",
@@ -7555,7 +7555,7 @@ dependencies = [
 
 [[package]]
 name = "schist-mcp"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -7591,7 +7591,7 @@ dependencies = [
 
 [[package]]
 name = "schist-model3d"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gltf",
@@ -7607,7 +7607,7 @@ dependencies = [
 
 [[package]]
 name = "schist-neural"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "block2",
@@ -7634,11 +7634,11 @@ dependencies = [
 
 [[package]]
 name = "schist-photo-merge"
-version = "0.15.0"
+version = "1.0.0"
 
 [[package]]
 name = "schist-pixel-ops"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "schist-color",
  "schist-core",
@@ -7646,7 +7646,7 @@ dependencies = [
 
 [[package]]
 name = "schist-plugin-api"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "parking_lot",
@@ -7665,7 +7665,7 @@ dependencies = [
 
 [[package]]
 name = "schist-plugin-host-8bf"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "libloading",
  "log",
@@ -7677,7 +7677,7 @@ dependencies = [
 
 [[package]]
 name = "schist-plugin-host-wasm"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "log",
@@ -7691,7 +7691,7 @@ dependencies = [
 
 [[package]]
 name = "schist-plugin-sdk"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -7699,7 +7699,7 @@ dependencies = [
 
 [[package]]
 name = "schist-preview"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "image",
@@ -7715,11 +7715,11 @@ dependencies = [
 
 [[package]]
 name = "schist-psd-descriptor"
-version = "0.15.0"
+version = "1.0.0"
 
 [[package]]
 name = "schist-quicklook"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "block2",
@@ -7733,7 +7733,7 @@ dependencies = [
 
 [[package]]
 name = "schist-separation"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "flate2",
  "log",
@@ -7749,7 +7749,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tethered"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "block2",
  "gphoto2",
@@ -7768,7 +7768,7 @@ dependencies = [
 
 [[package]]
 name = "schist-text-engine"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "encoding_rs",
  "fontdb 0.24.0",
@@ -7791,7 +7791,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tools-basic"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "schist-color",
  "schist-compositor",
@@ -7802,7 +7802,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tools-doc"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "schist-color",
  "schist-core",
@@ -7813,7 +7813,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tools-paint"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "rustc-hash 2.1.3",
  "schist-color",
@@ -7827,7 +7827,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tools-retouch"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "rayon",
@@ -7842,7 +7842,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tools-select"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "schist-color",
@@ -7855,7 +7855,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tools-transform"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "schist-color",
@@ -7868,7 +7868,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tools-type"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "log",
  "schist-codec-psd",
@@ -7883,7 +7883,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tools-vector"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "schist-color",
  "schist-core",
@@ -7895,7 +7895,7 @@ dependencies = [
 
 [[package]]
 name = "schist-tools-warp"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "rayon",
  "schist-color",
@@ -7907,7 +7907,7 @@ dependencies = [
 
 [[package]]
 name = "schist-ui"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "futures",
  "gpui",
@@ -7925,7 +7925,7 @@ dependencies = [
 
 [[package]]
 name = "schist-vector"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "schist-core",
  "schist-fx",
@@ -7933,7 +7933,7 @@ dependencies = [
 
 [[package]]
 name = "schist-video"
-version = "0.15.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "gpui",
