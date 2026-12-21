@@ -158,7 +158,13 @@ cloud.menu.clear_bucket = Clear bucket
 cloud.menu.delete_bucket = Delete bucket…
 
 # The dialogs: titles, field labels, notes, buttons
-cloud.dialog.sign_in_title = Sign into Schist Cloud
+cloud.dialog.sign_in_title = Sign in to Schist Cloud
+cloud.welcome.headline = Your photos, wherever you edit
+cloud.welcome.backup = Back up photos and videos from your phone.
+cloud.welcome.search = Find a shot by person, place, or date.
+cloud.welcome.edit = Start an edit on one device and finish it on another.
+cloud.welcome.custom = Connect my own cloud
+cloud.welcome.domain_hint = Enter the domain of your Schist Cloud provider.
 cloud.dialog.domain = Domain
 cloud.dialog.continue_in_browser = Continue in browser
 cloud.dialog.storage_title = Not enough cloud storage
@@ -424,3 +430,19 @@ cloud.people.hidden = Hidden people
 cloud.people.hide = Hide photos with this face
 cloud.people.show = Show photos with this face
 cloud.people.restore = Return to unnamed faces
+
+# Page layout documents
+cloud.design.upload = Upload IDML copy…
+cloud.design.title = Upload an IDML copy
+cloud.design.note = This saves a separate copy in Schist Cloud. Later edits stay in this document until you upload another copy.
+cloud.design.uploaded = Uploaded {name} to Schist Cloud.
+cloud.design.opened = Opened {name} from Schist Cloud. Save as IDML to keep a local copy.
+cloud.design.link = External artwork requires relinking
+
+cloud.share.copy = Copy guest gallery link
+cloud.share.stop = Stop sharing gallery
+cloud.share.copied = Link copied. Anyone with the link can view this gallery and future additions.
+cloud.share.revoked = Guest access stopped. The old gallery link no longer works.
+cloud.share.invalid = The cloud returned an invalid gallery link.
+cloud.share.offline = Connect to your cloud to share a gallery.
+cloud.share.working = Updating gallery access…

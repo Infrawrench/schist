@@ -8,8 +8,8 @@ integration still has composition and interchange fidelity gaps to close.
 
 ## The one-line version
 
-The layout engine, IDML open/save and main authoring UI work. Design Mode ships
-dark behind `design-mode` while Phase 3 integration and output fidelity are completed.
+The layout engine, IDML open/save and main authoring UI work. Design Mode is
+enabled by default. Phase 3 integration and output fidelity work continue.
 
 ## Status
 

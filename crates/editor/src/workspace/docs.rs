@@ -180,6 +180,9 @@ impl Workspace {
     }
 
     pub(super) fn open_in_tab(&mut self, mut doc: Document, replace_pristine: bool) {
+        // Keep the layout parked, including any unsaved work, when an
+        // image is created or opened from the Design editor.
+        self.mode = crate::design::WorkspaceMode::Photo;
         self.cloud.show = false;
         // A document arriving is what ends the gallery: whether it came
         // from File ▸ New, a gallery double-click or a crash recovery,
@@ -465,11 +468,15 @@ impl Workspace {
         // The last tab closing empties the editor; the gallery is home,
         // and it comes back exactly as it was left — search, selection,
         // filters and all live for the session on the library.
-        #[cfg(not(target_arch = "wasm32"))]
-        if self.doc.is_none() && self.background_tabs.is_empty() && !self.library.open {
-            self.toggle_gallery(cx);
-        }
+        self.return_home_if_empty(cx);
         cx.notify();
+    }
+
+    pub(super) fn return_home_if_empty(&mut self, _cx: &mut Context<Self>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.design_mode() && self.tab_count() == 0 && !self.gallery_open() {
+            self.toggle_gallery(_cx);
+        }
     }
 
     /// Open `path` without blocking the window: the read and decode run
@@ -538,7 +545,7 @@ impl Workspace {
                 match result {
                     Ok(LoadedAsset::Layout(document, skipped)) => ws.request_design_transition(
                         crate::design::lifecycle::Transition::Open {
-                            path,
+                            path: Some(path),
                             document,
                             skipped,
                         },
@@ -557,9 +564,9 @@ impl Workspace {
     /// Install a layout document and switch to Design Mode.
     pub(super) fn finish_layout_load(
         &mut self,
-        path: PathBuf,
+        path: Option<PathBuf>,
         mut document: schist_layout::LayoutDocument,
-        skipped: Vec<String>,
+        mut skipped: Vec<String>,
         cx: &mut Context<Self>,
     ) {
         // Resolve normal links once, before history starts. Save As to a
@@ -570,16 +577,24 @@ impl Workspace {
                 .iter_mut()
                 .flat_map(|p| p.objects.iter_mut().map(|o| &mut o.object)),
         ) {
-            if let schist_layout::LayoutObject::GraphicFrame {
-                link,
-                embedded: false,
-                ..
-            } = &mut object.object
+            if let schist_layout::LayoutObject::GraphicFrame { link, embedded, .. } =
+                &mut object.object
             {
-                if let Some(resolved) =
-                    crate::design::graphics::resolve_path(&link.path, Some(&path))
-                {
-                    link.path = resolved.to_string_lossy().into_owned();
+                if (path.is_some() && *embedded) || document.assets.contains_key(&link.path) {
+                    continue;
+                }
+                if let Some(local) = path.as_deref() {
+                    if let Some(resolved) =
+                        crate::design::graphics::resolve_path(&link.path, Some(local))
+                    {
+                        link.path = resolved.to_string_lossy().into_owned();
+                    }
+                } else if !link.path.is_empty() {
+                    // A remote file cannot grant access to a local path, even
+                    // an absolute path or a file URL. Keep embedded art above.
+                    link.path.clear();
+                    link.present = false;
+                    skipped.push(t("cloud.design.link").into());
                 }
             }
         }
@@ -588,7 +603,7 @@ impl Workspace {
         // creation date is created now, and output dates show this session
         // until an output stamps its own.
         let now = crate::design::now();
-        document.file_path = Some(path.to_string_lossy().into_owned());
+        document.file_path = path.as_ref().map(|p| p.to_string_lossy().into_owned());
         document.dates.created = document.dates.created.or(Some(now));
         document.dates.output = Some(now);
         self.design.document = document;
@@ -608,20 +623,16 @@ impl Workspace {
         self.design.anchor = None;
         self.design.needs_refit = true;
         self.refit_design = true;
-        self.design_path = Some(path);
-        // What the reader could not read is said, rather than left for
-        // the user to notice as a missing frame.
-        let shown = crate::ui::shown_path(
-            self.design_path
-                .as_deref()
-                .unwrap_or(std::path::Path::new("")),
-        );
-        // What the reader could not read is said in the status line, not
-        // only logged: a user who opens a document and finds a frame
-        // missing deserves to be told rather than left to notice.
+        self.design_path = path;
+        let shown = self
+            .design_path
+            .as_deref()
+            .map(crate::ui::shown_path)
+            .unwrap_or_else(|| self.design.document.name.clone());
         self.status = match skipped.len() {
-            0 => tf!("design.imported", name = shown).to_string(),
-            count => tf!("design.imported_with_warnings", name = shown, count = count).to_string(),
+            0 if self.design_path.is_none() => tf!("cloud.design.opened", name = shown),
+            0 => tf!("design.imported", name = shown),
+            count => tf!("design.imported_with_warnings", name = shown, count = count),
         }
         .into();
         if !skipped.is_empty() {

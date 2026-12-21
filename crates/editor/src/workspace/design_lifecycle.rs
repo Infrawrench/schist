@@ -36,11 +36,15 @@ impl Workspace {
                 self.design_path = None;
                 self.refit_design = true;
                 match transition {
-                    Transition::New => {
+                    Transition::New(page) => {
+                        self.design.document = schist_layout::LayoutDocument::new(vec![page]);
+                        self.design.lifecycle =
+                            crate::design::lifecycle::Lifecycle::new(&self.design.document);
                         self.set_mode(crate::design::WorkspaceMode::Design, cx);
                     }
                     Transition::Close => {
                         self.set_mode(crate::design::WorkspaceMode::Photo, cx);
+                        self.return_home_if_empty(cx);
                     }
                     Transition::Quit => self.request_quit(cx),
                     Transition::Open { .. } => unreachable!(),

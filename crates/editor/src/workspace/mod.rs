@@ -294,6 +294,7 @@ pub struct Workspace {
     /// than inside it. It is only read in Design mode, so a half-finished
     /// page layout feature cannot disturb a working image editor.
     pub design: crate::design::DesignState,
+    design_rasters: std::rc::Rc<std::cell::RefCell<crate::design::paint::TextCache>>,
     pub(crate) action_library: recorded_actions::ActionLibrary,
     pub(crate) action_recorder: recorded_actions::Recorder,
     /// The other open documents, in tab order with a gap at `active_tab`
@@ -660,12 +661,14 @@ impl Workspace {
         if !self.design.ready() {
             return job;
         }
-        let Some(plan) = self.design.plan() else {
+        let Some((plan, pan)) = self.design.cached_plan(true) else {
             // A document mid-edit can be briefly inconsistent, and a blank
             // pasteboard is a better answer than a panic during a paint.
             return job;
         };
-        let mut frame = crate::design::paint::PasteboardFrame::new(plan, bounds);
+        let mut frame = crate::design::paint::PasteboardFrame::new(plan, bounds, pan);
+        frame.show_guides = self.design.show_guides;
+        frame.rasters = self.design_rasters.clone();
         frame.graphics = self.design.graphics.clone();
         frame.selected = self.design_selection_rects();
         frame.wraps = self.design_wrap_rects();
@@ -859,9 +862,8 @@ impl Workspace {
         if mode == crate::design::WorkspaceMode::Design && !crate::design::available() {
             return false;
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if mode == crate::design::WorkspaceMode::Design && self.gallery_open() {
-            self.toggle_gallery(cx);
+            self.gallery_back_to_editor(cx);
         }
         if self.mode == mode {
             return true;
@@ -1760,6 +1762,7 @@ impl Workspace {
             refit_design: true,
             design_path: None,
             design: crate::design::DesignState::new(),
+            design_rasters: Default::default(),
             action_library: recorded_actions::ActionLibrary::default(),
             action_recorder: recorded_actions::Recorder::default(),
             background_tabs: Vec::new(),
@@ -2374,6 +2377,24 @@ mod tests {
         assert_eq!(document.name, "renamed.zip");
         assert_eq!(document.pages.len(), 1);
         assert!(skipped.is_empty());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn opening_an_indd_from_the_gallery_decodes_editable_pages() {
+        let mut registry = PluginRegistry::new();
+        schist_codecs_common::CommonCodecsPlugin.register(&mut registry);
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/indd/proof/proof.indd");
+        let layouts = registry.shared_layout_codecs();
+        assert!(super::layout_for_extension(&layouts, &path).is_some());
+        let super::LoadedAsset::Layout(document, _) =
+            super::decode_asset(&registry.shared_codecs(), &layouts, &path).unwrap()
+        else {
+            panic!("expected a layout");
+        };
+        assert_eq!(document.name, "proof.indd");
+        assert!(!document.pages.is_empty());
     }
 
     #[cfg(not(target_arch = "wasm32"))]

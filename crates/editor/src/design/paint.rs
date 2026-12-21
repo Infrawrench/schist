@@ -51,14 +51,36 @@ const HIDDEN_WASH: u32 = 0x4D4D4D;
 /// A hairline.
 const HAIRLINE: f32 = 1.0;
 
+/// The document plan moves under a fixed canvas. Interaction overlays are
+/// already in current viewport coordinates and use a zero offset.
+#[derive(Clone, Copy)]
+struct Canvas {
+    viewport: Bounds<Pixels>,
+    pan: Point,
+}
+impl Canvas {
+    fn pixel_clip(&self) -> schist_core::IntRect {
+        let r = clip_to(self);
+        schist_core::IntRect::new(
+            r.x.floor() as i32,
+            r.y.floor() as i32,
+            r.right().ceil() as i32,
+            r.bottom().ceil() as i32,
+        )
+    }
+}
+
 /// Everything the pasteboard needs to draw itself, gathered before
 /// painting so the draw closure does not have to borrow the workspace.
 pub struct PasteboardFrame {
-    pub plan: Pasteboard,
+    pub plan: Arc<Pasteboard>,
     pub graphics: Arc<super::graphics::Graphics>,
     /// The canvas bounds. The plan covers the whole pasteboard and
     /// everything in it is clipped to this.
-    pub bounds: Bounds<Pixels>,
+    bounds: Canvas,
+    content: Canvas,
+    pub(crate) show_guides: bool,
+    pub(crate) rasters: std::rc::Rc<std::cell::RefCell<TextCache>>,
     /// Selected objects' rectangles, in pasteboard points, paired with
     /// the page they are on.
     pub selected: Vec<(usize, Rect)>,
@@ -83,11 +105,17 @@ pub struct PasteboardFrame {
 
 impl PasteboardFrame {
     /// Build a frame for a plan.
-    pub fn new(plan: Pasteboard, bounds: Bounds<Pixels>) -> PasteboardFrame {
+    pub fn new(plan: Arc<Pasteboard>, viewport: Bounds<Pixels>, pan: Point) -> PasteboardFrame {
         PasteboardFrame {
             plan,
             graphics: Default::default(),
-            bounds,
+            bounds: Canvas {
+                viewport,
+                pan: Point::ZERO,
+            },
+            content: Canvas { viewport, pan },
+            show_guides: true,
+            rasters: Default::default(),
             selected: Vec::new(),
             wraps: Vec::new(),
             show_marks: true,
@@ -111,19 +139,25 @@ pub fn paint_pasteboard(frame: &PasteboardFrame, window: &mut Window) {
     // The surface behind everything, which is the canvas itself.
     fill_rect(window, &frame.visible(), frame.bounds, PASTEBOARD);
 
+    let bounds = frame.content;
+    let visible = clip_to(&bounds);
+    frame.rasters.borrow_mut().begin(&frame.plan, window);
     for plan in &frame.plan.pages {
         // All paper precedes all artwork: the next sheet must not erase
         // objects extending across its gutter.
-        fill_rect(window, &plan.page.media, frame.bounds, PAPER);
+        fill_rect(window, &plan.page.media, bounds, PAPER);
     }
     for (rect, image) in &frame.previews {
+        if !visible.intersects(*rect) {
+            continue;
+        }
         let target = Bounds::new(
-            gpoint(&frame.bounds, rect.origin()),
+            gpoint(&bounds, rect.origin()),
             gpui::size(px(rect.width), px(rect.height)),
         );
         let _ = window.paint_image(target, Corners::default(), image.clone(), 0, false);
     }
-    for object in frame.plan.objects() {
+    for (index, object) in frame.plan.objects().enumerate() {
         // Previewing output, the pages already show the items: only frame
         // edges, ports, notes and the story being typed are drawn over them.
         let typed = |story: &schist_layout::StoryId| {
@@ -136,17 +170,22 @@ pub fn paint_pasteboard(frame: &PasteboardFrame, window: &mut Window) {
                 _ => true,
             };
         if drawn {
-            paint_object(window, frame, object);
+            paint_object(window, frame, index, object);
         }
     }
     for plan in &frame.plan.pages {
         if plan.page.hidden {
-            fill_rect(window, &plan.page.trim, frame.bounds, HIDDEN_WASH);
+            fill_rect(window, &plan.page.trim, bounds, HIDDEN_WASH);
         }
         paint_selection(window, frame, plan);
         paint_anchors(window, frame, plan);
+        if !visible.intersects(plan.page.bleed.inset(schist_layout::Insets::uniform(-1.0))) {
+            continue;
+        }
         for guide in &plan.guides {
-            paint_guide(window, frame.bounds, *guide, plan.page.bleed);
+            if frame.show_guides || guide.kind() != GuideKind::Ruler {
+                paint_guide(window, bounds, *guide, plan.page.bleed);
+            }
         }
     }
     if let Some(path) = &frame.drawing {
@@ -173,12 +212,15 @@ pub fn paint_pasteboard(frame: &PasteboardFrame, window: &mut Window) {
     }
     if frame.show_marks {
         for plan in &frame.plan.pages {
-            paint_marks(window, frame.bounds, &plan.page.trim);
+            if visible.intersects(plan.page.trim.inset(schist_layout::Insets::uniform(-9.0))) {
+                paint_marks(window, bounds, &plan.page.trim);
+            }
         }
     }
 }
 
-fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) {
+fn paint_object(window: &mut Window, frame: &PasteboardFrame, index: usize, object: &Display) {
+    let bounds = frame.content;
     match object {
         Display::Frame {
             rect,
@@ -193,7 +235,7 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
             // and the frame is too small for a label to be reliable.
             affine_outline(
                 window,
-                frame.bounds,
+                bounds,
                 *rect,
                 *transform,
                 colour,
@@ -204,7 +246,7 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
             rect, transform, ..
         } => {
             // An empty frame is still clickable, so it is still drawn.
-            affine_outline(window, frame.bounds, *rect, *transform, FRAME, true);
+            affine_outline(window, bounds, *rect, *transform, FRAME, true);
         }
         Display::Text {
             generated,
@@ -225,11 +267,19 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
                     .as_ref()
                     .map_or(source.saturating_sub(*start), |p| p.visual(source))
             };
-            let origin = super::text::line_origin(spec, *rect);
+            let caret = typing.filter(|t| {
+                *start <= t.at
+                    && t.at <= *end
+                    && super::text::caret_line(&frame.plan, *t) == Some((*object, *start))
+            });
+            if caret.is_none() && !line_visible(spec, *rect, *transform, clip_to(&bounds)) {
+                return;
+            }
             if let Some(typing) = typing {
                 let from = typing.anchor.min(typing.at).max(*start);
                 let to = typing.anchor.max(typing.at).min(*end);
                 if from < to {
+                    let origin = super::text::line_origin(spec, *rect);
                     for rect in schist_text_engine::selection_rects(spec, visual(from)..visual(to))
                     {
                         affine_fill(
@@ -240,17 +290,29 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
                                 rect.width() as f32,
                                 rect.height() as f32,
                             ),
-                            frame.bounds,
+                            bounds,
                             *transform,
                             0xB8D2EE,
                         );
                     }
                 }
             }
-            paint_text(window, frame.bounds, *rect, spec, *transform, gradients);
-            if let Some(typing) = typing.filter(|t| {
-                !*generated && super::text::caret_line(&frame.plan, *t) == Some((*object, *start))
-            }) {
+            if *transform == Affine::IDENTITY && gradients.is_empty() {
+                if let Some(line) = frame.rasters.borrow_mut().line(index, spec, *rect) {
+                    let target = Bounds::new(
+                        gpoint(&bounds, line.rect.origin()),
+                        gpui::size(px(line.rect.width), px(line.rect.height)),
+                    );
+                    if !target.intersect(&bounds.viewport).is_empty() {
+                        let _ =
+                            window.paint_image(target, Corners::default(), line.image, 0, false);
+                    }
+                }
+            } else {
+                paint_text(window, bounds, *rect, spec, *transform, gradients);
+            }
+            if let Some(typing) = caret {
+                let origin = super::text::line_origin(spec, *rect);
                 let caret = schist_text_engine::caret_at(spec, visual(typing.at)).unwrap_or(
                     schist_text_engine::Caret {
                         x: 0.0,
@@ -261,9 +323,9 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
                 );
                 let mut line = PathBuilder::stroke(px(1.0));
                 let a = Point::new(origin.x + caret.x, origin.y + caret.top);
-                line.move_to(gpoint(&frame.bounds, affine::point(*transform, a)));
+                line.move_to(gpoint(&bounds, affine::point(*transform, a)));
                 line.line_to(gpoint(
-                    &frame.bounds,
+                    &bounds,
                     affine::point(
                         *transform,
                         Point::new(
@@ -289,26 +351,20 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
                 (inlet, *linked_in, FRAME),
                 (outlet, *linked_out, if *overset { MISSING } else { FRAME }),
             ] {
-                fill_rect(window, rect, frame.bounds, PAPER);
-                outline(window, frame.bounds, *rect, colour, false);
+                fill_rect(window, rect, bounds, PAPER);
+                outline(window, bounds, *rect, colour, false);
                 if linked {
                     fill_rect(
                         window,
                         &rect.inset(schist_layout::Insets::uniform(2.0)),
-                        frame.bounds,
+                        bounds,
                         colour,
                     );
                 }
             }
             if *overset {
-                let _ = paint_label_at(
-                    window,
-                    frame.bounds,
-                    outlet.origin(),
-                    "+",
-                    outlet.height,
-                    MISSING,
-                );
+                let _ =
+                    paint_label_at(window, bounds, outlet.origin(), "+", outlet.height, MISSING);
             }
         }
         Display::Shape {
@@ -326,7 +382,7 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
             if let Some(shadow) = shadow {
                 paint_shadow(
                     window,
-                    frame.bounds,
+                    bounds,
                     path,
                     fill.is_some() || gradient.is_some(),
                     stroke.map(|(_, width)| width),
@@ -342,7 +398,7 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
                 && stroke_gradient.is_none()
             {
                 // GPUI strokes with InDesign's defaults: butt, mitre, 4.
-                paint_shape(window, frame.bounds, path, fill, *stroke);
+                paint_shape(window, bounds, path, fill, *stroke);
             } else if let (Some((color, width)), Some(inverse)) = (stroke, transform.invert()) {
                 // A gradient stroke is laid pixel by pixel over its outline.
                 let stroke_fill = Fill {
@@ -392,32 +448,26 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
                     if aligned {
                         paint_aligned(
                             window,
-                            frame.bounds,
+                            bounds,
                             path,
                             fill,
                             (Fill::default(), &outline(*width), &outline(*width * 2.0)),
                             stroke_options.alignment == StrokeAlignment::Inside,
                         );
                     } else {
-                        paint_shape(window, frame.bounds, path, fill, None);
+                        paint_shape(window, bounds, path, fill, None);
                     }
                     if let Some(gap) = gap {
-                        paint_shape(
-                            window,
-                            frame.bounds,
-                            &back(pattern.band),
-                            Fill::solid(*gap),
-                            None,
-                        );
+                        paint_shape(window, bounds, &back(pattern.band), Fill::solid(*gap), None);
                     }
-                    paint_shape(window, frame.bounds, &back(pattern.ink), stroke_fill, None);
+                    paint_shape(window, bounds, &back(pattern.ink), stroke_fill, None);
                     return;
                 }
                 match stroke_options.alignment {
                     StrokeAlignment::Inside | StrokeAlignment::Outside if closed => {
                         paint_aligned(
                             window,
-                            frame.bounds,
+                            bounds,
                             path,
                             fill,
                             (stroke_fill, &outline(*width), &outline(*width * 2.0)),
@@ -425,12 +475,12 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
                         );
                     }
                     _ => {
-                        paint_shape(window, frame.bounds, path, fill, None);
-                        paint_shape(window, frame.bounds, &outline(*width), stroke_fill, None);
+                        paint_shape(window, bounds, path, fill, None);
+                        paint_shape(window, bounds, &outline(*width), stroke_fill, None);
                     }
                 }
             } else {
-                paint_shape(window, frame.bounds, path, fill, None);
+                paint_shape(window, bounds, path, fill, None);
             }
         }
         Display::Graphic {
@@ -469,7 +519,7 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
                     {
                         paint_warped_image(
                             window,
-                            frame.bounds,
+                            bounds,
                             &graphic.pixels,
                             &mapping,
                             *transform,
@@ -479,16 +529,19 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
                         return;
                     }
                     let target = Bounds::new(
-                        gpoint(&frame.bounds, mapped.origin()),
+                        gpoint(&bounds, mapped.origin()),
                         gpui::size(px(mapped.width), px(mapped.height)),
                     );
                     let mask = Bounds::new(
-                        gpoint(&frame.bounds, clip.origin()),
+                        gpoint(&bounds, clip.origin()),
                         gpui::size(px(clip.width), px(clip.height)),
                     );
+                    if mask.intersect(&bounds.viewport).is_empty() {
+                        return;
+                    }
                     window.with_content_mask(
                         Some(gpui::ContentMask {
-                            bounds: mask.intersect(&frame.bounds),
+                            bounds: mask.intersect(&bounds.viewport),
                         }),
                         |window| {
                             let _ = window.paint_image(
@@ -514,18 +567,18 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
             } else {
                 FRAME
             };
-            affine_outline(window, frame.bounds, *rect, *transform, colour, false);
+            affine_outline(window, bounds, *rect, *transform, colour, false);
             // The label goes in the corner when there is room. A frame
             // narrower than a word simply has none, which is right: a
             // clipped filename is worse than none.
             if rect.width > 24.0 && rect.height > 10.0 {
-                let _ = paint_label(window, frame.bounds, *rect, label, colour);
+                let _ = paint_label(window, bounds, *rect, label, colour);
             }
         }
         Display::Note { at, text, .. } => {
             let _ = paint_label_at(
                 window,
-                frame.bounds,
+                bounds,
                 Point::new(at.x + 4.0, at.y),
                 text,
                 8.0,
@@ -535,6 +588,112 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
     }
 }
 
+/// Keep ordinary lines in the GPUI atlas across frames. A display index
+/// identifies the same line only for the lifetime of this immutable plan.
+#[derive(Default)]
+pub(crate) struct TextCache {
+    plan: std::sync::Weak<Pasteboard>,
+    lines: std::collections::HashMap<usize, CachedLine>,
+    pixels: usize,
+}
+#[derive(Clone)]
+struct CachedLine {
+    rect: Rect,
+    image: Arc<gpui::RenderImage>,
+    used: bool,
+}
+impl TextCache {
+    const MAX_PIXELS: usize = 8 * 1024 * 1024;
+
+    pub(crate) fn clear(&mut self, window: &mut Window) {
+        for (_, line) in self.lines.drain() {
+            let _ = window.drop_image(line.image);
+        }
+        self.pixels = 0;
+        self.plan = Default::default();
+    }
+
+    fn begin(&mut self, plan: &Arc<Pasteboard>, window: &mut Window) {
+        let key = Arc::downgrade(plan);
+        if !key.ptr_eq(&self.plan) {
+            self.clear(window);
+            self.plan = key;
+        }
+        // Under pressure keep the previous frame's working set. Never
+        // release a sprite while the current frame is still using it.
+        let prune = self.pixels > Self::MAX_PIXELS;
+        self.lines.retain(|_, line| {
+            if prune && !line.used {
+                self.pixels -= line.rect.width as usize * line.rect.height as usize;
+                let _ = window.drop_image(line.image.clone());
+                return false;
+            }
+            line.used = false;
+            true
+        });
+    }
+
+    fn line(&mut self, index: usize, spec: &TextSpec, rect: Rect) -> Option<CachedLine> {
+        if let Some(line) = self.lines.get_mut(&index) {
+            line.used = true;
+            return Some(line.clone());
+        }
+        if spec.text.is_empty() {
+            return None;
+        }
+        let raster = rasterize(spec)?;
+        let (w, h) = (raster.bounds.width(), raster.bounds.height());
+        if w <= 0 || h <= 0 || raster.coverage.len() < w as usize * h as usize {
+            return None;
+        }
+        let at = super::text::line_origin(spec, rect);
+        let [r, g, b] = channels(TEXT);
+        let pixels = image::RgbaImage::from_raw(w as u32, h as u32, raster.rgba([r, g, b, 255]))?;
+        let line = CachedLine {
+            rect: Rect::new(
+                at.x + raster.bounds.left as f32,
+                at.y + raster.bounds.top as f32,
+                w as f32,
+                h as f32,
+            ),
+            image: super::graphics::render_image(pixels),
+            used: true,
+        };
+        self.pixels += w as usize * h as usize;
+        self.lines.insert(index, line.clone());
+        Some(line)
+    }
+}
+
+/// Include overhangs and shifted runs. Path text can wander arbitrarily
+/// far outside its line box, so leave clipping to the raster for those.
+fn line_visible(spec: &TextSpec, rect: Rect, transform: Affine, visible: Rect) -> bool {
+    if spec.path.is_some() {
+        return true;
+    }
+    let pad = spec.runs.iter().fold(2.0 * spec.size, |pad, run| {
+        let stroke = run
+            .stroke
+            .map_or(0.0, schist_text_engine::TextStroke::extent);
+        let decoration = [&run.underline_style, &run.strike_style]
+            .into_iter()
+            .flatten()
+            .map(|style| style.offset.unwrap_or_default().abs() + style.weight.unwrap_or_default())
+            .fold(0.0, f32::max);
+        pad.max(
+            2.0 * run.size.unwrap_or(spec.size)
+                + run.baseline_shift.unwrap_or_default().abs()
+                + stroke
+                + decoration,
+        )
+    });
+    affine::bounds(
+        transform,
+        rect.inset(schist_layout::Insets::uniform(-pad.max(2.0))),
+    )
+    .intersects(visible)
+}
+
 /// Draw one composed line with the shared text engine.
 ///
 /// The size comes from the plan, already in pasteboard points, so the
@@ -542,7 +701,7 @@ fn paint_object(window: &mut Window, frame: &PasteboardFrame, object: &Display) 
 /// different size from the output is worse than no preview.
 fn paint_text(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     rect: Rect,
     spec: &TextSpec,
     transform: Affine,
@@ -582,7 +741,7 @@ fn paint_text(
 /// `TextRaster::rgba` composites them.
 fn paint_gradient_text(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     rect: Rect,
     spec: &TextSpec,
     transform: Affine,
@@ -701,7 +860,7 @@ fn paint_gradient_text(
 /// over the fill.
 fn paint_aligned(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     shape: &schist_layout::ShapePath,
     fill: Fill<'_>,
     (stroke, narrow, wide): (
@@ -714,12 +873,7 @@ fn paint_aligned(
     let path = shape.flatten(0.25);
     let narrow = narrow.flatten(0.25);
     let wide = wide.flatten(0.25);
-    let clip = schist_core::IntRect::new(
-        0,
-        0,
-        f32::from(bounds.size.width).ceil() as i32,
-        f32::from(bounds.size.height).ceil() as i32,
-    );
+    let clip = bounds.pixel_clip();
     let rect = path.bounds().union(&wide.bounds()).intersect(&clip);
     if rect.width() <= 0
         || rect.height() <= 0
@@ -784,7 +938,7 @@ fn paint_aligned(
 /// blurred and laid in its colour, as output casts it.
 fn paint_shadow(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     shape: &schist_layout::ShapePath,
     filled: bool,
     stroke: Option<f32>,
@@ -798,12 +952,7 @@ fn paint_shadow(
         .map(|width| schist_vector::stroke_path(&path, StrokeOptions::default().style(width)));
     let reach = (3.0 * shadow.sigma).ceil() as i32 + 1;
     let area = outline.as_ref().map_or(path.bounds(), |o| o.bounds());
-    let clip = schist_core::IntRect::new(
-        0,
-        0,
-        f32::from(bounds.size.width).ceil() as i32,
-        f32::from(bounds.size.height).ceil() as i32,
-    );
+    let clip = bounds.pixel_clip();
     let rect = schist_core::IntRect::new(
         area.left - reach,
         area.top - reach,
@@ -895,19 +1044,14 @@ impl Fill<'_> {
 
 fn paint_shape(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     shape: &schist_layout::ShapePath,
     fill: Fill<'_>,
     stroke: Option<([f32; 4], f32)>,
 ) {
     if fill.color.is_some() || fill.gradient.is_some() {
         let path = shape.flatten(0.25);
-        let clip = schist_core::IntRect::new(
-            0,
-            0,
-            f32::from(bounds.size.width).ceil() as i32,
-            f32::from(bounds.size.height).ceil() as i32,
-        );
+        let clip = bounds.pixel_clip();
         let rect = path.bounds().intersect(&clip);
         if rect.width() > 0
             && rect.height() > 0
@@ -991,13 +1135,7 @@ fn paint_shape(
     }
 }
 
-fn paint_label(
-    window: &mut Window,
-    bounds: Bounds<Pixels>,
-    rect: Rect,
-    text: &str,
-    colour: u32,
-) -> bool {
+fn paint_label(window: &mut Window, bounds: Canvas, rect: Rect, text: &str, colour: u32) -> bool {
     let size = (rect.height * 0.4).min(9.0);
     paint_label_at(
         window,
@@ -1011,7 +1149,7 @@ fn paint_label(
 
 fn paint_label_at(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     at: Point,
     text: &str,
     size: Pt,
@@ -1068,7 +1206,7 @@ fn paint_anchors(window: &mut Window, frame: &PasteboardFrame, plan: &PagePlan) 
     }
 }
 
-fn paint_handles(window: &mut Window, bounds: Bounds<Pixels>, path: &schist_layout::ShapePath) {
+fn paint_handles(window: &mut Window, bounds: Canvas, path: &schist_layout::ShapePath) {
     for sub in &path.subpaths {
         for (i, anchor) in sub.points.iter().enumerate() {
             let handles = sub.handles_at(i);
@@ -1105,7 +1243,7 @@ fn paint_handles(window: &mut Window, bounds: Bounds<Pixels>, path: &schist_layo
 /// Half the width of a drawn anchor, in pixels.
 const ANCHOR_HALF: f32 = 3.0;
 
-fn paint_guide(window: &mut Window, bounds: Bounds<Pixels>, guide: Guide, extent: Rect) {
+fn paint_guide(window: &mut Window, bounds: Canvas, guide: Guide, extent: Rect) {
     // Page-local guides span this page, including its bleed.
     let at = guide.position();
     let colour = match guide.kind() {
@@ -1139,7 +1277,7 @@ fn paint_guide(window: &mut Window, bounds: Bounds<Pixels>, guide: Guide, extent
 ///
 /// They stop short of the corner so the pair does not join into an L,
 /// which is what a crop mark is: two separate lines, not a corner.
-fn paint_marks(window: &mut Window, bounds: Bounds<Pixels>, trim: &Rect) {
+fn paint_marks(window: &mut Window, bounds: Canvas, trim: &Rect) {
     let gap = 2.0;
     let length = 6.0;
     for (corner, dx, dy) in [
@@ -1170,7 +1308,7 @@ fn paint_marks(window: &mut Window, bounds: Bounds<Pixels>, trim: &Rect) {
 }
 
 /// Fill a rectangle in pasteboard points, clipped to the canvas.
-fn fill_rect(window: &mut Window, rect: &Rect, bounds: Bounds<Pixels>, colour: u32) {
+fn fill_rect(window: &mut Window, rect: &Rect, bounds: Canvas, colour: u32) {
     if rect.width <= 0.0 || rect.height <= 0.0 {
         return;
     }
@@ -1196,12 +1334,12 @@ fn fill_rect(window: &mut Window, rect: &Rect, bounds: Bounds<Pixels>, colour: u
 /// A dashed outline is a long edge broken into pieces, because a stroke
 /// path cannot be dashed with gaps in the geometry and gpui's dash array
 /// is a stroke option this fork does not expose on a closed path.
-fn outline(window: &mut Window, bounds: Bounds<Pixels>, rect: Rect, colour: u32, dashed: bool) {
+fn outline(window: &mut Window, bounds: Canvas, rect: Rect, colour: u32, dashed: bool) {
     affine_outline(window, bounds, rect, Affine::IDENTITY, colour, dashed);
 }
 fn affine_outline(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     rect: Rect,
     transform: Affine,
     colour: u32,
@@ -1247,7 +1385,7 @@ fn affine_outline(
 const DASH: Pt = 3.0;
 const GAP: Pt = 2.0;
 
-fn dash_line(window: &mut Window, bounds: Bounds<Pixels>, from: Point, to: Point, colour: u32) {
+fn dash_line(window: &mut Window, bounds: Canvas, from: Point, to: Point, colour: u32) {
     let length = (to.x - from.x).hypot(to.y - from.y);
     let along = |distance: f32| {
         Point::new(
@@ -1286,12 +1424,12 @@ fn along(origin: Point, horizontal: bool, distance: Pt) -> Point {
 /// text is hundreds of thousands of coverage bytes, and a path each would
 /// make scrolling stall. The atlas has no padding, so a single image also
 /// cannot bleed at a fractional zoom the way a quad per tile did.
-fn blit(window: &mut Window, bounds: Bounds<Pixels>, raster: &TextRaster, at: Point, colour: u32) {
+fn blit(window: &mut Window, bounds: Canvas, raster: &TextRaster, at: Point, colour: u32) {
     blit_transformed(window, bounds, raster, at, colour, Affine::IDENTITY);
 }
 fn blit_transformed(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     raster: &TextRaster,
     at: Point,
     colour: u32,
@@ -1314,7 +1452,7 @@ fn blit_transformed(
 /// by `transform`.
 fn paint_rgba(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     image: image::RgbaImage,
     at: Point,
     transform: Affine,
@@ -1333,7 +1471,7 @@ fn paint_rgba(
         gpoint(&bounds, at),
         gpui::size(px(width as f32), px(height as f32)),
     );
-    if target.intersect(&bounds).is_empty() {
+    if target.intersect(&bounds.viewport).is_empty() {
         return;
     }
     let _ = window.paint_image(
@@ -1349,7 +1487,7 @@ fn paint_rgba(
 /// only the visible destination. The shared sampler preserves straight alpha.
 fn paint_warped_image(
     window: &mut Window,
-    bounds: Bounds<Pixels>,
+    bounds: Canvas,
     image: &image::RgbaImage,
     mapping: &schist_layout::graphics::ImageMapping,
     transform: Affine,
@@ -1411,13 +1549,7 @@ fn paint_warped_image(
     let _ = window.paint_image(target, Corners::default(), image, 0, false);
 }
 
-fn affine_fill(
-    window: &mut Window,
-    rect: Rect,
-    bounds: Bounds<Pixels>,
-    transform: Affine,
-    color: u32,
-) {
+fn affine_fill(window: &mut Window, rect: Rect, bounds: Canvas, transform: Affine, color: u32) {
     let points = affine::corners(rect).map(|p| affine::point(transform, p));
     let mut path = PathBuilder::fill();
     path.move_to(gpoint(&bounds, points[0]));
@@ -1440,25 +1572,25 @@ fn channels(colour: u32) -> [u8; 3] {
 }
 
 /// A page-space point in window pixels.
-fn gpoint(bounds: &Bounds<Pixels>, point: Point) -> GpuiPoint<Pixels> {
+fn gpoint(bounds: &Canvas, point: Point) -> GpuiPoint<Pixels> {
     GpuiPoint {
-        x: bounds.origin.x + px(point.x),
-        y: bounds.origin.y + px(point.y),
+        x: bounds.viewport.origin.x + px(point.x + bounds.pan.x),
+        y: bounds.viewport.origin.y + px(point.y + bounds.pan.y),
     }
 }
 
 /// The canvas bounds as a page-space rectangle.
-fn clip_to(bounds: &Bounds<Pixels>) -> Rect {
+fn clip_to(bounds: &Canvas) -> Rect {
     Rect::new(
-        0.0,
-        0.0,
-        f32::from(bounds.size.width),
-        f32::from(bounds.size.height),
+        -bounds.pan.x,
+        -bounds.pan.y,
+        f32::from(bounds.viewport.size.width),
+        f32::from(bounds.viewport.size.height),
     )
 }
 
 /// The part of `rect` inside the canvas, or `None` if it is all outside.
-fn clip(rect: &Rect, bounds: Bounds<Pixels>) -> Option<Rect> {
+fn clip(rect: &Rect, bounds: Canvas) -> Option<Rect> {
     let visible = rect.intersection(clip_to(&bounds));
     (!visible.is_empty()).then_some(visible)
 }
@@ -1477,11 +1609,14 @@ mod tests {
     use super::*;
     use schist_layout::pasteboard::{pasteboard, PasteboardView};
 
-    fn canvas() -> Bounds<Pixels> {
-        Bounds::new(
-            GpuiPoint::new(px(0.0), px(0.0)),
-            gpui::size(px(800.0), px(600.0)),
-        )
+    fn canvas() -> Canvas {
+        Canvas {
+            pan: Point::ZERO,
+            viewport: Bounds::new(
+                GpuiPoint::new(px(0.0), px(0.0)),
+                gpui::size(px(800.0), px(600.0)),
+            ),
+        }
     }
 
     #[test]
@@ -1498,6 +1633,48 @@ mod tests {
         let paper: u32 = channels(PAPER).iter().map(|c| *c as u32).sum();
         let board: u32 = channels(PASTEBOARD).iter().map(|c| *c as u32).sum();
         assert!(paper > board, "paper is lighter than the board");
+    }
+
+    #[test]
+    fn fractional_pan_moves_the_plan_and_keeps_the_clip_at_the_viewport() {
+        let mut surface = canvas();
+        surface.viewport.origin = GpuiPoint::new(px(80.), px(20.));
+        surface.pan = Point::new(25.25, -800.5);
+        let visible = clip_to(&surface);
+        assert_eq!(gpoint(&surface, visible.origin()), surface.viewport.origin);
+        let clip = surface.pixel_clip();
+        assert_eq!(
+            (clip.left, clip.top, clip.right, clip.bottom),
+            (-26, 800, 775, 1401)
+        );
+        let spec = TextSpec::default();
+        let line = Rect::new(20., 35., 240., 14.);
+        assert!(!line_visible(&spec, line, Affine::IDENTITY, visible));
+        assert!(line_visible(
+            &spec,
+            line,
+            Affine::translate(0., 800.),
+            visible
+        ));
+        assert_eq!(
+            gpoint(&surface, Point::new(20., 835.)),
+            GpuiPoint::new(px(125.25), px(54.5))
+        );
+    }
+
+    #[test]
+    fn repeated_paints_reuse_the_same_text_sprite() {
+        let mut cache = TextCache::default();
+        let spec = TextSpec {
+            text: "Scroll".into(),
+            ..Default::default()
+        };
+        let rect = Rect::new(10., 20., 200., 40.);
+        let first = cache.line(0, &spec, rect).unwrap();
+        let count = cache.pixels;
+        let second = cache.line(0, &spec, rect).unwrap();
+        assert!(Arc::ptr_eq(&first.image, &second.image));
+        assert_eq!(cache.pixels, count);
     }
 
     #[test]
@@ -1524,7 +1701,7 @@ mod tests {
         for x in [0.0, 30.0, 300.0] {
             for y in [0.0, 70.0, 200.0] {
                 let mut bounds = canvas();
-                bounds.origin = GpuiPoint::new(px(x), px(y));
+                bounds.viewport.origin = GpuiPoint::new(px(x), px(y));
                 for rect in [
                     Rect::new(-5.0, 10.0, 30.0, 20.0),
                     Rect::new(790.0, 590.0, 40.0, 40.0),

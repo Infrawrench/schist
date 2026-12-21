@@ -1324,7 +1324,9 @@ fn cloud_cell(
         .thumbnails
         .get(&asset.id)
         .map(|(_, image)| image.clone());
-    let failed = asset.thumbnail_url.is_none() || ws.cloud.thumbnail_failed.contains(&asset.id);
+    let layout = chrome::layout_tile(std::path::Path::new(&asset.name), cell, thumb.as_ref());
+    let failed = layout.is_none()
+        && (asset.thumbnail_url.is_none() || ws.cloud.thumbnail_failed.contains(&asset.id));
     let ghost_thumb = thumb.clone();
     let is_selected = selected.iter().any(|id| id == &asset.id);
     let is_lead = selected.last() == Some(&asset.id);
@@ -1354,11 +1356,12 @@ fn cloud_cell(
         SharedString::from(format!("cloud-cell-{}", asset.id)),
         cell,
         is_selected,
-        thumb,
+        if layout.is_some() { None } else { thumb },
         failed,
         asset.edited,
         asset.mime_type.starts_with("video/"),
     )
+    .children(layout)
     .child(
         gpui::canvas(
             move |bounds, _window, cx| {
@@ -1457,6 +1460,27 @@ pub(crate) fn context_menu(
                act: MenuAction,
                cx: &mut Context<Workspace>| {
         rows.push(menu_row(label, dismiss, act, cx));
+    };
+    let share_rows = |rows: &mut Vec<gpui::AnyElement>,
+                      kind: &'static str,
+                      id: &str,
+                      cx: &mut Context<Workspace>| {
+        for (label, revoke) in [
+            (t("cloud.share.copy"), false),
+            (t("cloud.share.stop"), true),
+        ] {
+            let id = id.to_owned();
+            row(
+                rows,
+                label.into(),
+                std::rc::Rc::new(move |ws, _, cx| {
+                    ws.cloud_gallery_link(kind, &id, revoke);
+                    cx.notify();
+                }),
+                cx,
+            );
+        }
+        rows.push(menu_sep());
     };
     match target {
         CloudContext::Photo(id) => {
@@ -1583,6 +1607,7 @@ pub(crate) fn context_menu(
         }
         CloudContext::Folder(id) => {
             let folder = ws.cloud.folders.iter().find(|f| f.id == id).cloned()?;
+            share_rows(&mut rows, "folder", &id, cx);
             let into_files = folder.id.clone();
             row(
                 &mut rows,
@@ -1766,6 +1791,7 @@ pub(crate) fn context_menu(
         }
         CloudContext::Bucket(id) => {
             let bucket = ws.cloud.buckets.iter().find(|b| b.id == id).cloned()?;
+            share_rows(&mut rows, "bucket", &id, cx);
             let edit = bucket.clone();
             row(
                 &mut rows,
@@ -1858,6 +1884,84 @@ pub(crate) fn context_menu(
     Some(menu_frame(position, rows, dismiss, cx))
 }
 
+/// The same offer on first launch, explicit sign-in and signed-out uploads.
+/// Only the secondary link needs a provider domain.
+fn cloud_welcome(cx: &mut Context<Workspace>) -> gpui::AnyElement {
+    let palette = ui::palette();
+    let benefit = |icon: &'static str, text: &'static str| {
+        div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .child(
+                div()
+                    .flex_none()
+                    .child(schist_ui::icon(icon, 20., palette.link)),
+            )
+            .child(div().flex_1().min_w_0().text_size(px(14.)).child(text))
+    };
+    let body = div()
+        .flex()
+        .flex_col()
+        .px_2()
+        .py_2()
+        .gap_3()
+        .child(
+            div()
+                .text_size(px(22.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .pb_1()
+                .child(t("cloud.welcome.headline")),
+        )
+        .child(benefit("photo-camera", t("cloud.welcome.backup")))
+        .child(benefit("search", t("cloud.welcome.search")))
+        .child(benefit("photo-editor", t("cloud.welcome.edit")))
+        .child(
+            ui::button(
+                t("cloud.dialog.sign_in_title"),
+                true,
+                |ws, _, cx| {
+                    ws.close_modal(cx);
+                    ws.cloud_login(schist_cloud::DEFAULT_DOMAIN.into(), cx);
+                },
+                cx,
+            )
+            .mt_2()
+            .w_full()
+            .h(px(44.))
+            .rounded_md()
+            .text_size(px(15.))
+            .font_weight(gpui::FontWeight::SEMIBOLD),
+        );
+    let actions = div()
+        .w_full()
+        .px_2()
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(
+            schist_ui::Link::new("cloud-custom-provider", t("cloud.welcome.custom"))
+                .text_size(px(12.))
+                .py_2()
+                .on_click(cx.listener(|ws, _, _, cx| {
+                    form(
+                        ws,
+                        "sign-in",
+                        vec![field("cloud-domain", t("cloud.dialog.domain"), "")],
+                        cx,
+                    );
+                    ws.focus_field("cloud-domain", "");
+                })),
+        )
+        .child(ui::button(
+            t("cloud.sync.not_now"),
+            false,
+            |ws, _, cx| ws.close_modal(cx),
+            cx,
+        ));
+    ui::modal_frame(t("menu.file.schist_cloud"), 448., body, actions).into_any_element()
+}
+
 pub(crate) fn dialog(
     ws: &mut Workspace,
     kind: &'static str,
@@ -1867,6 +1971,9 @@ pub(crate) fn dialog(
     #[cfg(not(target_arch = "wasm32"))]
     if kind == "camera-sync" {
         return super::camera_sync::form(ws, &fields, cx);
+    }
+    if kind == "cloud-welcome" {
+        return cloud_welcome(cx);
     }
     if kind == "metadata" {
         return super::cloud_gallery::metadata_dialog(ws, fields, cx);
@@ -1887,7 +1994,7 @@ pub(crate) fn dialog(
     let title = match kind {
         "people-rename" => t("cloud.dialog.people_rename_title"),
         "face-name" | "face-add" => t("cloud.dialog.face_name_title"),
-        "sign-in" => t("cloud.dialog.sign_in_title"),
+        "sign-in" => t("cloud.welcome.custom"),
         "search" => t("cloud.dialog.search_title"),
         "catalogue" => t("cloud.dialog.catalogue_title"),
         "new-folder" | "new-subfolder" => t("cloud.dialog.new_folder_title"),
@@ -1897,6 +2004,7 @@ pub(crate) fn dialog(
         "delete-folder" => t("cloud.dialog.delete_folder_title"),
         "delete-bucket" => t("cloud.dialog.delete_bucket_title"),
         "delete-asset" => t("cloud.dialog.delete_asset_title"),
+        "upload-layout" => t("cloud.design.title"),
         "upload-document" => t("cloud.dialog.upload_document_title"),
         "move-items" => t("cloud.dialog.move_items_title"),
         "upload-folder" => t("cloud.dialog.upload_folder_title"),
@@ -1904,6 +2012,9 @@ pub(crate) fn dialog(
         _ => "Schist Cloud",
     };
     let mut body = div().flex().flex_col().gap_2();
+    if kind == "sign-in" {
+        body = body.child(t("cloud.welcome.domain_hint"));
+    }
     if matches!(kind, "face-name" | "face-add") {
         if let Some(preview) = super::cloud_people::naming_preview(ws, &fields) {
             body = body.child(preview);
@@ -1991,6 +2102,9 @@ pub(crate) fn dialog(
             _ => t("cloud.dialog.delete_bucket_note"),
         }));
     }
+    if kind == "upload-layout" {
+        body = body.child(t("cloud.design.note"));
+    }
     if kind == "upload-folder" {
         body = body.child(caption(t("cloud.dialog.upload_folder_note")));
     }
@@ -2000,6 +2114,7 @@ pub(crate) fn dialog(
     if kind.ends_with("bucket") && !kind.starts_with("delete") {
         body = body.child(caption(t("cloud.dialog.bucket_rule_note")));
     }
+    let mut invalid_domain = false;
     for (key, label, committed) in fields {
         if label.is_empty() {
             continue;
@@ -2127,67 +2242,98 @@ pub(crate) fn dialog(
         } else {
             committed.clone()
         };
-        body = body.child(ui::field_row(
-            label.clone(),
-            TextInput::new(key, shown)
-                .label(label)
-                .on_change(cx.listener(crate::workspace::Workspace::field_changed))
-                .cursor(ws.field_cursor)
-                .selection(ws.field_selection())
-                .active(active)
-                .caret_on(ws.caret_on())
-                .w(px(270.0))
-                .on_focus(cx.listener(move |ws, press: &ui::TextPress, _, cx| {
-                    ws.press_field(key, committed.clone(), press);
-                    cx.notify();
-                }))
-                .on_select_to(cx.listener(move |ws, offset: &usize, _, cx| {
-                    ws.drag_field(key, *offset);
-                    cx.notify();
-                })),
-        ));
+        let domain_error = if key == "cloud-domain" {
+            let error = schist_cloud::auth::domain(&shown).err();
+            invalid_domain = error.is_some();
+            error.filter(|_| !shown.trim().is_empty())
+        } else {
+            None
+        };
+        let input = TextInput::new(key, shown)
+            .label(label.clone())
+            .on_change(cx.listener(crate::workspace::Workspace::field_changed))
+            .cursor(ws.field_cursor)
+            .selection(ws.field_selection())
+            .active(active)
+            .caret_on(ws.caret_on())
+            .on_focus(cx.listener(move |ws, press: &ui::TextPress, _, cx| {
+                ws.press_field(key, committed.clone(), press);
+                cx.notify();
+            }))
+            .on_select_to(cx.listener(move |ws, offset: &usize, _, cx| {
+                ws.drag_field(key, *offset);
+                cx.notify();
+            }));
+        if key == "cloud-domain" {
+            body = body.child(input.w_full().placeholder(label));
+            if let Some(error) = domain_error {
+                body = body.child(
+                    div()
+                        .text_color(gpui::rgb(ui::palette().warning))
+                        .child(error.to_string()),
+                );
+            }
+        } else {
+            body = body.child(ui::field_row(label, input.w(px(270.0))));
+        }
     }
     let actions = div()
         .flex()
+        .flex_wrap()
         .gap_2()
+        .children((kind == "sign-in").then(|| {
+            ui::button(
+                t("common.back"),
+                false,
+                |ws, _, cx| form(ws, "cloud-welcome", vec![], cx),
+                cx,
+            )
+        }))
         .child(ui::button(
             t("common.cancel"),
             false,
             |ws, _, cx| ws.close_modal(cx),
             cx,
         ))
-        .child(ui::button(
-            if kind == "sign-in" {
-                t("cloud.dialog.continue_in_browser")
-            } else if kind == "download" {
-                t("cloud.gallery.download")
-            } else if kind == "move-items" {
-                t("cloud.dialog.move")
-            } else if kind == "upload-folder" {
-                t("cloud.dialog.upload")
-            } else if kind.starts_with("delete-") {
-                t("common.delete")
-            } else {
-                t("common.apply")
-            },
-            true,
-            move |ws, _, cx| {
-                ws.commit_focused_field();
-                let Some(Modal::Cloud { fields, .. }) = ws.modal.clone() else {
-                    return;
-                };
-                match ws.cloud_submit(kind, fields, cx) {
-                    Ok(()) => ws.close_modal(cx),
-                    Err(e) => {
-                        ws.status = e.to_string().into();
-                        ws.cloud.message = e.to_string();
-                        cx.notify();
+        .child(
+            ui::button(
+                if kind == "sign-in" {
+                    t("cloud.dialog.continue_in_browser")
+                } else if kind == "download" {
+                    t("cloud.gallery.download")
+                } else if kind == "move-items" {
+                    t("cloud.dialog.move")
+                } else if matches!(kind, "upload-folder" | "upload-document" | "upload-layout") {
+                    t("cloud.dialog.upload")
+                } else if kind.starts_with("delete-") {
+                    t("common.delete")
+                } else {
+                    t("common.apply")
+                },
+                true,
+                move |ws, _, cx| {
+                    if invalid_domain {
+                        return;
                     }
-                }
-            },
-            cx,
-        ));
-    ui::modal_frame(title, 620.0, body, actions).into_any_element()
+                    ws.commit_focused_field();
+                    let Some(Modal::Cloud { fields, .. }) = ws.modal.clone() else {
+                        return;
+                    };
+                    match ws.cloud_submit(kind, fields, cx) {
+                        Ok(()) => ws.close_modal(cx),
+                        Err(e) => {
+                            ws.status = e.to_string().into();
+                            ws.cloud.message = e.to_string();
+                            cx.notify();
+                        }
+                    }
+                },
+                cx,
+            )
+            .disabled(invalid_domain),
+        );
+    let width = if kind == "sign-in" { 448. } else { 620. };
+    ui::modal_frame(title, width, body, actions).into_any_element()
 }
 
 /// The browser's gallery: the cloud room on its own, since the web has

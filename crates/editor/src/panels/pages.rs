@@ -7,6 +7,7 @@
 
 use gpui::{div, px, rgb, Context, IntoElement, Window};
 
+#[cfg(test)]
 use schist_layout::pasteboard::{pasteboard, Display, PasteboardView};
 use schist_layout::Page;
 
@@ -29,13 +30,12 @@ pub(super) fn pages_panel(
     if !ws.design_mode() {
         return None;
     }
-    let document = &ws.design.document;
-    if document.pages.is_empty() {
+    if ws.design.document.pages.is_empty() {
         return None;
     }
     let rows = page_rows(ws, cx);
     let current = ws.design.current_page();
-    let count = document.pages.len();
+    let count = ws.design.document.pages.len();
     let label = schist_i18n::tf!("design.page_count", count = count);
     let setup = page_setup(ws, cx);
     Some(
@@ -288,10 +288,41 @@ fn page_setup(ws: &Workspace, cx: &mut Context<Workspace>) -> gpui::AnyElement {
         .into_any_element()
 }
 
+/// The Pages panel is rebuilt on every canvas notification. Even geometry
+/// alone can visit every layer for each page, so retain the small outlines.
+pub(crate) struct PageFrames {
+    document: schist_layout::LayoutDocument,
+    fonts: usize,
+    frames: Vec<Vec<schist_layout::Rect>>,
+}
+
+impl PageFrames {
+    fn get<'a>(
+        slot: &'a mut Option<Self>,
+        document: &schist_layout::LayoutDocument,
+    ) -> &'a [Vec<schist_layout::Rect>] {
+        let fonts = schist_text_engine::font_revision();
+        if slot
+            .as_ref()
+            .is_none_or(|e| e.fonts != fonts || e.document != *document)
+        {
+            *slot = Some(Self {
+                document: document.clone(),
+                fonts,
+                frames: (0..document.pages.len())
+                    .map(|i| page_frames(document, i))
+                    .collect(),
+            });
+        }
+        &slot.as_ref().unwrap().frames
+    }
+}
+
 /// One row per page, with its number and a thumbnail.
-fn page_rows(ws: &Workspace, cx: &mut Context<Workspace>) -> Vec<gpui::AnyElement> {
+fn page_rows(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Vec<gpui::AnyElement> {
     let document = &ws.design.document;
     let current = ws.design.current_page();
+    let outlines = PageFrames::get(&mut ws.design.page_frames, document);
     document
         .pages
         .iter()
@@ -299,7 +330,7 @@ fn page_rows(ws: &Workspace, cx: &mut Context<Workspace>) -> Vec<gpui::AnyElemen
         .map(|(index, page)| {
             let number = document.page_number(index);
             let selected = index == current;
-            let plan = page_plan(ws, index);
+            let frames = outlines[index].clone();
             let height = thumbnail_height(document.pages.get(index), THUMB_WIDTH);
             let mut row = div()
                 .id(("page-row", index))
@@ -308,7 +339,7 @@ fn page_rows(ws: &Workspace, cx: &mut Context<Workspace>) -> Vec<gpui::AnyElemen
                 .gap_2()
                 .p_1()
                 .rounded_sm()
-                .child(thumbnail(plan, THUMB_WIDTH, height));
+                .child(thumbnail(frames, THUMB_WIDTH, height));
             if selected {
                 row = row.bg(rgb(palette().selection_bg));
             }
@@ -450,15 +481,19 @@ impl Workspace {
     }
 }
 
-/// The plan for one page alone, at thumbnail scale.
-fn page_plan(ws: &Workspace, index: usize) -> Option<schist_layout::pasteboard::Pasteboard> {
-    let page = ws.design.document.pages.get(index)?;
-    let view = PasteboardView {
-        scale: THUMB_WIDTH / page.width.max(1.0),
-        page: Some(index),
-        ..PasteboardView::default()
-    };
-    pasteboard(&ws.design.document, &view)
+/// Thumbnails only need page-local outlines. Use the same visible artwork
+/// (including inherited and crossover items) without flowing any stories.
+fn page_frames(doc: &schist_layout::LayoutDocument, index: usize) -> Vec<schist_layout::Rect> {
+    let page = &doc.pages[index];
+    let scale = THUMB_WIDTH / page.width.max(1.0);
+    doc.page_artwork(index, page.bleed_rect())
+        .into_iter()
+        .filter(|o| o.page == index || !doc.pages.get(o.page).is_some_and(|p| p.hidden))
+        .map(|o| {
+            let r = schist_layout::affine::bounds(o.content_transform(), o.bounds);
+            schist_layout::Rect::new(r.x * scale, r.y * scale, r.width * scale, r.height * scale)
+        })
+        .collect()
 }
 
 /// A thumbnail's height, which follows the page's aspect ratio.
@@ -477,13 +512,7 @@ fn thumbnail_height(page: Option<&Page>, fallback: f32) -> f32 {
 ///
 /// A paper rectangle with page-local frame bounds. The thumbnail represents
 /// artwork schematically instead of rasterizing its text or graphics.
-fn thumbnail(
-    plan: Option<schist_layout::pasteboard::Pasteboard>,
-    width: f32,
-    height: f32,
-) -> impl IntoElement {
-    let plan = plan.and_then(|p| p.pages.into_iter().next());
-    let frames = plan.as_ref().map(thumbnail_frames).unwrap_or_default();
+fn thumbnail(frames: Vec<schist_layout::Rect>, width: f32, height: f32) -> impl IntoElement {
     // Parent and page-owned frames use the same schematic outline.
     div()
         .relative()
@@ -506,6 +535,7 @@ fn thumbnail(
         }))
 }
 
+#[cfg(test)]
 fn thumbnail_frames(page: &schist_layout::pasteboard::PagePlan) -> Vec<schist_layout::Rect> {
     page.objects
         .iter()
@@ -556,6 +586,13 @@ mod tests {
             .unwrap();
         }
         for page in 0..doc.pages.len() {
+            let frames = page_frames(&doc, page);
+            assert_eq!(frames.len(), 1);
+            let scale = THUMB_WIDTH / doc.pages[page].width;
+            assert_eq!(
+                frames[0],
+                schist_layout::Rect::new(16.0 * scale, 32.0 * scale, 128.0 * scale, 64.0 * scale)
+            );
             for scale in [0.125, 0.5, 1.0, 2.0] {
                 for origin in [
                     schist_layout::Point::ZERO,

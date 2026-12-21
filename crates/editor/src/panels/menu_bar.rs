@@ -54,6 +54,10 @@ pub(crate) fn app_item_available_in_design(item: AppItem) -> bool {
             | AppItem::DesignTextVariables
             | AppItem::PasteboardSpread
             | AppItem::PasteboardSinglePage
+            | AppItem::CloudSignIn
+            | AppItem::CloudSignOut
+            | AppItem::CloudBrowse
+            | AppItem::CloudUpload
             | AppItem::OpenGallery
             | AppItem::Workspaces
             | AppItem::WorkspaceSave
@@ -112,13 +116,7 @@ pub(crate) fn run_app_item(
         AppItem::CloudUpload => {
             ws.cloud_upload_document(cx);
         }
-        AppItem::New => {
-            if ws.design_mode() {
-                ws.request_design_transition(crate::design::lifecycle::Transition::New, cx)
-            } else {
-                ws.open_new_file_picker(cx)
-            }
-        }
+        AppItem::New => ws.open_new_file_picker(cx),
         AppItem::Open => crate::keymap::open_file_dialog(ws, window, cx),
         AppItem::Close => ws.request_close_tab(ws.active_tab(), cx),
         AppItem::Save => ws.save_current(window, cx),

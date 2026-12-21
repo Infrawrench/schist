@@ -2,9 +2,18 @@
 
 # Schist
 
-A layered image editor and photo manager written in Rust on [GPUI].
-Paint, retouch, develop camera RAW files, work with layered documents, and
-organize a photo library in the same app. Tools, filters, formats and menu
+Schist is an open source gallery for photos and page layouts. Browse
+folders in place, develop camera RAW files, and retouch photos with layers
+and masks. Build multi-page documents in [Design](docs/design-mode.md),
+import supported InDesign files, and save layouts as IDML.
+
+In Schist Cloud, right-click a folder or bucket and choose **Copy guest
+gallery link**. Anyone with the link can view filenames and previews,
+including future additions. Folder links exclude subfolders. Bucket links
+follow membership and smart rules. Choose **Stop sharing gallery** to
+revoke access. Local folders stay on your device.
+
+Schist is written in Rust on [GPUI]. Tools, filters, formats and menu
 commands share a plugin registry with the headless editor and automation APIs.
 
 Schist runs on Linux, macOS and Windows, with iOS, Android and browser builds.
@@ -159,10 +168,9 @@ overlay the canvas and the gallery's viewers (see
 **Design Mode.** Create page layouts, type into linked text frames, place
 graphics and edit shapes. Schist can open and save IDML documents and
 import a subset of INDD files. It supports spreads, parent pages, guides,
-spot inks and overprint. [Design Mode](docs/design-mode.md) is opt-in
-while we test file interchange and the interface. Enable the
-`design-mode` [feature flag](docs/feature-flags.md) and choose
-**View → Workspaces → Design**.
+spot inks and overprint. Choose **New File → Design** to start a layout,
+or double-click an INDD or IDML file in the gallery to open it directly in
+[Design Mode](docs/design-mode.md). Save changes to imported INDD files as IDML.
 
 **Photo library.** Double-click a photo in the [gallery](docs/gallery.md)
 to open [Photo Development](docs/workspaces.md#photo-development) with

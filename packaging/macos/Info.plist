@@ -181,6 +181,20 @@
     <key>UTImportedTypeDeclarations</key>
     <array>
         <dict>
+            <key>UTTypeIdentifier</key><string>com.adobe.indesign-document</string>
+            <key>UTTypeDescription</key><string>InDesign Document</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>indd</string></array></dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>com.adobe.indesign-idml-package</string>
+            <key>UTTypeDescription</key><string>InDesign Markup Language</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict><key>public.filename-extension</key><array><string>idml</string></array></dict>
+        </dict>
+        <dict>
             <key>UTTypeIdentifier</key><string>org.openraster.ora</string>
             <key>UTTypeDescription</key><string>OpenRaster Image</string>
             <key>UTTypeConformsTo</key><array><string>public.image</string><string>public.zip-archive</string></array>
@@ -286,6 +300,18 @@
     <key>CFBundleURLSchemes</key><array><string>schist</string></array></dict></array>
     <key>CFBundleDocumentTypes</key>
     <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>InDesign Document</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key><array><string>com.adobe.indesign-document</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>InDesign Markup Language</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key><array><string>com.adobe.indesign-idml-package</string></array>
+        </dict>
         <dict>
             <key>CFBundleTypeName</key><string>Photoshop Document</string>
             <key>CFBundleTypeRole</key><string>Editor</string>

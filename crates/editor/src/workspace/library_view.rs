@@ -9,17 +9,17 @@
 //! local half: watched folders, the photo search, the local buckets.
 
 use super::gallery_chrome::{
-    self as chrome, cell_frame, empty_note, gallery_button, grid_column, grid_frame, group_chips,
-    lead_probe, pal, search_field, section_header, sidebar_caption, sidebar_column, DragGhost,
-    GroupBy, PressExt as _, TrayInfo,
+    self as chrome, cell_frame, empty_note, grid_column, grid_frame, group_chips, lead_probe, pal,
+    search_field, section_header, sidebar_caption, sidebar_column, DragGhost, GroupBy,
+    PressExt as _, TrayInfo,
 };
 use super::*;
 use gpui::prelude::FluentBuilder as _;
 use gpui::{img, AppContext as _, StatefulInteractiveElement as _, StyledImage as _};
 use schist_i18n::{t, tf, tn};
 use schist_ui::{
-    menu_separator, Badge, Button, ButtonColors, Chip, Divider, Link, ListItem, MenuItem,
-    ProgressBar, TextInput,
+    menu_separator, Badge, Button, ButtonColors, Chip, Link, ListItem, MenuItem, ProgressBar,
+    TextInput,
 };
 
 impl Workspace {
@@ -55,7 +55,7 @@ impl Workspace {
                 div().into_any_element()
             }
         } else if self.library.folders.is_empty() && self.cloud.account.is_none() {
-            gallery_empty_state(cx).into_any_element()
+            gallery_empty_state(window, cx).into_any_element()
         } else {
             // The grid and the space between its sections share the window
             // blur. Give maps and large previews a neutral, solid surround.
@@ -424,115 +424,239 @@ pub(super) fn search_box(ws: &mut Workspace, cx: &mut Context<Workspace>) -> imp
     )
 }
 
-/// Nothing watched yet, which for most people is the first launch:
-/// welcome them, and offer all four ways in — the two that fill the
-/// gallery, and the two that open the editor — since a fresh Schist
-/// has no other screen to say hello from.
-fn gallery_empty_state(cx: &mut Context<Workspace>) -> impl IntoElement {
-    let caption = |text: &'static str| {
-        div()
-            .text_size(px(12.0))
-            .text_color(gpui::rgb(pal().text_dim))
-            .child(text)
-    };
-    // One column of a readable measure, centred on the screen, with
-    // everything inside it set flush left: centred ragged prose reads
-    // as a poster, and this is a page.
-    let column = div()
+/// The local gallery's welcome screen stays available after the one-time
+/// Cloud offer is dismissed. The four local actions work without an account.
+fn gallery_empty_state(window: &Window, cx: &mut Context<Workspace>) -> impl IntoElement {
+    let narrow = f32::from(window.viewport_size().width) < 640.;
+    let cloud = crate::feature_enabled("schist-cloud");
+    // Render the 2x artwork once. Reuse the same image across
+    // gallery visits and while resizing the window.
+    static ART: std::sync::OnceLock<Option<Arc<RenderImage>>> = std::sync::OnceLock::new();
+    let artwork = ART.get_or_init(|| {
+        let svg = gpui::Image::from_bytes(
+            gpui::ImageFormat::Svg,
+            schist_app_platform::assets::WELCOME.to_vec(),
+        );
+        // GPUI decodes SVG bytes as RGBA, while the gallery draws BGRA.
+        let pixels = svg.to_image_data(cx.svg_renderer()).ok()?;
+        let size = pixels.size(0);
+        super::library::rgba_to_render_image(
+            size.width.into(),
+            size.height.into(),
+            pixels.as_bytes(0)?.to_vec(),
+        )
+    });
+    let banner = div()
+        .relative()
         .flex()
         .flex_col()
-        .items_start()
-        .w(px(520.0))
-        // A phone is narrower than the column; let it shrink to fit,
-        // with a margin so the text does not touch the edge.
-        .max_w(gpui::relative(1.0))
-        .px_3()
-        .gap_2()
-        .child(
+        .justify_center()
+        .overflow_hidden()
+        .rounded(px(16.))
+        .bg(gpui::rgb(0x191c3c))
+        .min_h(px(if cloud { 232. } else { 156. }))
+        .children(artwork.as_ref().map(|image| {
             div()
-                .text_size(px(22.0))
-                .text_color(gpui::rgb(pal().text))
-                .child(t("library.welcome.title")),
-        )
-        .child(div().h(px(12.0)))
-        .children(crate::feature_enabled("schist-cloud").then(|| {
-            crate::ui::button(
-                t("menu.cloud.sign_in"),
-                false,
-                |ws, _, cx| ws.cloud_sign_in(cx),
-                cx,
-            )
-        }))
-        .child(caption(if cfg!(target_os = "ios") {
-            t("library.welcome.intro_ios")
-        } else {
-            t("library.welcome.intro")
+                .absolute()
+                .inset_0()
+                .when(narrow, |layer| layer.opacity(0.35))
+                .child(
+                    img(image.clone())
+                        .size_full()
+                        .rounded(px(16.))
+                        .object_fit(gpui::ObjectFit::Cover),
+                )
         }))
         .child(
             div()
+                .relative()
                 .flex()
-                .flex_row()
+                .flex_col()
+                .items_start()
                 .gap_2()
-                .child(gallery_button(
+                .p(px(if narrow { 22. } else { 32. }))
+                .when(!narrow, |column| column.max_w(gpui::relative(0.52)))
+                .child(
+                    div()
+                        .text_size(px(if narrow { 26. } else { 32. }))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .text_color(gpui::rgb(0xffffff))
+                        .child(t("library.welcome.title")),
+                )
+                .when(cloud, |column| {
+                    column
+                        .child(
+                            div()
+                                .text_color(gpui::rgb(0xe1e4fc))
+                                .text_size(px(15.))
+                                .child(t("library.welcome.cloud")),
+                        )
+                        .child(
+                            Button::bare("welcome-cloud")
+                                .colors(ButtonColors {
+                                    bg: Some(0xffffff),
+                                    hover: 0xe4eaff,
+                                    text: 0x191c3c,
+                                    border: None,
+                                })
+                                .mt_3()
+                                .min_h(px(42.))
+                                .h_auto()
+                                .max_w_full()
+                                .rounded(px(9.))
+                                .px_4()
+                                .py_2()
+                                .gap_2()
+                                .text_size(px(14.))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .child(schist_ui::icon("cloud", 19., 0x191c3c))
+                                .child(
+                                    div()
+                                        .text_color(gpui::rgb(0x191c3c))
+                                        .child(t("cloud.dialog.sign_in_title")),
+                                )
+                                .on_click(cx.listener(|ws, _, _, cx| ws.cloud_sign_in(cx))),
+                        )
+                }),
+        );
+
+    let action = |icon: &'static str,
+                  title: &'static str,
+                  detail: &'static str,
+                  color: u32,
+                  run: fn(&mut Workspace, &mut Window, &mut Context<Workspace>)| {
+        Button::bare(icon)
+            .colors(ButtonColors {
+                bg: Some(if schist_ui::is_light() {
+                    0xf8f8fa
+                } else {
+                    0x222226
+                }),
+                hover: pal().sidebar_selected,
+                text: pal().text,
+                border: Some(pal().cell_edge),
+            })
+            .flex_1()
+            .min_w_0()
+            .min_h(px(76.))
+            .h_auto()
+            .rounded(px(12.))
+            .p_4()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .justify_center()
+                    .size(px(40.))
+                    .rounded(px(10.))
+                    .bg(gpui::rgba((color << 8) | 0x20))
+                    .child(schist_ui::icon(icon, 22., color)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_size(px(15.))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child(title),
+                    )
+                    .child(div().text_color(gpui::rgb(pal().text_dim)).child(detail)),
+            )
+            .child(schist_ui::icon("chevron-right", 14., pal().text_dim))
+            .on_click(cx.listener(move |ws, _, window, cx| run(ws, window, cx)))
+    };
+    let colors = if schist_ui::is_light() {
+        [0x245eb0, 0xa04b12, 0x13705c, 0x7541ad]
+    } else {
+        [0x88bcff, 0xffb47e, 0x72d9bf, 0xc3a4ff]
+    };
+    let row = || div().flex().gap_3().when(narrow, |row| row.flex_col());
+    let column = div()
+        .w_full()
+        .max_w(px(760.))
+        .flex()
+        .flex_none()
+        .flex_col()
+        .gap_3()
+        .child(banner)
+        .child(
+            row()
+                .mt_2()
+                .child(action(
+                    "folder",
                     t("library.strip.add_folder"),
-                    true,
+                    t("library.welcome.folder"),
+                    colors[0],
                     |ws, window, cx| ws.gallery_add_folder(window, cx),
-                    cx,
                 ))
-                .child(gallery_button(
+                .child(action(
+                    "photo-camera",
                     if cfg!(target_os = "ios") {
                         t("menu.file.import_from_photos")
                     } else {
                         t("menu.file.import_from_camera")
                     },
-                    false,
-                    |ws, _w, cx| ws.gallery_import_camera(cx),
-                    cx,
+                    if cfg!(target_os = "ios") {
+                        t("library.welcome.photos")
+                    } else {
+                        t("library.welcome.camera")
+                    },
+                    colors[1],
+                    |ws, _, cx| ws.gallery_import_camera(cx),
                 )),
         )
-        .child(div().h(px(4.0)))
         .child(
-            // A hairline between the two ways in, the width of the
-            // column rather than the whole window.
-            Divider::horizontal().color(pal().cell_edge).my_2(),
-        )
-        .child(caption(t("library.welcome.or_open")))
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .gap_2()
-                .child(gallery_button(
+            row()
+                .child(action(
+                    "photo-viewer",
                     t("common.open_ellipsis"),
-                    false,
+                    t("library.welcome.open"),
+                    colors[2],
                     crate::keymap::open_file_dialog,
-                    cx,
                 ))
-                .child(gallery_button(
+                .child(action(
+                    "photo-new",
                     t("library.strip.new_file"),
-                    false,
-                    |ws, _w, cx| ws.open_new_file_picker(cx),
-                    cx,
+                    t("library.welcome.new"),
+                    colors[3],
+                    |ws, _, cx| ws.open_new_file_picker(cx),
                 )),
         )
-        .child(div().h(px(8.0)))
-        .child(caption(
-            if cfg!(any(target_os = "macos", target_os = "ios")) {
-                t("library.welcome.shortcut_mac")
-            } else {
-                t("library.welcome.shortcut")
-            },
-        ));
+        .when(!crate::ui::touch(), |column| {
+            column.child(
+                div()
+                    .mt_3()
+                    .text_center()
+                    .text_size(px(12.))
+                    .text_color(gpui::rgb(pal().text_dim))
+                    .child(if cfg!(target_os = "macos") {
+                        t("library.welcome.shortcut_mac")
+                    } else {
+                        t("library.welcome.shortcut")
+                    }),
+            )
+        });
+    // Growing spacers collapse to zero when the window is short, keeping
+    // the top of the banner reachable while the rest scrolls.
     div()
-        // Its own id scope: the buttons here share labels (and so
-        // element ids) with the top strip's.
         .id("gallery-empty-state")
         .flex()
         .flex_col()
-        .flex_grow()
+        .flex_1()
+        .min_h_0()
+        .overflow_y_scroll()
         .items_center()
-        .justify_center()
+        .p_4()
+        .child(div().flex_grow())
         .child(column)
+        .child(div().flex_grow())
 }
 
 impl Workspace {
@@ -604,7 +728,7 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
         let label = if signed_in {
             t("cloud.sidebar.on_device")
         } else {
-            t("library.sidebar.all_photos")
+            t("common.filetype.all_files")
         };
         let selected = !cloud && ws.library.bucket_filter.is_none();
         let local = sidebar_row(
@@ -646,33 +770,27 @@ fn sidebar(ws: &mut Workspace, cx: &mut Context<Workspace>) -> impl IntoElement 
         .bg(ws.backdrop.tint(pal().chrome_bg))
         .child(sidebar_caption(t("library.sidebar.view")))
         .children(
-            Some(())
-                .map(|()| {
-                    [
-                        (false, t("common.photos")),
-                        (true, t("library.sidebar.world_map")),
-                    ]
-                    .into_iter()
-                    .map(|(map, label)| {
-                        ListItem::new(label)
-                            .h(px(26.0))
-                            .px_2()
-                            .selected(!similar && ws.library.map_view == map)
-                            .text_color(gpui::rgb(pal().text))
-                            .when(!similar && ws.library.map_view == map, |d| {
-                                d.bg(gpui::rgb(pal().sidebar_selected))
-                            })
-                            .on_click(cx.listener(move |ws, _, _, cx| {
-                                ws.close_similar_review();
-                                ws.cloud.gallery.close();
-                                ws.library.map_view = map;
-                                cx.notify();
-                            }))
-                            .child(label)
-                    })
-                })
-                .into_iter()
-                .flatten(),
+            [
+                (false, t("common.filetype.all_files")),
+                (true, t("library.sidebar.world_map")),
+            ]
+            .into_iter()
+            .map(|(map, label)| {
+                let active = !similar && ws.library.map_view == map;
+                ListItem::new(label)
+                    .h(px(26.0))
+                    .px_2()
+                    .selected(active)
+                    .text_color(gpui::rgb(pal().text))
+                    .when(active, |d| d.bg(gpui::rgb(pal().sidebar_selected)))
+                    .on_click(cx.listener(move |ws, _, _, cx| {
+                        ws.close_similar_review();
+                        ws.cloud.gallery.close();
+                        ws.library.map_view = map;
+                        cx.notify();
+                    }))
+                    .child(label)
+            }),
         )
         .children((!cloud || ws.cloud_review_available()).then(|| {
             ListItem::new("similar-review-open")
@@ -1713,7 +1831,8 @@ fn cell_element(
 ) -> impl IntoElement {
     use super::library::{GalleryContext, GalleryDrag};
     let thumb = ws.library.thumb(&entry);
-    let failed = ws.library.thumb_failed(&entry.path);
+    let layout = chrome::layout_tile(&entry.path, cell, thumb.as_ref());
+    let failed = layout.is_none() && ws.library.thumb_failed(&entry.path);
     // The drag ghost shows the square being carried, so it wants the
     // same picture the cell shows.
     let ghost_thumb = thumb.clone();
@@ -1736,11 +1855,12 @@ fn cell_element(
         SharedString::from(format!("cell-{}", entry.path.display())),
         cell,
         is_selected,
-        thumb,
+        if layout.is_some() { None } else { thumb },
         failed,
         entry.edited,
         schist_gallery::is_video(&entry.path),
     )
+    .children(layout)
     .children(super::library_culling::badge(
         ws.library.culling_of(&entry.path),
     ))
@@ -3063,23 +3183,14 @@ fn gallery_context_menu(
             }
         }
         GalleryContext::LocalFolder(root) => {
-            if crate::feature_enabled("schist-cloud") && ws.cloud.account.is_some() {
+            if crate::feature_enabled("schist-cloud") {
                 let upload = root.clone();
                 row(
                     t("library.menu.upload_to_cloud").into(),
                     &mut rows,
                     cx,
                     std::rc::Rc::new(move |ws, _w, cx| {
-                        ws.open_modal(
-                            Modal::Cloud {
-                                kind: "upload-folder",
-                                fields: vec![
-                                    ("cloud-folder", t("common.folder").into(), String::new()),
-                                    ("cloud-path", "".into(), upload.display().to_string()),
-                                ],
-                            },
-                            cx,
-                        );
+                        ws.cloud_upload_folder(upload.clone(), cx);
                     }),
                 );
                 sep(&mut rows);

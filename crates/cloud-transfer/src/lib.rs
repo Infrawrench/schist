@@ -1149,6 +1149,8 @@ pub fn mime(path: &std::path::Path) -> &'static str {
         "avif" => "image/avif",
         "exr" => "image/x-exr",
         "psd" | "psb" => "image/vnd.adobe.photoshop",
+        "indd" => "application/x-indesign",
+        "idml" => "application/vnd.adobe.indesign-idml-package",
         _ => "application/octet-stream",
     }
 }
@@ -1156,6 +1158,15 @@ pub fn mime(path: &std::path::Path) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn layout_uploads_keep_their_content_type() {
+        assert_eq!(mime("proof.INDD".as_ref()), "application/x-indesign");
+        assert_eq!(
+            mime("copy.idml".as_ref()),
+            "application/vnd.adobe.indesign-idml-package"
+        );
+    }
+
     #[test]
     fn duplicate_sources_only_send_one_new_copy_per_digest() {
         let mut entries: Vec<_> = ["old", "new", "new", "previous_batch"]

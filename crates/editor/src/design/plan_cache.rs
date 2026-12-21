@@ -1,7 +1,8 @@
 //! Repainting a selection, a panel or the caret does not recompose the document.
 //! Keep one complete input snapshot instead of relying on every edit site to
 //! remember an invalidation counter. Embedded assets remain shared through Arc.
-use schist_layout::{LayoutDocument, Pasteboard, PasteboardView};
+use schist_layout::{LayoutDocument, Pasteboard, PasteboardView, Point};
+use std::sync::Arc;
 
 #[derive(Default)]
 pub(super) struct PlanCache {
@@ -13,26 +14,33 @@ struct Entry {
     document: LayoutDocument,
     view: PasteboardView,
     fonts: usize,
-    plan: Pasteboard,
+    plan: Arc<Pasteboard>,
 }
 impl PlanCache {
     pub(super) fn clear(&mut self) {
         self.entry = None;
     }
-    pub(super) fn get(
+    // Hit tests and text editing expect exact viewport coordinates. Paint
+    // can instead move the existing plan, preserving its raster cache too.
+    pub(super) fn lookup(
         &mut self,
         document: &LayoutDocument,
         view: &PasteboardView,
         fonts: usize,
-    ) -> Option<Pasteboard> {
+        allow_pan: bool,
+    ) -> Option<(Arc<Pasteboard>, Point)> {
         if let Some(entry) = &self.entry {
-            if entry.fonts == fonts && entry.view == *view && entry.document == *document {
-                return Some(entry.plan.clone());
+            let mut key = view.clone();
+            if allow_pan {
+                key.origin = entry.view.origin;
+            }
+            if entry.fonts == fonts && entry.view == key && entry.document == *document {
+                return Some((entry.plan.clone(), view.origin - key.origin));
             }
         }
         // Never keep a plan belonging to a document that no longer has pages.
         self.entry = None;
-        let plan = schist_layout::pasteboard::pasteboard(document, view)?;
+        let plan = Arc::new(schist_layout::pasteboard::pasteboard(document, view)?);
         #[cfg(test)]
         {
             self.builds += 1;
@@ -43,7 +51,7 @@ impl PlanCache {
             fonts,
             plan: plan.clone(),
         });
-        Some(plan)
+        Some((plan, Point::ZERO))
     }
 }
 
@@ -52,6 +60,38 @@ mod tests {
     use super::*;
     use crate::design::{composition, DesignState, Typing};
     use schist_layout::{authoring, Display, Rect, Story};
+
+    #[test]
+    fn panning_moves_the_same_plan_but_zoom_edits_and_font_changes_recompose() {
+        let mut doc = schist_layout::blank_a4();
+        let mut view = PasteboardView::default();
+        let mut cache = PlanCache::default();
+        let (first, _) = cache.lookup(&doc, &view, 0, true).unwrap();
+        for i in 1..100 {
+            view.origin = Point::new(i as f32 * 1.25, -i as f32 * 11.5);
+            let (plan, delta) = cache.lookup(&doc, &view, 0, true).unwrap();
+            assert!(Arc::ptr_eq(&first, &plan));
+            let fresh = schist_layout::pasteboard(&doc, &view).unwrap();
+            assert_eq!(
+                plan.pages[0].page.trim.translated(delta),
+                fresh.pages[0].page.trim
+            );
+            for (cached, actual) in plan.pages[0].guides.iter().zip(&fresh.pages[0].guides) {
+                let shift = if cached.vertical() { delta.x } else { delta.y };
+                assert!((cached.position() + shift - actual.position()).abs() < 0.001);
+            }
+        }
+        assert_eq!(cache.builds, 1);
+        let (exact, delta) = cache.lookup(&doc, &view, 0, false).unwrap();
+        assert_eq!(delta, Point::ZERO);
+        assert_eq!(*exact, schist_layout::pasteboard(&doc, &view).unwrap());
+        view.scale = 1.5;
+        cache.lookup(&doc, &view, 0, true).unwrap();
+        doc.pages[0].width += 20.;
+        cache.lookup(&doc, &view, 0, true).unwrap();
+        cache.lookup(&doc, &view, 1, true).unwrap();
+        assert_eq!(cache.builds, 5);
+    }
 
     #[test]
     fn unchanged_paints_reuse_layout_and_every_changed_input_matches_a_fresh_plan() {
@@ -84,12 +124,18 @@ mod tests {
             }
             let fresh = schist_layout::pasteboard::pasteboard(&state.document, &view);
             for _ in 0..5 {
-                assert_eq!(cache.get(&state.document, &view, fonts), fresh);
+                assert_eq!(
+                    cache
+                        .lookup(&state.document, &view, fonts, false)
+                        .as_ref()
+                        .map(|(p, _)| p.as_ref()),
+                    fresh.as_ref()
+                );
             }
             assert_eq!(cache.builds, change + 1);
         }
         state.document.pages.clear();
-        assert!(cache.get(&state.document, &view, fonts).is_none());
+        assert!(cache.lookup(&state.document, &view, fonts, false).is_none());
         assert!(cache.entry.is_none());
     }
 

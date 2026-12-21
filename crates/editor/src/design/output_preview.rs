@@ -65,6 +65,117 @@ pub(super) fn render(
     let mut settings = OutputSettings::at(resolution);
     settings.include_bleed = true;
     settings.include_composite = true;
+    render_with_settings(doc, page, settings, graphics)
+}
+
+/// Prefer InDesign's saved artwork, including any fonts or links that
+/// aren't available here. Otherwise composite just the first visible page.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn gallery_cover(
+    mut file: impl std::io::Read + std::io::Seek,
+    edge: u32,
+) -> Option<schist_preview::Preview> {
+    use super::graphics::{Graphic, Graphics};
+    use schist_plugin_api::LayoutCodecPlugin;
+    use schist_preview::{Preview, Source};
+    use std::io::Read;
+
+    fn decode(data: &[u8]) -> Option<image::RgbaImage> {
+        let mut reader = image::ImageReader::new(std::io::Cursor::new(data))
+            .with_guessed_format()
+            .ok()?;
+        let mut limits = image::Limits::default();
+        limits.max_image_width = Some(4096);
+        limits.max_image_height = Some(4096);
+        limits.max_alloc = Some(64 * 1024 * 1024);
+        reader.limits(limits);
+        Some(reader.decode().ok()?.into_rgba8())
+    }
+
+    let fit = |cover, source| {
+        let image = image::DynamicImage::ImageRgba8(cover)
+            .thumbnail(edge, edge)
+            .into_rgba8();
+        Preview {
+            width: image.width(),
+            height: image.height(),
+            rgba: image.into_raw(),
+            source,
+        }
+    };
+    if let Some(cover) =
+        schist_codec_indd::database::first_page_jpeg(&mut file).and_then(|jpeg| decode(&jpeg))
+    {
+        return Some(fit(cover, Source::Embedded));
+    }
+    // The gallery decodes several files concurrently. A full import is
+    // limited to small documents, even when a folder contains huge books.
+    const MAX_IMPORT: u64 = 128 * 1024 * 1024;
+    if file.seek(std::io::SeekFrom::End(0)).ok()? > MAX_IMPORT {
+        return None;
+    }
+    file.rewind().ok()?;
+    let mut bytes = Vec::new();
+    file.take(MAX_IMPORT).read_to_end(&mut bytes).ok()?;
+    let codec: &dyn LayoutCodecPlugin = if schist_codec_indd::InddCodec.probe(&bytes) {
+        &schist_codec_indd::InddCodec
+    } else {
+        &schist_codec_idml::IdmlCodec
+    };
+    let (doc, _) = codec.read_layout(&bytes).ok()?;
+    let index = doc.pages.iter().position(|page| !page.hidden).unwrap_or(0);
+    let page = doc.pages.get(index)?;
+    if ![page.width, page.height]
+        .into_iter()
+        .all(|n| n.is_finite() && n > 0.)
+    {
+        return None;
+    }
+    // Never follow links from an unopened file. Decode only embedded art
+    // used on this page and bound the worker's resident image data.
+    let mut graphics = Graphics::default();
+    if !doc.assets.is_empty() {
+        let mut remaining = 8 * 1024 * 1024usize;
+        for object in doc.page_artwork(
+            index,
+            schist_layout::Rect::new(0., 0., page.width, page.height),
+        ) {
+            let schist_layout::LayoutObject::GraphicFrame { link, .. } = &object.object else {
+                continue;
+            };
+            if graphics.sources.contains_key(&link.path) {
+                continue;
+            }
+            let Some(pixels) = doc.assets.get(&link.path).and_then(|data| decode(data)) else {
+                continue;
+            };
+            let count = pixels.len() / 4;
+            if count > remaining {
+                continue;
+            }
+            remaining -= count;
+            graphics.sources.insert(
+                link.path.clone(),
+                Ok(Arc::new(Graphic::new(pixels, 72., None))),
+            );
+        }
+    }
+    // Supersample small type, then downsample once to the gallery cache size.
+    let settings = OutputSettings {
+        resolution_dpi: (144.0 * edge as f32 / page.width.max(page.height)).min(144.0),
+        include_bleed: false,
+        include_composite: true,
+    };
+    let image = render_with_settings(&doc, index, settings, &graphics)?;
+    Some(fit(image, Source::Composited))
+}
+
+fn render_with_settings(
+    doc: &LayoutDocument,
+    page: usize,
+    settings: OutputSettings,
+    graphics: &dyn GraphicSource,
+) -> Option<image::RgbaImage> {
     let separated = separate_page(doc, page, settings, graphics)?;
     let rect = separated.separation.rect();
     let (width, height) = (rect.width().max(0) as u32, rect.height().max(0) as u32);

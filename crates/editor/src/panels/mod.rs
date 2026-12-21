@@ -87,6 +87,7 @@ pub use menu_bar::*;
 pub(crate) use menus::*;
 pub use navigator::*;
 use notes::*;
+pub(crate) use pages::PageFrames;
 use pages::*;
 use preflight::preflight_panel;
 pub use rulers::*;

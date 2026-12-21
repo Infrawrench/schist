@@ -130,6 +130,14 @@ dialog.models.footer = Models are kept in {dir}. Filters that have no model fall
 # New Document
 dialog.new_doc.title = New Document
 dialog.new_doc.picker_title = New File
+dialog.new_doc.a4 = A4
+dialog.new_doc.a5 = A5
+dialog.new_doc.letter = US Letter
+dialog.new_doc.a4_size = 210 × 297 mm
+dialog.new_doc.a5_size = 148 × 210 mm
+dialog.new_doc.letter_size = 8.5 × 11 in
+dialog.new_doc.design_hint = Choose a page size to start a layout. Open INDD or IDML files and save your work as IDML.
+dialog.new_doc.open_layout = Open InDesign file…
 dialog.new_doc.custom_ellipsis = Custom…
 dialog.new_doc.preset = Preset
 dialog.new_doc.preset_default = Default (1280 × 800)

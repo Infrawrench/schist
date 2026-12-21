@@ -7136,6 +7136,7 @@ name = "schist-codec-indd"
 version = "0.15.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "log",
  "schist-codec-idml",
  "schist-i18n",
@@ -7378,6 +7379,7 @@ dependencies = [
  "schist-cloud",
  "schist-cloud-transfer",
  "schist-codec-idml",
+ "schist-codec-indd",
  "schist-codec-psd",
  "schist-codecs-common",
  "schist-color",

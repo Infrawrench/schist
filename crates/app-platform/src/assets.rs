@@ -1,5 +1,5 @@
-//! Embedded asset source: monochrome SVG line icons, tinted by the
-//! element's text color at render time.
+//! Embedded asset source for the native welcome artwork and the line
+//! icons tinted by each element at render time.
 //!
 //! Embedded natively, that is. The web build keeps nothing in the binary
 //! it can fetch instead: the loading page downloads the same files (the
@@ -30,6 +30,7 @@ macro_rules! icons {
 
 icons!(
     "loading",
+    "cloud",
     "photo-gallery",
     "photo-grid",
     "photo-split",
@@ -171,6 +172,9 @@ icons!(
     "step-back",
     "step-forward",
 );
+
+#[cfg(not(target_arch = "wasm32"))]
+pub const WELCOME: &[u8] = include_bytes!("../assets/welcome.svg");
 
 pub struct Assets;
 

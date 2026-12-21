@@ -134,8 +134,7 @@ pub fn probe(bytes: &[u8]) -> bool {
     is_master(bytes)
 }
 
-/// Read every object in an INDD document.
-pub fn read(bytes: &[u8]) -> Result<Database, Error> {
+fn active_master(bytes: &[u8]) -> Result<(&[u8], usize), Error> {
     let masters: Vec<&[u8]> = (0..2)
         .filter_map(|page| bytes.get(page * PAGE..(page + 1) * PAGE))
         .filter(|page| is_master(page))
@@ -148,7 +147,64 @@ pub fn read(bytes: &[u8]) -> Result<Database, Error> {
         return Err(Error::BigEndian);
     }
     let extent = u32_at(master, master::EXTENT).unwrap_or(0) as usize;
-    if extent < 2 || bytes.len() / PAGE < extent {
+    if extent < 2 {
+        return Err(Error::Truncated);
+    }
+    Ok((master, extent))
+}
+
+/// Saved first-page JPEG, if present. Only read the contiguous XMP packet
+/// after the active database extent. Searching the whole file would also
+/// find stale previews from earlier saves and unrelated placed images.
+pub fn first_page_jpeg(mut file: impl std::io::Read + std::io::Seek) -> Option<Vec<u8>> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let mut masters = [0; PAGE * 2];
+    file.rewind().ok()?;
+    file.read_exact(&mut masters).ok()?;
+    let (_, extent) = active_master(&masters).ok()?;
+    file.seek(std::io::SeekFrom::Start(extent as u64 * PAGE as u64))
+        .ok()?;
+    let mut header = [0; 36];
+    file.read_exact(&mut header).ok()?;
+    let size = u32_at(&header, 24)? as usize;
+    if !(4..=16 * 1024 * 1024).contains(&size)
+        || u32_at(&header, 16)? != 0x8000_0001
+        || u32_at(&header, 20)? != 0xc000_0000
+        || u32_at(&header, 32)? as usize != size - 4
+    {
+        return None;
+    }
+    let mut packet = vec![0; size - 4];
+    file.read_exact(&mut packet).ok()?;
+    let mut trailer = [0; 32];
+    file.read_exact(&mut trailer).ok()?;
+    if header[16..32] != trailer[16..32] {
+        return None;
+    }
+    let xml = std::str::from_utf8(&packet).ok()?;
+    let page = xml
+        .split_once("<xmp:PageInfo>")?
+        .1
+        .split_once("</rdf:li>")?
+        .0;
+    let data = page
+        .split_once("<xmpGImg:image>")?
+        .1
+        .split_once("</xmpGImg:image>")?
+        .0;
+    if data.len() > 4 * 1024 * 1024 {
+        return None;
+    }
+    let mut encoded = data.replace("&#xA;", "").replace("&#xD;", "");
+    encoded.retain(|c| !c.is_ascii_whitespace());
+    let jpeg = STANDARD.decode(encoded).ok()?;
+    jpeg.starts_with(&[0xff, 0xd8, 0xff]).then_some(jpeg)
+}
+
+/// Read every object in an INDD document.
+pub fn read(bytes: &[u8]) -> Result<Database, Error> {
+    let (master, extent) = active_master(bytes)?;
+    if bytes.len() / PAGE < extent {
         return Err(Error::Truncated);
     }
     let field = |at: usize| u32_at(master, at).unwrap_or(0);
@@ -406,6 +462,19 @@ impl<'a> Pages<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_uses_only_the_current_framed_packet() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/indd/proof/proof.indd");
+        let data = std::fs::read(path).unwrap();
+        let jpeg = first_page_jpeg(std::io::Cursor::new(&data)).unwrap();
+        assert_eq!(jpeg.len(), 5186);
+        assert!(jpeg.ends_with(&[0xff, 0xd9]));
+        let (_, extent) = active_master(&data).unwrap();
+        assert!(first_page_jpeg(std::io::Cursor::new(&data[..extent * PAGE])).is_none());
+        assert!(first_page_jpeg(std::io::Cursor::new(&data[..extent * PAGE + 41])).is_none());
+    }
 
     #[test]
     fn a_file_without_the_signature_is_not_indd() {

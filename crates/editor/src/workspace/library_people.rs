@@ -24,6 +24,10 @@ impl Workspace {
     pub fn open_viewer(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if schist_gallery::scan::layout_extension(&path).is_some() {
+                self.load_file(path, cx);
+                return;
+            }
             if schist_gallery::is_video(&path) {
                 self.open_video(path, cx);
                 return;

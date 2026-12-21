@@ -195,6 +195,13 @@ pub struct ViewOptions {
     /// Proof Colors.
     #[serde(default = "default_one")]
     pub vision_severity: u8,
+    /// Last tab selected in New File, independent of the active editor.
+    #[serde(default)]
+    pub new_file_design: bool,
+    /// The sign-in offer is automatic only once per local profile.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(default)]
+    pub cloud_welcome_seen: bool,
     /// The camera-roll backup to Schist Cloud: whether it runs, from
     /// where, into which folder. Asked about once after the first
     /// sign-in on a phone. Desktop keeps the preference but does not
@@ -311,6 +318,9 @@ impl Default for ViewOptions {
             peaking_color: default_peaking_color(),
             peaking_sensitivity: default_one(),
             vision_severity: default_one(),
+            new_file_design: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            cloud_welcome_seen: false,
             #[cfg(not(target_arch = "wasm32"))]
             camera_sync: Default::default(),
         }
@@ -353,4 +363,35 @@ fn backdrop_opacity_defaults_for_old_preferences_and_respects_solid_windows() {
     let json = serde_json::to_string(&options).unwrap();
     let restored: ViewOptions = serde_json::from_str(&json).unwrap();
     assert_eq!(restored.window_opacity(), 100);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn cloud_welcome_survives_preference_round_trips() {
+    let mut saved = serde_json::to_value(ViewOptions::default()).unwrap();
+    saved.as_object_mut().unwrap().remove("cloud_welcome_seen");
+    let mut view: ViewOptions = serde_json::from_value(saved).unwrap();
+    assert!(!view.cloud_welcome_seen);
+    view.cloud_welcome_seen = true;
+    let saved = serde_json::to_string(&view).unwrap();
+    assert!(
+        serde_json::from_str::<ViewOptions>(&saved)
+            .unwrap()
+            .cloud_welcome_seen
+    );
+}
+
+#[test]
+fn new_file_starts_on_image_and_remembers_design() {
+    let mut saved = serde_json::to_value(ViewOptions::default()).unwrap();
+    saved.as_object_mut().unwrap().remove("new_file_design");
+    let mut options: ViewOptions = serde_json::from_value(saved).unwrap();
+    assert!(!options.new_file_design);
+    options.new_file_design = true;
+    let saved = serde_json::to_string(&options).unwrap();
+    assert!(
+        serde_json::from_str::<ViewOptions>(&saved)
+            .unwrap()
+            .new_file_design
+    );
 }

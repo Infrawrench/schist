@@ -111,7 +111,7 @@ pub fn save_file_dialog(ws: &mut Workspace, _window: &mut Window, cx: &mut Conte
 /// format a layout document can be written as, so that is what it gets
 /// when it has none — offering a raster format here would produce a save
 /// that cannot land.
-fn suggested_layout_name(ws: &Workspace) -> String {
+pub(crate) fn suggested_layout_name(ws: &Workspace) -> String {
     layout_name(
         ws.design_path.as_deref(),
         ws.design.document.name.trim(),

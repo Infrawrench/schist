@@ -51,6 +51,8 @@ pub mod graphics;
 pub mod guides;
 pub mod lifecycle;
 mod output_preview;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use output_preview::gallery_cover;
 pub mod paint;
 pub mod pen;
 mod plan_cache;
@@ -134,9 +136,7 @@ impl WorkspaceMode {
 
 /// Whether Design Mode can be entered at all.
 ///
-/// The feature ships dark, and the gate lives here rather than at each
-/// call site so a command that switches mode cannot be reached another
-/// way.
+/// The same runtime flag controls layout codec registration.
 pub fn available() -> bool {
     schist_app_settings::feature_enabled("design-mode")
 }
@@ -339,6 +339,7 @@ pub struct DesignState {
     /// mode change: the two modes need different zooms.
     pub needs_refit: bool,
     plan_cache: std::cell::RefCell<plan_cache::PlanCache>,
+    pub(crate) page_frames: Option<crate::panels::PageFrames>,
     /// The document as auto-sized frames were last fitted to it.
     fitted: Option<LayoutDocument>,
     /// Draw each page as it separates instead of item by item.
@@ -395,6 +396,7 @@ impl Default for DesignState {
             pen: None,
             needs_refit: true,
             plan_cache: Default::default(),
+            page_frames: None,
             controls: controls::Controls::default(),
             session: std::sync::Arc::new(()),
             graphics: Default::default(),
@@ -523,6 +525,24 @@ impl DesignState {
     /// a paint gives, so a caller can treat "no plan" as "nothing to
     /// show" rather than as an error.
     pub fn plan(&self) -> Option<schist_layout::pasteboard::Pasteboard> {
+        let (plan, _) = self.cached_plan(false)?;
+        let mut plan = (*plan).clone();
+        if !self.show_guides {
+            for page in &mut plan.pages {
+                page.guides
+                    .retain(|g| g.kind() != schist_layout::pasteboard::GuideKind::Ruler);
+            }
+        }
+        Some(plan)
+    }
+
+    pub(crate) fn cached_plan(
+        &self,
+        allow_pan: bool,
+    ) -> Option<(
+        std::sync::Arc<schist_layout::Pasteboard>,
+        schist_layout::Point,
+    )> {
         if !self.ready() {
             self.plan_cache.borrow_mut().clear();
             return None;
@@ -540,18 +560,12 @@ impl DesignState {
                 }
             }
         }
-        let mut plan = self.plan_cache.borrow_mut().get(
+        self.plan_cache.borrow_mut().lookup(
             preview.as_ref().unwrap_or(&self.document),
             &self.view_for_mode(),
             schist_text_engine::font_revision(),
-        )?;
-        if !self.show_guides {
-            for page in &mut plan.pages {
-                page.guides
-                    .retain(|g| g.kind() != schist_layout::pasteboard::GuideKind::Ruler);
-            }
-        }
-        Some(plan)
+            allow_pan,
+        )
     }
 
     /// The objects on the page being looked at, for a hit test.
@@ -664,10 +678,8 @@ mod tests {
     }
 
     #[test]
-    fn design_mode_ships_dark() {
-        // Authoring and output are still incomplete; availability remains
-        // an explicit feature opt-in.
-        assert!(!available());
+    fn design_is_available_by_default_in_new_file() {
+        assert!(available());
     }
 
     #[test]

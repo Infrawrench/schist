@@ -184,9 +184,11 @@ impl Workspace {
         }
         if self.cloud.show {
             let order = self
-                .cloud_flat_order()
+                .cloud_grouped()
                 .into_iter()
-                .map(PhotoSource::Cloud)
+                .flat_map(|(_, _, assets)| assets)
+                .filter(|a| schist_gallery::scan::layout_extension(a.name.as_ref()).is_none())
+                .map(|a| PhotoSource::Cloud(a.id))
                 .collect();
             self.photo_view.begin_gallery(order);
         } else {
@@ -195,7 +197,10 @@ impl Workspace {
                 let order = self
                     .gallery_flat_order()
                     .into_iter()
-                    .filter(|path| !schist_gallery::is_video(path))
+                    .filter(|path| {
+                        !schist_gallery::is_video(path)
+                            && schist_gallery::scan::layout_extension(path).is_none()
+                    })
                     .map(PhotoSource::Local)
                     .collect();
                 self.photo_view.begin_gallery(order);

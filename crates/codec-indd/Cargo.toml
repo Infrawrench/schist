@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64 = "0.22"
 schist-layout.workspace = true
 # The recovered objects are written as IDML parts and read by the IDML
 # importer, so spreads, masters, threads and inks take the same path into

@@ -32,6 +32,141 @@ fn mode_name(mode: ColorMode) -> &'static str {
 /// creates the document on the spot — and Custom… opens the full
 /// dialog below for everything else.
 pub(super) fn new_file_picker(
+    design: bool,
+    clipboard: &crate::workspace::NewFileClipboard,
+    importing: bool,
+    error: Option<String>,
+    cx: &mut Context<Workspace>,
+) -> impl IntoElement {
+    let mut body = div().flex().flex_col().gap_3();
+    if crate::design::available() {
+        let mut tabs = div()
+            .flex()
+            .gap_1()
+            .p_1()
+            .rounded_md()
+            .bg(gpui::rgb(ui::palette().deep_bg));
+        for (is_design, id, label) in [
+            (false, "new-image", t("common.image")),
+            (true, "new-design", t("design.mode")),
+        ] {
+            tabs = tabs.child(
+                Button::new(id, label)
+                    .ghost()
+                    .active(design == is_design)
+                    .disabled(importing)
+                    .flex_1()
+                    .h(px(34.))
+                    .rounded_md()
+                    .on_click(cx.listener(move |ws, _, _, cx| {
+                        if ws.view.new_file_design != is_design {
+                            ws.view.new_file_design = is_design;
+                            ws.save_view_options();
+                            cx.notify();
+                        }
+                    })),
+            );
+        }
+        body = body.child(tabs);
+    }
+    if design && crate::design::available() {
+        body = body.child(design_presets(cx));
+    } else {
+        body = body.child(image_presets(clipboard, importing, error, cx));
+    }
+    let cancel = ui::button(
+        t("common.cancel"),
+        false,
+        |ws, _, cx| ws.close_modal(cx),
+        cx,
+    );
+    ui::modal_frame(t("dialog.new_doc.picker_title"), 520.0, body, cancel)
+}
+
+fn design_presets(cx: &mut Context<Workspace>) -> impl IntoElement {
+    use schist_layout::{mm, Page};
+    let mut cards = div().flex().flex_wrap().gap_2();
+    for (id, label, size, page) in [
+        (
+            "a4",
+            t("dialog.new_doc.a4"),
+            t("dialog.new_doc.a4_size"),
+            Page::a4(),
+        ),
+        (
+            "letter",
+            t("dialog.new_doc.letter"),
+            t("dialog.new_doc.letter_size"),
+            Page::letter(),
+        ),
+        (
+            "a5",
+            t("dialog.new_doc.a5"),
+            t("dialog.new_doc.a5_size"),
+            Page::new("A5", mm(148.), mm(210.)),
+        ),
+    ] {
+        cards = cards.child(
+            Button::bare(id)
+                .flex_col()
+                .w(px(150.))
+                .h(px(114.))
+                .rounded_md()
+                .gap_1()
+                .child(
+                    div()
+                        .w(px(42. * (page.width / page.height) as f32))
+                        .h(px(42.))
+                        .rounded_sm()
+                        .bg(gpui::rgb(0xffffff))
+                        .p_1()
+                        .mb_1()
+                        .child(
+                            div()
+                                .size_full()
+                                .border_1()
+                                .border_color(gpui::rgb(0xc0a6db)),
+                        ),
+                )
+                .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(label))
+                .child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(gpui::rgb(ui::palette().text_dim))
+                        .child(size),
+                )
+                .on_click(cx.listener(move |ws, _, _, cx| {
+                    ws.close_modal(cx);
+                    ws.request_design_transition(
+                        crate::design::lifecycle::Transition::New(page.clone()),
+                        cx,
+                    );
+                })),
+        );
+    }
+    div()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(cards)
+        .child(
+            div()
+                .text_size(px(12.))
+                .text_color(gpui::rgb(ui::palette().text_dim))
+                .child(t("dialog.new_doc.design_hint")),
+        )
+        .child(
+            Button::new("open-layout", t("dialog.new_doc.open_layout"))
+                .h(px(34.))
+                .rounded_md()
+                .on_click(cx.listener(|ws, _, window, cx| {
+                    ws.close_modal(cx);
+                    crate::keymap::open_file_dialog(ws, window, cx);
+                })),
+        )
+}
+
+fn image_presets(
     clipboard: &crate::workspace::NewFileClipboard,
     importing: bool,
     error: Option<String>,
@@ -90,13 +225,7 @@ pub(super) fn new_file_picker(
     if let Some(error) = error {
         body = body.child(div().text_size(px(12.0)).child(error));
     }
-    let actions = div().flex().flex_row().gap_2().child(ui::button(
-        t("common.cancel"),
-        false,
-        |ws, _w, cx| ws.close_modal(cx),
-        cx,
-    ));
-    ui::modal_frame(t("dialog.new_doc.picker_title"), 520.0, body, actions)
+    body
 }
 
 // Preset names used by the dropdown often include the dimensions in

@@ -147,7 +147,7 @@ pub fn button(
     primary: bool,
     on_click: impl Fn(&mut Workspace, &mut gpui::Window, &mut Context<Workspace>) + 'static,
     cx: &mut Context<Workspace>,
-) -> impl IntoElement {
+) -> Button {
     let on_click: DialogAction = Rc::new(on_click);
     if primary {
         let action = on_click.clone();

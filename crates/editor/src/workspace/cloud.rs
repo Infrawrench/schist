@@ -51,6 +51,9 @@ enum Pending {
         generation: u64,
     },
     Mutation,
+    GalleryLink {
+        revoke: bool,
+    },
     Faces {
         asset: String,
         revision: u64,
@@ -116,10 +119,17 @@ pub(super) enum Job {
     SignedIn {
         epoch: u64,
         account: Account,
+        upload: Option<UploadTarget>,
     },
     Error {
         epoch: u64,
         error: String,
+    },
+    OpenedLayout {
+        epoch: u64,
+        id: String,
+        request: Arc<()>,
+        result: Result<(Box<schist_layout::LayoutDocument>, Vec<String>), String>,
     },
     Opened {
         epoch: u64,
@@ -133,7 +143,8 @@ pub(super) enum Job {
     },
     Uploaded {
         epoch: u64,
-        doc: DocumentId,
+        // Layouts are standalone IDML copies without a raster editing session.
+        doc: Option<DocumentId>,
         asset: Asset,
     },
     UploadProgress {
@@ -228,7 +239,57 @@ fn local_upload_files(paths: &[PathBuf]) -> Result<Vec<(PathBuf, Option<String>)
     Ok(files)
 }
 
+/// A user-initiated upload returns to its confirmation dialog after browser
+/// sign-in. Never upload anything just because authentication succeeded.
+pub(super) enum UploadTarget {
+    Document(DocumentId),
+    Layout(Arc<()>),
+    #[cfg(not(target_arch = "wasm32"))]
+    Folder(PathBuf),
+}
+
+impl UploadTarget {
+    fn confirmation(
+        self,
+        active: Option<DocumentId>,
+        design: Option<&Arc<()>>,
+        scope: &Scope,
+    ) -> Option<Modal> {
+        match self {
+            Self::Document(id) if active != Some(id) || design.is_some() => None,
+            Self::Layout(ref session)
+                if !design.is_some_and(|current| Arc::ptr_eq(current, session)) =>
+            {
+                None
+            }
+            Self::Document(_) | Self::Layout(_) => {
+                let folder = match scope {
+                    Scope::Folder { id, .. } => id.clone(),
+                    _ => String::new(),
+                };
+                Some(Modal::Cloud {
+                    kind: if design.is_some() {
+                        "upload-layout"
+                    } else {
+                        "upload-document"
+                    },
+                    fields: vec![("cloud-folder", t("cloud.dialog.folder_id").into(), folder)],
+                })
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Folder(path) => Some(Modal::Cloud {
+                kind: "upload-folder",
+                fields: vec![
+                    ("cloud-folder", t("common.folder").into(), String::new()),
+                    ("cloud-path", String::new(), path.display().to_string()),
+                ],
+            }),
+        }
+    }
+}
+
 pub(crate) struct CloudState {
+    sign_in_upload: Option<UploadTarget>,
     pub(super) batch_cancel: Option<Arc<AtomicBool>>,
     pub(super) gallery: super::cloud_gallery::State,
     pub(super) workflows: super::cloud_workflows::State,
@@ -383,6 +444,7 @@ impl Default for CloudState {
             #[cfg(not(target_arch = "wasm32"))]
             sync: Default::default(),
             account: None,
+            sign_in_upload: None,
             client: None,
             connected: false,
             capabilities: None,
@@ -851,12 +913,27 @@ impl Workspace {
                     }
                     match result {
                         Ok(Some((_, data))) => match serde_json::from_slice::<Account>(&data) {
-                            Ok(account) => ws.cloud_connect(account, cx),
+                            Ok(account) => {
+                                ws.remember_cloud_welcome();
+                                ws.cloud_connect(account, cx);
+                            }
                             Err(e) => {
                                 ws.cloud_error(tf!("cloud.error.stored_login_invalid", error = e))
                             }
                         },
-                        Ok(None) => {}
+                        Ok(None) => {
+                            // Wait for the credential lookup. Never interrupt
+                            // recovery, opening a file, or another dialog.
+                            if !ws.view.cloud_welcome_seen
+                                && ws.gallery_open()
+                                && ws.doc.is_none()
+                                && ws.modal.is_none()
+                                && ws.focused_field.is_none()
+                                && !ws.pointer_down
+                            {
+                                ws.cloud_sign_in(cx);
+                            }
+                        }
                         Err(e) => {
                             ws.cloud_error(tf!("cloud.error.could_not_read_login", error = e))
                         }
@@ -893,31 +970,37 @@ impl Workspace {
         }
         self.cloud_error(error)
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn remember_cloud_welcome(&mut self) {
+        // Record presentation, so Escape, closing the window and switching
+        // to a custom provider all retire the automatic prompt equally.
+        if !self.view.cloud_welcome_seen {
+            self.view.cloud_welcome_seen = true;
+            self.save_view_options();
+        }
+    }
+
     pub(crate) fn cloud_sign_in(&mut self, cx: &mut Context<Self>) {
+        self.cloud_offer_sign_in(None, cx);
+    }
+
+    fn cloud_offer_sign_in(&mut self, upload: Option<UploadTarget>, cx: &mut Context<Self>) {
         if !crate::feature_enabled("schist-cloud") {
             return;
         }
-        #[cfg(target_arch = "wasm32")]
-        {
-            self.cloud_login("https://schist.app".into(), cx);
-        }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.open_modal(
-                Modal::Cloud {
-                    kind: "sign-in",
-                    fields: vec![(
-                        "cloud-domain",
-                        t("cloud.dialog.domain").into(),
-                        remote::DEFAULT_DOMAIN.into(),
-                    )],
-                },
-                cx,
-            );
-            self.focus_field("cloud-domain", remote::DEFAULT_DOMAIN);
-        }
+        self.remember_cloud_welcome();
+        self.cloud.sign_in_upload = upload;
+        self.open_modal(
+            Modal::Cloud {
+                kind: "cloud-welcome",
+                fields: vec![],
+            },
+            cx,
+        );
     }
-    fn cloud_login(&mut self, domain: String, cx: &mut Context<Self>) {
+
+    pub(super) fn cloud_login(&mut self, domain: String, cx: &mut Context<Self>) {
         if !crate::feature_enabled("schist-cloud") {
             return;
         }
@@ -929,6 +1012,7 @@ impl Workspace {
         self.cloud.cancel = Arc::new(AtomicBool::new(false));
         let cancel = self.cloud.cancel.clone();
         let sender = self.cloud.sender.clone();
+        let upload = self.cloud.sign_in_upload.take();
         self.cloud.message = t("cloud.status.opening_sign_in").into();
         #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
@@ -942,7 +1026,11 @@ impl Workspace {
                     if let Some(callback) = login.poll()? {
                         match login.exchange(&callback) {
                             Ok(account) => {
-                                let _ = sender.send(Job::SignedIn { epoch, account });
+                                let _ = sender.send(Job::SignedIn {
+                                    epoch,
+                                    account,
+                                    upload,
+                                });
                                 return Ok(());
                             }
                             Err(e) => {
@@ -970,7 +1058,11 @@ impl Workspace {
             match result {
                 Ok(login) => remote::runtime::spawn(async move {
                     let job = match login.finish(&cancel).await {
-                        Ok(account) => Job::SignedIn { epoch, account },
+                        Ok(account) => Job::SignedIn {
+                            epoch,
+                            account,
+                            upload,
+                        },
                         Err(e) => Job::Error {
                             epoch,
                             error: e.to_string(),
@@ -1367,12 +1459,21 @@ impl Workspace {
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 Job::Browser { epoch, url } if epoch == self.cloud.epoch => cx.open_url(&url),
-                Job::SignedIn { epoch, account } if epoch == self.cloud.epoch => {
+                Job::SignedIn {
+                    epoch,
+                    account,
+                    upload,
+                } if epoch == self.cloud.epoch => {
                     #[cfg(not(target_arch = "wasm32"))]
                     if self.cloud.account.is_some() {
                         self.camera_sync_sign_out();
                     }
                     self.cloud_connect(account, cx);
+                    if self.modal.is_none() {
+                        if let Some(target) = upload {
+                            self.cloud_request_upload(target, cx);
+                        }
+                    }
                     // A sign-in someone just made, not a stored login
                     // restored at launch: the moment to ask, once, about
                     // the camera roll.
@@ -1440,6 +1541,36 @@ impl Workspace {
                         }
                     });
                 }
+                Job::OpenedLayout {
+                    epoch,
+                    id,
+                    request,
+                    result,
+                } if epoch == self.cloud.epoch => {
+                    if self.cloud.opening.remove(&id).is_none()
+                        || !Arc::ptr_eq(&request, &self.design.lifecycle.load)
+                    {
+                        continue;
+                    }
+                    match result {
+                        Ok((document, skipped)) => {
+                            self.cloud.message.clear();
+                            self.request_design_transition(
+                                crate::design::lifecycle::Transition::Open {
+                                    path: None,
+                                    document,
+                                    skipped,
+                                },
+                                cx,
+                            );
+                        }
+                        Err(error) => {
+                            let error = tf!("cloud.error.open_document", error = error);
+                            self.cloud.open_error = Some((id, error.clone()));
+                            self.cloud_error(error);
+                        }
+                    }
+                }
                 Job::Opened {
                     epoch,
                     mut asset,
@@ -1500,6 +1631,12 @@ impl Workspace {
                         self.status = t("cloud.status.uploaded_screening").into();
                         continue;
                     }
+                    let Some(doc) = doc else {
+                        self.cloud_refresh(cx);
+                        self.cloud.message = tf!("cloud.design.uploaded", name = asset.name);
+                        self.status = self.cloud.message.clone().into();
+                        continue;
+                    };
                     if let Some(source) = self.cloud_doc(doc) {
                         match remote::document::SharedDocument::unseeded(source) {
                             Ok(shared) => {
@@ -1770,6 +1907,18 @@ impl Workspace {
                     return Ok(());
                 };
                 match (p, result) {
+                    (Pending::GalleryLink { revoke }, Ok(reply)) => {
+                        let message = if revoke {
+                            t("cloud.share.revoked")
+                        } else if let Some(link) = guest_link(&reply) {
+                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(link));
+                            t("cloud.share.copied")
+                        } else {
+                            t("cloud.share.invalid")
+                        };
+                        self.status = message.into();
+                        self.cloud.message = message.to_string();
+                    }
                     (Pending::Capabilities, result) => {
                         let capabilities = remote::Capabilities::from_reply(result)?;
                         if let Some(client) = &self.cloud.client {
@@ -1975,6 +2124,16 @@ impl Workspace {
         if !target.start_open(self.cloud.opening.entry(asset.id.clone())) {
             return;
         }
+        // Decode page layouts on the same worker as the download. They
+        // never enter the photo viewer or the raster collaboration session.
+        let layout = layout_for_extension(
+            &self.registry.shared_layout_codecs(),
+            std::path::Path::new(&asset.name),
+        )
+        .map(|codec| {
+            self.design.lifecycle.load = Arc::new(());
+            (codec.clone(), self.design.lifecycle.load.clone())
+        });
         self.cloud.message = tf!("cloud.status.opening", name = asset.name);
         #[cfg(not(target_arch = "wasm32"))]
         let credentials = self.cloud.account.as_ref().map(|a| a.credentials.clone());
@@ -1983,10 +2142,24 @@ impl Workspace {
             let result = handle.download_for_open(&asset.id, credentials.as_ref());
             #[cfg(target_arch = "wasm32")]
             let result = handle.download_asset_async(&asset.id, None, None).await;
-            let job = Job::Opened {
-                epoch,
-                asset,
-                download: result.map_err(|error| error.to_string()),
+            let job = if let Some((codec, request)) = layout {
+                let result = result.and_then(|download| {
+                    let (mut document, skipped) = codec.read_layout(&download.bytes)?;
+                    document.name = download.suggested_name(&asset.name);
+                    Ok((Box::new(document), skipped))
+                });
+                Job::OpenedLayout {
+                    epoch,
+                    id: asset.id,
+                    request,
+                    result: result.map_err(|error| error.to_string()),
+                }
+            } else {
+                Job::Opened {
+                    epoch,
+                    asset,
+                    download: result.map_err(|error| error.to_string()),
+                }
             };
             let _ = sender.send(job);
         });
@@ -2694,6 +2867,25 @@ impl Workspace {
         self.cloud.message = t("cloud.status.gathering_bucket").into();
         cx.notify();
     }
+    pub(crate) fn cloud_gallery_link(&mut self, kind: &'static str, id: &str, revoke: bool) {
+        let Some(client) = self.cloud.client.as_ref().filter(|_| self.cloud.connected) else {
+            self.cloud_error(t("cloud.share.offline"));
+            return;
+        };
+        let method = if revoke {
+            "gallery.revoke"
+        } else {
+            "gallery.share"
+        };
+        let request = client
+            .handle
+            .call(method, map([("kind", kind.into()), ("id", id.into())]));
+        self.cloud
+            .pending
+            .insert(request, Pending::GalleryLink { revoke });
+        self.status = t("cloud.share.working").into();
+    }
+
     pub(crate) fn cloud_mutate(&mut self, method: &str, fields: Vec<(&'static str, Value)>) {
         if let Some(c) = &self.cloud.client {
             let mut fields = fields;
@@ -2870,23 +3062,37 @@ impl Workspace {
     }
 }
 impl Workspace {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn cloud_upload_folder(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        self.cloud_request_upload(UploadTarget::Folder(path), cx);
+    }
+
     pub(crate) fn cloud_upload_document(&mut self, cx: &mut Context<Self>) {
+        if self.design_mode() {
+            self.cloud_request_upload(UploadTarget::Layout(self.design.session.clone()), cx);
+        } else if let Some(doc) = &self.doc {
+            self.cloud_request_upload(UploadTarget::Document(doc.id), cx);
+        } else {
+            self.cloud_error(t("cloud.upload.open_document_first"));
+            cx.notify();
+        }
+    }
+
+    fn cloud_request_upload(&mut self, target: UploadTarget, cx: &mut Context<Self>) {
         if self.cloud.account.is_none() {
-            self.cloud_sign_in(cx);
+            self.cloud_offer_sign_in(Some(target), cx);
             return;
         }
-        let folder = match &self.cloud.query.scope {
-            Scope::Folder { id, .. } => id.clone(),
-            _ => String::new(),
-        };
-        self.open_modal(
-            Modal::Cloud {
-                kind: "upload-document",
-                fields: vec![("cloud-folder", t("cloud.dialog.folder_id").into(), folder)],
-            },
-            cx,
-        );
+        let active = self.doc.as_ref().map(|doc| doc.id);
+        if let Some(dialog) = target.confirmation(
+            active,
+            self.design_mode().then_some(&self.design.session),
+            &self.cloud.query.scope,
+        ) {
+            self.open_modal(dialog, cx);
+        }
     }
+
     pub(crate) fn cloud_download_selected(&mut self, cx: &mut Context<Self>) {
         if !self.cloud.connected || !self.cloud.capabilities_ready {
             self.cloud_error(t("cloud.download.wait_for_connection"));
@@ -3008,8 +3214,17 @@ impl Workspace {
         let committed = self.filter_stack_saved_document(doc);
         let doc = committed.as_ref().unwrap_or(doc);
         let data = schist_codec_psd::write_psd(doc)?;
-        let id = doc.id;
         let name = format!("{}.psd", doc.title.trim_end_matches(".psd"));
+        self.cloud_upload_copy(Some(doc.id), name, folder, move || data)
+    }
+
+    fn cloud_upload_copy(
+        &self,
+        doc: Option<DocumentId>,
+        name: String,
+        folder: Option<String>,
+        encode: impl FnOnce() -> Vec<u8> + Send + 'static,
+    ) -> Result<()> {
         let handle = self
             .cloud
             .client
@@ -3020,11 +3235,12 @@ impl Workspace {
         let sender = self.cloud.sender.clone();
         let epoch = self.cloud.epoch;
         remote::runtime::spawn(async move {
+            let data = encode();
             let job = match handle
                 .upload_async(remote::Upload {
                     name: &name,
                     bytes: &data,
-                    mime: "image/vnd.adobe.photoshop",
+                    mime: schist_cloud_transfer::mime(std::path::Path::new(&name)),
                     folder: folder.as_deref(),
                     asset: None,
                     relative: None,
@@ -3032,11 +3248,7 @@ impl Workspace {
                 })
                 .await
             {
-                Ok(asset) => Job::Uploaded {
-                    epoch,
-                    doc: id,
-                    asset,
-                },
+                Ok(asset) => Job::Uploaded { epoch, doc, asset },
                 Err(e) => Job::Error {
                     epoch,
                     error: e.to_string(),
@@ -3215,6 +3427,18 @@ impl Workspace {
                     },
                     params,
                 );
+            }
+            "upload-layout" => {
+                anyhow::ensure!(self.design_mode(), t("cloud.upload.open_document_first"));
+                let folder = get("cloud-folder");
+                let name = crate::keymap::suggested_layout_name(self);
+                let snapshot = self.design.document.clone();
+                self.cloud_upload_copy(
+                    None,
+                    name,
+                    (!folder.is_empty()).then_some(folder),
+                    move || schist_codec_idml::export::write(&snapshot).bytes,
+                )?;
             }
             "upload-document" => {
                 let folder = get("cloud-folder");
@@ -3482,9 +3706,97 @@ pub(super) fn rgba_to_render_image(
     )])))
 }
 
+// Never put arbitrary text sent by a custom provider onto the clipboard.
+fn guest_link(reply: &Value) -> Option<String> {
+    let raw = remote::protocol::field(reply, "url").ok()?.as_str()?;
+    let url = url::Url::parse(raw).ok()?;
+    let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+    let safe = url.scheme() == "https" || (local && url.scheme() == "http");
+    (safe
+        && url.has_host()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.path().starts_with("/g/")
+        && url.path().len() > 3)
+        .then(|| url.to_string())
+}
+
 #[cfg(test)]
 mod cloud_lifecycle_tests {
     use super::*;
+
+    #[test]
+    fn guest_links_are_web_urls_even_on_custom_clouds() {
+        let link = |url: &str| guest_link(&map([("url", url.into())]));
+        assert_eq!(
+            link("https://cloud.example/g/abc").as_deref(),
+            Some("https://cloud.example/g/abc")
+        );
+        assert!(link("http://localhost:3000/g/test").is_some());
+        for bad in [
+            "https://cloud.example/g/",
+            "file:///tmp/example",
+            "javascript:alert(1)",
+            "http://example.com/g/test",
+            "https://user@example.com/g/test",
+        ] {
+            assert!(link(bad).is_none());
+        }
+    }
+
+    #[test]
+    fn signing_in_to_upload_a_layout_requires_the_same_design_session() {
+        let session = Arc::new(());
+        let scope = AssetQuery::default().scope;
+        let confirm =
+            |current| UploadTarget::Layout(session.clone()).confirmation(None, current, &scope);
+        assert!(confirm(None).is_none());
+        let other = Arc::new(());
+        assert!(confirm(Some(&other)).is_none());
+        assert!(matches!(
+            confirm(Some(&session)),
+            Some(Modal::Cloud {
+                kind: "upload-layout",
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn sign_in_only_resumes_upload_for_the_original_document() {
+        let scope = AssetQuery::default().scope;
+        let id = DocumentId(41);
+        let confirm = |active| UploadTarget::Document(id).confirmation(active, None, &scope);
+        assert!(confirm(None).is_none());
+        assert!(confirm(Some(DocumentId(42))).is_none());
+        assert!(matches!(
+            confirm(Some(id)),
+            Some(Modal::Cloud {
+                kind: "upload-document",
+                ..
+            })
+        ));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn folder_upload_after_sign_in_still_asks_for_confirmation() {
+        let dialog = UploadTarget::Folder("My photos".into()).confirmation(
+            None,
+            None,
+            &AssetQuery::default().scope,
+        );
+        let Some(Modal::Cloud {
+            kind: "upload-folder",
+            fields,
+        }) = dialog
+        else {
+            panic!("missing folder upload confirmation");
+        };
+        assert!(fields
+            .iter()
+            .any(|(key, _, value)| *key == "cloud-path" && value == "My photos"));
+    }
 
     #[test]
     fn concurrent_drops_keep_progress_until_all_finish_or_the_account_changes() {

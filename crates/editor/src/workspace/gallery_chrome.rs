@@ -1,6 +1,7 @@
 //! Bind gallery controls to local/cloud navigation in the editor.
 use super::*;
 use gpui::prelude::FluentBuilder as _;
+use gpui::StyledImage as _;
 pub use schist_gallery_ui::*;
 use schist_i18n::{t, tn};
 #[cfg(not(target_arch = "wasm32"))]
@@ -8,6 +9,67 @@ use schist_ui::IconButton;
 use schist_ui::{Button, ButtonColors, ProgressBar};
 pub type GridAccess = schist_gallery_ui::GridAccess<Workspace>;
 pub type MenuAction = schist_gallery_ui::MenuAction<Workspace>;
+
+/// Keep the page uncropped and separate from its filename. The named icon
+/// also works while the worker loads or if the design cannot be decoded.
+pub(super) fn layout_tile(
+    name: &std::path::Path,
+    cell: f32,
+    thumb: Option<&Arc<RenderImage>>,
+) -> Option<gpui::AnyElement> {
+    let ext = schist_gallery::scan::layout_extension(name)?;
+    let title = name.file_stem()?.to_string_lossy().into_owned();
+    let color = if schist_ui::is_light() {
+        0x942656
+    } else {
+        0xff91bb
+    };
+    let width = (cell - 14.).max(1.);
+    let caption = cell >= 90.;
+    let height = (width - if caption { 22. } else { 0. }).max(1.);
+    let label = || {
+        div()
+            .text_color(gpui::rgb(color))
+            .text_size(px(10.))
+            .font_weight(gpui::FontWeight::BOLD)
+            .child(ext.to_ascii_uppercase())
+    };
+    let mut tile = div()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .items_center()
+        .justify_center()
+        .w(px(width));
+    if let Some(cover) = thumb {
+        tile = tile.child(
+            gpui::img(cover.clone())
+                .w(px(width))
+                .h(px(height))
+                .object_fit(gpui::ObjectFit::Contain),
+        );
+    } else {
+        if cell >= 76. {
+            tile = tile.child(schist_ui::icon("photo-gallery", 26., color));
+        }
+        if !caption {
+            tile = tile.child(label());
+        }
+    }
+    if caption {
+        tile = tile.child(
+            div()
+                .w_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap_1()
+                .child(label().flex_none())
+                .child(div().min_w_0().truncate().text_size(px(11.)).child(title)),
+        );
+    }
+    Some(tile.into_any_element())
+}
 
 /// What the strip's buttons do, shared with the touch strip's menu.
 mod strip_actions {
@@ -67,7 +129,7 @@ pub fn top_strip(ws: &mut Workspace, cx: &mut Context<Workspace>) -> gpui::AnyEl
     if crate::ui::touch() && ws.gallery_compact {
         return touch_strip(ws, cx);
     }
-    let has_doc = ws.doc.is_some();
+    let has_doc = ws.doc.is_some() || ws.design_mode();
     let cloud = ws.cloud.show;
     let separator = || {
         div()
@@ -355,7 +417,7 @@ pub fn gallery_more_menu(
         strip_actions::new_file,
         cx,
     );
-    if ws.doc.is_some() {
+    if ws.doc.is_some() || ws.design_mode() {
         rows.push(menu_sep());
         row(
             &mut rows,
@@ -377,7 +439,7 @@ pub fn gallery_more_menu(
 }
 
 pub fn photo_count(count: usize) -> String {
-    tn("common.n_photos", count as u64)
+    tn("common.n_files", count as u64)
 }
 
 /// What a tray button does.

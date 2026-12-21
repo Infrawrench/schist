@@ -85,12 +85,18 @@ fn editor_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
     use AppItem::*;
     use MenuEntry::*;
     if ws.design_mode() {
-        return vec![
+        let mut menus = vec![
             (
                 t("menu.file"),
                 vec![
                     App(t("menu.file.new"), New, Some("cmd-n")),
                     App(t("menu.file.open"), Open, Some("cmd-o")),
+                    #[cfg(not(target_arch = "wasm32"))]
+                    App(
+                        t("menu.file.browse_gallery"),
+                        OpenGallery,
+                        Some("cmd-shift-g"),
+                    ),
                     App(t("menu.file.close"), Close, Some("cmd-w")),
                     App(t("menu.file.save"), Save, Some("cmd-s")),
                     App(t("menu.file.save_as"), SaveAs, Some("cmd-shift-s")),
@@ -131,6 +137,15 @@ fn editor_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
                 ],
             ),
         ];
+        if let Some(cloud) = cloud_menu(
+            crate::feature_enabled("schist-cloud"),
+            ws.cloud.account.is_some(),
+            true,
+            true,
+        ) {
+            menus[0].1.insert(2, cloud);
+        }
+        return menus;
     }
     // `mut` for the desktop-only recents insertion below.
     #[allow(unused_mut)]
@@ -416,6 +431,8 @@ fn editor_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
     if let Some(cloud) = cloud_menu(
         crate::feature_enabled("schist-cloud"),
         ws.cloud.account.is_some(),
+        ws.doc.is_some() || ws.design_mode(),
+        ws.design_mode(),
     ) {
         menus[0].1.insert(2, cloud);
     }
@@ -514,6 +531,8 @@ fn gallery_menus(ws: &Workspace) -> Vec<(&'static str, Vec<MenuEntry>)> {
     if let Some(cloud) = cloud_menu(
         crate::feature_enabled("schist-cloud"),
         ws.cloud.account.is_some(),
+        ws.doc.is_some() || ws.design_mode(),
+        ws.design_mode(),
     ) {
         file.push(cloud);
     }
@@ -965,22 +984,36 @@ pub(super) const FILTER_GROUPS: &[(&str, &[&str])] = &[
         ],
     ),
 ];
-fn cloud_menu(enabled: bool, signed_in: bool) -> Option<MenuEntry> {
+fn cloud_menu(
+    enabled: bool,
+    signed_in: bool,
+    has_document: bool,
+    design: bool,
+) -> Option<MenuEntry> {
     use AppItem::*;
     use MenuEntry::*;
     if !enabled {
         return None;
     }
-    let entries = if signed_in {
-        vec![
-            App(t("menu.cloud.browse"), CloudBrowse, None),
-            App(t("menu.cloud.generate"), CloudGenerate, None),
-            App(t("menu.cloud.upload"), CloudUpload, None),
-            App(t("menu.cloud.sign_out"), CloudSignOut, None),
-        ]
+    let mut entries = if signed_in {
+        vec![App(t("menu.cloud.browse"), CloudBrowse, None)]
     } else {
         vec![App(t("menu.cloud.sign_in"), CloudSignIn, None)]
     };
+    if signed_in && !design {
+        entries.push(App(t("menu.cloud.generate"), CloudGenerate, None));
+    }
+    if has_document {
+        let label = if design {
+            t("cloud.design.upload")
+        } else {
+            t("menu.cloud.upload")
+        };
+        entries.push(App(label, CloudUpload, None));
+    }
+    if signed_in {
+        entries.push(App(t("menu.cloud.sign_out"), CloudSignOut, None));
+    }
     Some(Sub(t("menu.file.schist_cloud"), entries))
 }
 
@@ -1051,20 +1084,30 @@ mod feature_flag_tests {
 
     #[test]
     fn cloud_menu_is_absent_when_disabled_even_with_a_saved_account() {
-        assert!(cloud_menu(false, false).is_none());
-        assert!(cloud_menu(false, true).is_none());
+        assert!(cloud_menu(false, false, true, false).is_none());
+        assert!(cloud_menu(false, true, true, false).is_none());
     }
 
     #[test]
     fn cloud_menu_restores_sign_in_and_account_actions_when_enabled() {
-        let Some(MenuEntry::Sub(_, signed_out)) = cloud_menu(true, false) else {
+        let Some(MenuEntry::Sub(_, signed_out)) = cloud_menu(true, false, false, false) else {
             panic!("missing Cloud menu");
         };
         assert!(matches!(
             signed_out.as_slice(),
             [MenuEntry::App(_, AppItem::CloudSignIn, _)]
         ));
-        let Some(MenuEntry::Sub(_, signed_in)) = cloud_menu(true, true) else {
+        let Some(MenuEntry::Sub(_, with_document)) = cloud_menu(true, false, true, false) else {
+            panic!("missing Cloud menu");
+        };
+        assert!(matches!(
+            with_document.as_slice(),
+            [
+                MenuEntry::App(_, AppItem::CloudSignIn, _),
+                MenuEntry::App(_, AppItem::CloudUpload, _)
+            ]
+        ));
+        let Some(MenuEntry::Sub(_, signed_in)) = cloud_menu(true, true, true, false) else {
             panic!("missing Cloud menu");
         };
         assert!(matches!(

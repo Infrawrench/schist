@@ -68,7 +68,7 @@ library.strip.map_filter_chip = Map filter: {name}
 library.strip.downloading_search = Downloading photo search… {got} of {total} MB
 
 # The search box
-library.search.placeholder = Search photos…
+library.search.placeholder = Search images and designs…
 library.search.placeholder_indexing = Search ({indexed}/{total} indexed)
 library.search.placeholder_people_places = Search people and places…
 library.search.results = Search results
@@ -87,6 +87,12 @@ library.gallery.loading = Loading photos…
 
 # The welcome screen, before any folder is watched
 library.welcome.title = Welcome to Schist
+library.welcome.cloud = Keep images and designs together in Schist Cloud.
+library.welcome.folder = Watch a folder for images and designs.
+library.welcome.camera = Copy photos from a connected camera.
+library.welcome.photos = Choose photos from your library.
+library.welcome.open = Open an image or an InDesign file.
+library.welcome.new = Create an image or a page layout.
 library.welcome.intro = Watch folders of photos, or import from a camera. Files stay where they are; edits are versioned beside them:
 library.welcome.intro_ios = Import photos from your library, or add a folder from Files. Edits are versioned beside each photo:
 library.welcome.or_open = Or open an image to edit:
@@ -100,7 +106,7 @@ library.gallery.empty_smart_bucket = Nothing matches this bucket's rule yet — 
 library.gallery.empty_bucket = This bucket is empty. Drag photos onto its row in the sidebar to add them.
 library.gallery.empty_person = Nothing here yet. Faces appear as photos are indexed; click a photo, then a face, to say who it is.
 library.gallery.scanning = Scanning folders…
-library.gallery.empty = No photos found in the watched folders. Images Schist can open (PNG, JPEG, WebP, TIFF, HEIC, camera raws, PSD, Affinity) appear here; sub-folders are scanned six levels deep.
+library.gallery.empty = Add a folder with images or designs to see them here.
 
 # Buckets
 library.bucket.default_name = Bucket {n}

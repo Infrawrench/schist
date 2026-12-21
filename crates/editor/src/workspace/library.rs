@@ -405,6 +405,7 @@ pub struct Library {
     pub video_retired: Arc<std::sync::Mutex<Vec<Arc<RenderImage>>>>,
     /// Scan result, grouped by directory.
     pub sections: Vec<Section>,
+    layout_count: usize,
     pub(super) variant_names: FxHashMap<PathBuf, String>,
     /// Sidebar filter: show only sections under this root. `None` = all.
     pub folder_filter: Option<PathBuf>,
@@ -698,6 +699,7 @@ impl Library {
             #[cfg(not(target_arch = "wasm32"))]
             video_retired: Arc::default(),
             sections: Vec::new(),
+            layout_count: 0,
             variant_names: FxHashMap::default(),
             folder_filter: None,
             selected: Vec::new(),
@@ -989,6 +991,7 @@ impl Library {
             .sections
             .iter()
             .flat_map(|s| s.entries.iter())
+            .filter(|e| schist_gallery::scan::layout_extension(&e.path).is_none())
             .filter(|e| {
                 (embeds && !self.embeddings.contains_key(&e.path))
                     || !self.positions.contains_key(&e.path)
@@ -1180,9 +1183,17 @@ impl Library {
         std::fs::read(cache).ok()
     }
 
+    fn indexable_count(&self) -> usize {
+        self.sections
+            .iter()
+            .map(|s| s.entries.len())
+            .sum::<usize>()
+            .saturating_sub(self.layout_count)
+    }
+
     /// How much of the gallery the search index covers: (embedded, all).
     pub fn index_progress(&self) -> (usize, usize) {
-        let total = self.sections.iter().map(|s| s.entries.len()).sum();
+        let total = self.indexable_count();
         (self.embeddings.len().min(total), total)
     }
 
@@ -2045,6 +2056,11 @@ impl Library {
             .collect();
         self.variant_names
             .retain(|path, _| self.by_path.contains_key(path));
+        self.layout_count = sections
+            .iter()
+            .flat_map(|s| &s.entries)
+            .filter(|entry| schist_gallery::scan::layout_extension(&entry.path).is_some())
+            .count();
         self.sections = sections;
         self.index_gen += 1;
         self.people_rev += 1;
@@ -2057,7 +2073,7 @@ impl Library {
 
     /// How many photos the detector has looked at, of how many.
     pub fn faces_progress(&self) -> (usize, usize) {
-        let total = self.sections.iter().map(|s| s.entries.len()).sum();
+        let total = self.indexable_count();
         let looked = self
             .sections
             .iter()
@@ -2762,7 +2778,10 @@ impl Library {
     /// its faces now, not when the loader gets round to it. Returns
     /// whether anything was queued.
     pub(super) fn prioritize_index(&mut self, path: &Path) -> bool {
-        if self.faces.contains_key(path) || !schist_neural::installed("face") {
+        if schist_gallery::scan::layout_extension(path).is_some()
+            || self.faces.contains_key(path)
+            || !schist_neural::installed("face")
+        {
             return false;
         }
         if self.queue.iter().any(|j| j.key == path) {
@@ -2844,13 +2863,14 @@ fn load_thumb(job: &ThumbJob) -> ThumbOutcome {
             };
         }
     }
+    let layout = scan::layout_extension(&job.source).is_some();
     let mut needs_heif = false;
     // A larger decode kept from a thumbnail render, for the recogniser's
     // crops: one decode of the original serves both, where a second one
     // per photo with faces was the cost of a fresh library.
     let mut big: Option<(u32, u32, Vec<u8>)> = None;
     let recogniser_wanted =
-        schist_neural::installed("face") && schist_neural::installed("face-embed");
+        !layout && schist_neural::installed("face") && schist_neural::installed("face-embed");
     let rgba: Option<(u32, u32, Vec<u8>)> = if let Some(cached) = cache
         .as_ref()
         .and_then(|p| std::fs::read(p).ok())
@@ -2888,6 +2908,17 @@ fn load_thumb(job: &ThumbJob) -> ThumbOutcome {
             }
         }
     };
+    if layout {
+        // Layouts use the same cache and visibility queue, never the photo index.
+        return ThumbOutcome {
+            img: rgba.and_then(|(w, h, rgba)| rgba_to_render_image(w, h, rgba)),
+            score: None,
+            embedding: None,
+            faces: None,
+            meta: PhotoMeta::default(),
+            needs_heif: false,
+        };
+    }
     let score = rgba
         .as_ref()
         .and_then(|(w, h, rgba)| explicit_score(&cache, *w, *h, rgba));
@@ -3426,10 +3457,6 @@ impl Workspace {
             self.library.set_sections(Vec::new());
             return;
         }
-        if !self.library.people_models_started {
-            self.library.people_models_started = true;
-            self.download_people_models(cx);
-        }
         self.library.scanning = true;
         let folders = self.library.folders.clone();
         let exts = self.gallery_extensions();
@@ -3451,6 +3478,10 @@ impl Workspace {
             this.update(cx, |ws, cx| {
                 ws.library.scanning = false;
                 ws.library.set_sections(sections);
+                if !ws.library.people_models_started && ws.library.indexable_count() > 0 {
+                    ws.library.people_models_started = true;
+                    ws.download_people_models(cx);
+                }
                 ws.library.variant_names = names;
                 if std::mem::take(&mut ws.library.rescan_pending) {
                     ws.library_rescan(cx);
@@ -3512,6 +3543,12 @@ impl Workspace {
         #[cfg(not(target_arch = "wasm32"))]
         let exts = exts
             .into_iter()
+            .chain(
+                self.registry
+                    .layout_codecs()
+                    .flat_map(|c| c.extensions())
+                    .map(|ext| ext.to_string()),
+            )
             .chain(
                 schist_gallery::VIDEO_EXTENSIONS
                     .iter()
@@ -3602,7 +3639,9 @@ impl Workspace {
                     if let Some(vector) = outcome.embedding {
                         ws.library.embeddings.insert(key.clone(), Arc::new(vector));
                     }
-                    ws.library.apply_loader_metadata(&key, outcome.meta);
+                    if scan::layout_extension(&key).is_none() {
+                        ws.library.apply_loader_metadata(&key, outcome.meta);
+                    }
                     if let Some(faces) = outcome.faces {
                         if !faces.is_empty() {
                             new_faces.push(key.clone());
@@ -4806,6 +4845,11 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         #[cfg(not(target_arch = "wasm32"))]
+        if schist_gallery::scan::layout_extension(&original).is_some() {
+            self.load_file(original, cx);
+            return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         if schist_gallery::is_video(&original) {
             self.open_video(original, cx);
             return;
@@ -5117,6 +5161,74 @@ mod tests {
                 .collect(),
         }]);
         lib
+    }
+
+    #[test]
+    fn gallery_groups_images_designs_and_movies_together() {
+        let paths = [
+            "/p/sky.jpg",
+            "/p/sky.psd",
+            "/p/book.INDD",
+            "/p/copy.idml",
+            "/p/clip.mov",
+        ];
+        let mut lib = library_with(&paths);
+        lib.group_by = GroupBy::Folder;
+        let groups = lib.grouped();
+        assert_eq!(groups.len(), 1);
+        let entries = &groups[0].2;
+        assert_eq!(entries.len(), paths.len());
+        for path in paths {
+            assert!(entries.iter().any(|entry| entry.path == Path::new(path)));
+        }
+    }
+
+    #[test]
+    fn gallery_designs_have_nonempty_page_previews() {
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+        for file in [
+            "indd/proof/proof.indd",
+            "indd/psu-academic-2/psu-academic-2.indd",
+            "indd/psu-literary/psu-literary.indd",
+            "idml/multipage.idml",
+            "idml/shapes.idml",
+        ] {
+            let preview = media_preview(&fixtures.join(file), THUMB_EDGE).unwrap();
+            assert_eq!(
+                matches!(preview.source, schist_preview::Source::Embedded),
+                file.ends_with(".indd")
+            );
+            assert_eq!(preview.width.max(preview.height), THUMB_EDGE, "{file}");
+            assert!(
+                preview
+                    .rgba
+                    .chunks_exact(4)
+                    .any(|p| p[..3].iter().any(|c| *c < 220)),
+                "blank cover for {file}"
+            );
+        }
+        assert!(
+            crate::design::gallery_cover(std::io::Cursor::new(b"broken"), THUMB_EDGE).is_none()
+        );
+    }
+
+    #[test]
+    fn visible_designs_queue_once_per_revision() {
+        let mut lib = library_with(&["/p/article.INDD"]);
+        let mut entry = lib.entry_of(Path::new("/p/article.INDD")).unwrap().clone();
+        assert!(lib.note_visible(&entry));
+        assert!(!lib.note_visible(&entry));
+        assert!(!lib.queue.last().unwrap().for_index);
+        entry.mtime += 1;
+        assert!(lib.note_visible(&entry));
+    }
+
+    #[test]
+    fn layouts_are_visible_but_do_not_count_toward_photo_indexing() {
+        let lib = library_with(&["/p/a.jpg", "/p/article.INDD", "/p/copy.idml"]);
+        assert_eq!(lib.photo_count(), 3);
+        assert_eq!(lib.index_progress(), (0, 1));
+        assert_eq!(lib.faces_progress(), (0, 1));
     }
 
     #[test]
@@ -6470,8 +6582,12 @@ mod grouping_tests {
     }
 }
 
-/// One poster frame for video; image codecs retain the existing path.
+/// Gallery thumbnails use a cover for layouts and a poster frame for video.
 fn media_preview(path: &Path, edge: u32) -> anyhow::Result<schist_preview::Preview> {
+    if scan::layout_extension(path).is_some() {
+        return crate::design::gallery_cover(std::fs::File::open(path)?, edge)
+            .ok_or_else(|| anyhow::anyhow!(t("library.cell.no_preview")));
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if schist_gallery::is_video(path) {
         let frame = crate::video::frame(path, 0.0, edge, Arc::new(crate::video::Job::default()))?;

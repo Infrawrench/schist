@@ -76,6 +76,7 @@ ureq = { version = "3", default-features = false, features = [
     "json",
 ] }
 schist-preview.workspace = true
+schist-codec-indd.workspace = true
 schist-video.workspace = true
 schist-camera-sync.workspace = true
 

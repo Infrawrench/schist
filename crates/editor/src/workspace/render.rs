@@ -825,6 +825,8 @@ impl Render for Workspace {
         // text before anything is drawn or hit.
         if self.design_mode() {
             self.design.settle();
+        } else {
+            self.design_rasters.borrow_mut().clear(window);
         }
         // Mutually exclusive input states. A single "is something
         // capturing keys" flag was not enough: the document commands were
@@ -1034,10 +1036,6 @@ impl Render for Workspace {
                 cx.notify();
             }))
             .on_action(cx.listener(|ws, _: &NewFile, _w, cx| {
-                if ws.design_mode() {
-                    ws.request_design_transition(crate::design::lifecycle::Transition::New, cx);
-                    return;
-                }
                 ws.open_new_file_picker(cx);
             }))
             .on_action(cx.listener(|ws, _: &OpenFile, window, cx| {

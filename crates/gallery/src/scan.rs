@@ -9,6 +9,14 @@ use std::path::{Path, PathBuf};
 pub const SCAN_MAX_DEPTH: usize = 6;
 pub const SCAN_MAX_FILES: usize = 5000;
 
+/// Layouts share the file grid with photos but have no raster sidecar.
+pub fn layout_extension(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_str()?;
+    ["indd", "idml"]
+        .into_iter()
+        .find(|format| ext.eq_ignore_ascii_case(format))
+}
+
 /// One scanned directory and the images in it, a section of the grid.
 #[derive(Clone, Debug)]
 pub struct Section {
@@ -91,6 +99,15 @@ fn walk(
         if !known {
             continue;
         }
+        if layout_extension(&path).is_some() {
+            *budget -= 1;
+            out.entry(dir.to_path_buf()).or_default().push(Entry {
+                mtime: mtime_secs(&path),
+                path,
+                edited: false,
+            });
+            continue;
+        }
         let edited = backing_psd(&path).is_some_and(|p| p.exists());
         let mtime = mtime_secs(&thumb_source(&path, edited));
         *budget -= 1;
@@ -114,6 +131,24 @@ fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layouts_keep_the_original_file_even_with_a_photo_sidecar() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir(root.path().join(".schist")).unwrap();
+        for name in ["article.INDD", "spread.idml", ".schist/article.INDD.psd"] {
+            std::fs::write(root.path().join(name), b"x").unwrap();
+        }
+        let sections = scan_folders(
+            &[root.path().into()],
+            &["indd".into(), "idml".into(), "psd".into()],
+        );
+        assert_eq!(sections[0].entries.len(), 2);
+        assert!(sections[0]
+            .entries
+            .iter()
+            .all(|e| !e.edited && layout_extension(&e.path).is_some()));
+    }
 
     #[test]
     fn scanning_skips_hidden_directories_and_unknown_files() {

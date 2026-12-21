@@ -4,7 +4,7 @@ Design Mode is the page layout editor: a second body in the same shell as
 the photo editor, sharing the window, the panels and the i18n but nothing
 else that matters.
 
-It ships **dark**, behind the default-off `design-mode` flag. IDML open/save,
+The `design-mode` flag is on by default. IDML open/save,
 text and shape authoring, placed graphics, relinking, page import, typography
 controls and ten layout panels are implemented. Pen and curve editing, Story
 Editor, thread editing, navigation tools, guides and output UI are implemented.
@@ -12,10 +12,25 @@ Interchange fidelity and external validation remain in roadmap item 9.
 
 ## Workspace and controls
 
-Enable `design-mode` through `SCHIST_FEATURE_FLAGS='{"design-mode":true}'`
-when launching the local build, then choose **View → Workspaces → Design**.
-Choosing that workspace also leaves the gallery. The default feature flag stays
-off; a development launch does not enable it for other installations.
+Choose **New File → Design** and select A4, US Letter or A5 to start a
+layout. New File starts on Image and remembers the last tab you select,
+even when you cancel. **View → Workspaces → Design** returns to an existing
+layout after you switch to an image.
+
+Use **Open InDesign file…** or double-click an INDD or IDML file in a watched
+folder or the Schist Cloud gallery. Schist opens the layout directly in Design.
+INDD import supports a subset of the format. Check the import warnings and
+save edits as IDML to preserve the original.
+
+In watched folders, **All Files** shows first-page previews alongside each
+file's format and name. Schist uses the saved INDD preview when available.
+Otherwise it renders the first visible page of files up to 128 MiB in the
+background. This rendering can include embedded artwork and leaves external
+links unopened. Files without a usable preview keep their document icon.
+
+On desktop, **File → Schist Cloud → Upload IDML copy…** saves a snapshot.
+Upload again to share later edits. When opening a Cloud layout, use Save As
+to keep a local copy and relink any artwork stored outside the document.
 
 Design uses a compact control bar above its document tab, a narrow tool column,
 and one expanded panel beside a collapsible icon rail. Related panels share tabs:

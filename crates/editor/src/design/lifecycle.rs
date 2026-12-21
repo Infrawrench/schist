@@ -7,10 +7,11 @@ use std::{
 };
 
 pub enum Transition {
-    New,
+    New(schist_layout::Page),
     Close,
     Open {
-        path: PathBuf,
+        // Cloud documents have no local destination until Save As.
+        path: Option<PathBuf>,
         document: Box<LayoutDocument>,
         skipped: Vec<String>,
     },

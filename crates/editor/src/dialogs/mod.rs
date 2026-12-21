@@ -296,7 +296,8 @@ pub fn render(ws: &mut Workspace, cx: &mut Context<Workspace>) -> Option<gpui::A
             clipboard,
             importing,
             error,
-        } => new_file_picker(&clipboard, importing, error, cx).into_any_element(),
+        } => new_file_picker(ws.view.new_file_design, &clipboard, importing, error, cx)
+            .into_any_element(),
         Modal::FilePicker => file_picker(ws, &state, cx),
         #[cfg(not(target_arch = "wasm32"))]
         Modal::MapFilter => crate::workspace::map_filter_dialog(ws, cx).into_any_element(),
