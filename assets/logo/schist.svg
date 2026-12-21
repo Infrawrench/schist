@@ -1,23 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Schist</title>
   <defs>
-    <pattern id="foliation" patternUnits="userSpaceOnUse"
-             x="0" y="248"
-             width="512" height="216"
-             patternTransform="rotate(148 256 256)">
-      <rect x="0" y="0" width="512" height="36" fill="#EDEFF3"/>
-      <rect x="0" y="36" width="512" height="36" fill="#8FB2D8"/>
-      <rect x="0" y="72" width="512" height="36" fill="#4A80BC"/>
-      <rect x="0" y="108" width="512" height="36" fill="#2A4E78"/>
-      <rect x="0" y="144" width="512" height="36" fill="#4A80BC"/>
-      <rect x="0" y="180" width="512" height="36" fill="#8FB2D8"/>
-    </pattern>
-    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#23262C"/>
-      <stop offset="1" stop-color="#131519"/>
+    <linearGradient id="schist-fill" x1="0" y1="512" x2="512" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6d39e9"/>
+      <stop offset="0.5" stop-color="#3563f5"/>
+      <stop offset="1" stop-color="#13c9ea"/>
     </linearGradient>
   </defs>
-  <rect x="26" y="26" width="460" height="460" rx="104" fill="url(#ground)"/>
-  <path d="M328 186C328 152 294 130 252 130C210 130 178 152 178 184C178 216 206 232 256 242C310 253 336 274 336 314C336 356 300 384 250 384C206 384 176 366 172 336" fill="none" stroke="url(#foliation)"
-        stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>
-  <rect x="27" y="27" width="458" height="458" rx="103" fill="none" stroke="#fff" stroke-opacity="0.11" stroke-width="2"/>
+  <rect width="512" height="512" rx="114" fill="url(#schist-fill)"/>
+  <g fill="#fff">
+    <path d="M390 144 L327 186 Q309 198 288 191 L218 168 Q200 162 185 172 L111 221 Q103 227 99 218 Q78 168 135 130 L172 105 Q209 80 250 91 L387 127 Q406 132 390 144Z"/>
+    <path d="M120 249 L186 205 Q201 195 219 201 L390 258 Q403 262 392 269 L326 313 Q311 323 293 317 L122 260 Q109 256 120 249Z"/>
+    <path d="M122 368 L185 326 Q203 314 224 321 L294 344 Q312 350 327 340 L401 291 Q409 285 413 294 Q434 344 377 382 L340 407 Q303 432 262 421 L125 385 Q106 380 122 368Z"/>
+  </g>
 </svg>

@@ -1,266 +1,147 @@
 #!/usr/bin/env python3
-"""Generate every Schist logo asset from one geometry definition.
+"""Generate Schist's SVGs and platform icons with `make logos` (requires Pillow).
 
-The mark is an S cut from banded rock.  Schist is a foliated stone and Schist
-is a layered editor, so the letter is filled with parallel strata rather than
-a flat colour -- the same joke twice.  The banding coarsens and then drops
-away entirely as the icon gets smaller, because foliation at 16px is just
-noise; see `detail`.
-
-    make logos
-
-writes assets/logo/*.svg, packaging/macos/schist.icns,
-packaging/windows/schist.ico, packaging/linux/schist.png and the iOS and
-Android app icons.
-
-Needs Pillow.  The SVG and the rasters come from the constants below, so
-they cannot drift apart -- edit the geometry here, never the output.
+The three layers of the S echo both the rock and the image editor. Edit the
+geometry here so the SVGs and raster icons stay in sync.
 """
 
 from __future__ import annotations
 
 import io
-import math
 import os
 import struct
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageColor, ImageDraw
 
 # --- geometry, in a 512x512 design space ------------------------------------
 
-TILE_INSET = 26
-TILE_RADIUS = 104
+TILE_RADIUS = 114
+GRADIENT = ("#6d39e9", "#3563f5", "#13c9ea")
 
-# The S, as cubic beziers: (start, (c1, c2, end), ...).
-S_PATH = (
-    (328.0, 186.0),
-    ((328.0, 152.0), (294.0, 130.0), (252.0, 130.0)),
-    ((210.0, 130.0), (178.0, 152.0), (178.0, 184.0)),
-    ((178.0, 216.0), (206.0, 232.0), (256.0, 242.0)),
-    ((310.0, 253.0), (336.0, 274.0), (336.0, 314.0)),
-    ((336.0, 356.0), (300.0, 384.0), (250.0, 384.0)),
-    ((206.0, 384.0), (176.0, 366.0), (172.0, 336.0)),
+# Each layer starts with a point, followed by straight lines (x, y) or
+# quadratic curves (control x, control y, end x, end y). Rotate the top
+# layer half a turn for the bottom of the S.
+TOP = (
+    (390, 144),
+    (327, 186),
+    (309, 198, 288, 191),
+    (218, 168),
+    (200, 162, 185, 172),
+    (111, 221),
+    (103, 227, 99, 218),
+    (78, 168, 135, 130),
+    (172, 105),
+    (209, 80, 250, 91),
+    (387, 127),
+    (406, 132, 390, 144),
 )
-
-STROKE = 50.0
-
-# Foliation: bands run across the mark at this angle, in this repeating ramp
-# of tones.  Deep slate through to the pale glint of mica.
-BAND_ANGLE = -32.0
-BAND_WIDTH = 36.0
-BAND_PHASE = 10.0
-BANDS = ("#EDEFF3", "#8FB2D8", "#4A80BC", "#2A4E78", "#4A80BC", "#8FB2D8")
-# Below 128px the full ramp turns to speckle, so the mark simplifies: a single
-# broad highlight band at 64 and 96, one flat tone at 48 and below.
-FLAT_TONE = "#6EA0DC"
-
-GROUND_TOP = "#23262C"
-GROUND_BOTTOM = "#131519"
-# A hairline of light along the tile edge, the way a polished slab catches it.
-RIM = (255, 255, 255, 28)
+MIDDLE = (
+    (120, 249),
+    (186, 205),
+    (201, 195, 219, 201),
+    (390, 258),
+    (403, 262, 392, 269),
+    (326, 313),
+    (311, 323, 293, 317),
+    (122, 260),
+    (109, 256, 120, 249),
+)
+BOTTOM = tuple(tuple(512 - n for n in segment) for segment in TOP)
+LAYERS = (TOP, MIDDLE, BOTTOM)
 
 
 # --- raster ------------------------------------------------------------------
 
 
-def rgb(color: str) -> tuple[int, int, int]:
-    return tuple(int(color[i : i + 2], 16) for i in (1, 3, 5))
-
-
-def flatten(scale: float, spacing: float) -> list[tuple[float, float]]:
-    """The S path as a polyline with points no more than `spacing` px apart."""
-    points = [tuple(c * scale for c in S_PATH[0])]
-    current = points[0]
-    for c1, c2, end in S_PATH[1:]:
-        p0 = current
-        p1, p2, p3 = (tuple(c * scale for c in p) for p in (c1, c2, end))
-        # Curve length is at most the control polygon's, so this many steps
-        # always keeps successive points within `spacing`.
-        rough = sum(
-            abs(a[0] - b[0]) + abs(a[1] - b[1])
-            for a, b in zip((p0, p1, p2), (p1, p2, p3))
-        )
-        steps = max(2, int(rough / spacing) + 1)
-        for step in range(1, steps + 1):
-            t = step / steps
-            u = 1.0 - t
-            points.append(
-                (
-                    u * u * u * p0[0]
-                    + 3 * u * u * t * p1[0]
-                    + 3 * u * t * t * p2[0]
-                    + t * t * t * p3[0],
-                    u * u * u * p0[1]
-                    + 3 * u * u * t * p1[1]
-                    + 3 * u * t * t * p2[1]
-                    + t * t * t * p3[1],
+def flatten(
+    layer: tuple[tuple[int, ...], ...], scale: float
+) -> list[tuple[float, float]]:
+    """Sample the quadratic segments for Pillow's polygon renderer."""
+    x, y = layer[0]
+    points = [(x * scale, y * scale)]
+    for segment in layer[1:]:
+        end_x, end_y = segment[-2:]
+        if len(segment) == 4:
+            cx, cy = segment[:2]
+            for step in range(1, 32):
+                t = step / 32
+                u = 1 - t
+                points.append(
+                    (
+                        (u * u * x + 2 * u * t * cx + t * t * end_x) * scale,
+                        (u * u * y + 2 * u * t * cy + t * t * end_y) * scale,
+                    )
                 )
-            )
-        current = p3
+        points.append((end_x * scale, end_y * scale))
+        x, y = end_x, end_y
     return points
 
 
-def mark_mask(size: int) -> Image.Image:
-    """The S as a coverage mask.
+def render(size: int, *, full_bleed: bool = False, macos: bool = False) -> Image.Image:
+    """Draw at 4x for smooth edges. Only macOS needs an inset tile."""
+    canvas = size * 4
+    inset = round(canvas * 100 / 1024) if macos else 0
+    span = canvas - 2 * inset
+    scale = span / 512
+    tile = Image.new("RGB", (span, span))
+    draw = ImageDraw.Draw(tile)
 
-    Pillow's thick `line` shreds tight curves, so the stroke is stamped as a
-    dense run of discs instead -- which is what a round cap and join are.
-    """
-    scale = size / 512.0
-    radius = STROKE * scale / 2.0
-    mask = Image.new("L", (size, size), 0)
-    draw = ImageDraw.Draw(mask)
-    for x, y in flatten(scale, spacing=max(0.35, radius / 8.0)):
-        draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
-    return mask
+    # Lines of constant x - y run perpendicular to the diagonal gradient.
+    start, middle, end = map(ImageColor.getrgb, GRADIENT)
+    for d in range(1 - span, span):
+        target = start if d < 0 else end
+        t = abs(d) / span
+        color = tuple(round(a + (b - a) * t) for a, b in zip(middle, target))
+        draw.line((d, 0, d + span, span), fill=color)
 
+    for layer in LAYERS:
+        draw.polygon(flatten(layer, scale), fill="white")
 
-def detail(size: int) -> tuple[tuple[str, ...], float]:
-    """The tones and band width to use at a given icon size."""
-    if size <= 48:
-        return (FLAT_TONE,), BAND_WIDTH
-    if size <= 96:
-        return ("#8FB2D8", "#3E76B2"), BAND_WIDTH * 4.5
-    return BANDS, BAND_WIDTH
-
-
-def foliation(size: int, tones: tuple[str, ...], band_width: float) -> Image.Image:
-    """Parallel bands of rock, running across the whole tile."""
-    scale = size / 512.0
-    width = band_width * scale
-    theta = math.radians(BAND_ANGLE)
-    # Distance along the band normal decides which tone a pixel takes.
-    nx, ny = math.sin(theta), -math.cos(theta)
-    phase = BAND_PHASE * scale
-    rgb_tones = [rgb(c) for c in tones]
-
-    image = Image.new("RGB", (size, size))
-    draw = ImageDraw.Draw(image)
-    # Bands are straight, so drawing each as one long rotated rectangle beats
-    # touching every pixel.
-    reach = size * 1.5
-    lo = int(-reach / width) - 1
-    hi = int(reach / width) + 1
-    for i in range(lo, hi + 1):
-        d = i * width + phase
-        cx, cy = size / 2.0 + nx * d, size / 2.0 + ny * d
-        # Along the band, and across it.
-        ax, ay = -ny * reach, nx * reach
-        bx, by = nx * width / 2.0, ny * width / 2.0
-        draw.polygon(
-            [
-                (cx - ax - bx, cy - ay - by),
-                (cx + ax - bx, cy + ay - by),
-                (cx + ax + bx, cy + ay + by),
-                (cx - ax + bx, cy - ay + by),
-            ],
-            fill=rgb_tones[i % len(rgb_tones)],
-        )
-    return image
-
-
-def ground(size: int, *, full_bleed: bool = False) -> Image.Image:
-    """The tile, optionally square and opaque for the system to mask on iOS."""
-    scale = size / 512.0
-    top, bottom = rgb(GROUND_TOP), rgb(GROUND_BOTTOM)
-
-    gradient = Image.new("RGB", (1, size))
-    for y in range(size):
-        t = y / max(size - 1, 1)
-        gradient.putpixel(
-            (0, y), tuple(int(round(a + (b - a) * t)) for a, b in zip(top, bottom))
-        )
-    tile = gradient.resize((size, size))
     if full_bleed:
-        return tile
+        # iOS supplies its own mask and requires an opaque RGB source.
+        return tile.resize((size, size), Image.LANCZOS)
 
-    inset, radius = TILE_INSET * scale, TILE_RADIUS * scale
-    box = (inset, inset, size - inset - 1, size - inset - 1)
-
-    mask = Image.new("L", (size, size), 0)
-    ImageDraw.Draw(mask).rounded_rectangle(box, radius=radius, fill=255)
-
-    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    out.paste(tile, (0, 0), mask)
-
-    rim = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    ImageDraw.Draw(rim).rounded_rectangle(
-        box, radius=radius, outline=RIM, width=max(1, int(round(2 * scale)))
+    mask = Image.new("L", tile.size)
+    ImageDraw.Draw(mask).rounded_rectangle(
+        (0, 0, span - 1, span - 1), radius=TILE_RADIUS * scale, fill=255
     )
-    return Image.alpha_composite(out, rim)
-
-
-def render(
-    size: int, supersample: int = 4, *, full_bleed: bool = False
-) -> Image.Image:
-    """The full mark at `size` px, drawn large and shrunk for clean edges."""
-    big = size * supersample
-    tones, band_width = detail(size)
-    image = ground(big, full_bleed=full_bleed)
-    image.paste(foliation(big, tones, band_width), (0, 0), mark_mask(big))
+    image = Image.new("RGBA", (canvas, canvas))
+    image.paste(tile, (inset, inset), mask)
     return image.resize((size, size), Image.LANCZOS)
 
 
 # --- svg ---------------------------------------------------------------------
 
-PATH_DATA = "".join(
-    [f"M{S_PATH[0][0]:g} {S_PATH[0][1]:g}"]
-    + [
-        f"C{c1[0]:g} {c1[1]:g} {c2[0]:g} {c2[1]:g} {e[0]:g} {e[1]:g}"
-        for c1, c2, e in S_PATH[1:]
-    ]
-)
+
+def path_data(layer: tuple[tuple[int, ...], ...]) -> str:
+    x, y = layer[0]
+    commands = [f"M{x} {y}"]
+    for segment in layer[1:]:
+        command = "L" if len(segment) == 2 else "Q"
+        commands.append(command + " ".join(map(str, segment)))
+    return " ".join(commands) + "Z"
 
 
 def svg(mark_only: bool = False) -> str:
-    """The same geometry as real curves, for the README and the web.
-
-    The foliation is a rotated stripe pattern.  Rotating by BAND_ANGLE + 180
-    about the centre makes the pattern's y axis run along the band normal
-    `foliation()` uses, so a stripe lands exactly where the raster puts it.
-    """
-    stripes = "\n".join(
-        f'      <rect x="0" y="{i * BAND_WIDTH:g}" width="512" '
-        f'height="{BAND_WIDTH:g}" fill="{c}"/>'
-        for i, c in enumerate(BANDS)
-    )
-    defs = f"""    <pattern id="foliation" patternUnits="userSpaceOnUse"
-             x="0" y="{256 + BAND_PHASE - BAND_WIDTH / 2:g}"
-             width="512" height="{BAND_WIDTH * len(BANDS):g}"
-             patternTransform="rotate({BAND_ANGLE + 180:g} 256 256)">
-{stripes}
-    </pattern>"""
-    mark = (
-        f'  <path d="{PATH_DATA}" fill="none" stroke="url(#foliation)"\n'
-        f'        stroke-width="{STROKE:g}" stroke-linecap="round" '
-        f'stroke-linejoin="round"/>'
-    )
-
-    if mark_only:
-        return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-{defs}
-  </defs>
-{mark}
-</svg>
-"""
-
-    edge = TILE_INSET
-    span = 512 - 2 * edge
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-{defs}
-    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="{GROUND_TOP}"/>
-      <stop offset="1" stop-color="{GROUND_BOTTOM}"/>
+    tile = (
+        ""
+        if mark_only
+        else f"""  <defs>
+    <linearGradient id="schist-fill" x1="0" y1="512" x2="512" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="{GRADIENT[0]}"/>
+      <stop offset="0.5" stop-color="{GRADIENT[1]}"/>
+      <stop offset="1" stop-color="{GRADIENT[2]}"/>
     </linearGradient>
   </defs>
-  <rect x="{edge}" y="{edge}" width="{span}" height="{span}" \
-rx="{TILE_RADIUS}" fill="url(#ground)"/>
-{mark}
-  <rect x="{edge + 1}" y="{edge + 1}" width="{span - 2}" height="{span - 2}" \
-rx="{TILE_RADIUS - 1}" fill="none" stroke="#fff" stroke-opacity="0.11" \
-stroke-width="2"/>
+  <rect width="512" height="512" rx="{TILE_RADIUS}" fill="url(#schist-fill)"/>
+"""
+    )
+    paths = "\n".join(f'    <path d="{path_data(layer)}"/>' for layer in LAYERS)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Schist</title>
+{tile}  <g fill="#fff">
+{paths}
+  </g>
 </svg>
 """
 
@@ -273,9 +154,9 @@ PREVIEW_SIZES = (512, 256, 128, 64, 32, 16)
 # The chunk types `iconutil` emits, as (OSType, pixel size).  Each pair is a
 # logical size and its @2x twin.
 ICNS_CHUNKS = (
-    (b"icp4", 16),
+    (b"ic04", 16),
     (b"ic11", 32),
-    (b"icp5", 32),
+    (b"ic05", 32),
     (b"ic12", 64),
     (b"ic07", 128),
     (b"ic13", 256),
@@ -286,18 +167,28 @@ ICNS_CHUNKS = (
 )
 
 
-def write_icns(path: str) -> None:
-    """Assemble an .icns by hand; iconutil only exists on macOS.
+def icns_data(ostype: bytes, image: Image.Image) -> bytes:
+    # macOS expects premultiplied planar ARGB for the 16 and 32 point 1x icons.
+    # These planes are multiples of 128 bytes, so encode them as full
+    # literal runs (0x7f means copy the next 128 bytes).
+    if ostype in (b"ic04", b"ic05"):
+        r, g, b, a = image.convert("RGBa").split()
+        planes = b"".join(channel.tobytes() for channel in (a, r, g, b))
+        return b"ARGB" + b"".join(
+            b"\x7f" + planes[i : i + 128] for i in range(0, len(planes), 128)
+        )
 
-    The container is a magic word, a total byte count, then one length-prefixed
-    chunk per icon -- and every size macOS asks for today takes a plain PNG.
-    """
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def write_icns(path: str) -> None:
+    """Assemble length-prefixed icon chunks without requiring macOS."""
     chunks = b""
     for ostype, size in ICNS_CHUNKS:
-        buf = io.BytesIO()
-        render(size).save(buf, format="PNG")
-        png = buf.getvalue()
-        chunks += ostype + struct.pack(">I", len(png) + 8) + png
+        data = icns_data(ostype, render(size, macos=True))
+        chunks += ostype + struct.pack(">I", len(data) + 8) + data
     with open(path, "wb") as f:
         f.write(b"icns" + struct.pack(">I", len(chunks) + 8) + chunks)
 
@@ -327,10 +218,7 @@ def main() -> None:
         out("packaging", "android", "res", "mipmap-xxxhdpi", "ic_launcher.png")
     )
 
-    # Every entry is drawn at its own size: left to resize a single master,
-    # Pillow would put the 256px foliation into the 16px entry as speckle.
-    # The base image has to be the largest: Pillow drops any requested size
-    # bigger than it.
+    # Pillow uses the largest icon as the base for the multi-size ICO.
     icons = [render(s) for s in ICO_SIZES]
     icons[-1].save(
         out("packaging", "windows", "schist.ico"),
@@ -346,7 +234,7 @@ def main() -> None:
     x = pad
     for size in PREVIEW_SIZES:
         icon = render(size)
-        sheet.paste(icon, (x, pad), icon)
+        sheet.alpha_composite(icon, (x, pad))
         x += size + gap
     sheet.save(out("assets", "logo", "preview.png"))
 
