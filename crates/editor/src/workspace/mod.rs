@@ -2402,7 +2402,7 @@ mod tests {
     fn opening_a_photo_with_design_enabled_keeps_its_raster_tab() {
         let mut registry = PluginRegistry::new();
         schist_codecs_common::CommonCodecsPlugin.register(&mut registry);
-        registry.register_layout_codec(Box::new(schist_codec_idml::IdmlCodec));
+        assert!(registry.layout_codecs().any(|codec| codec.id() == "idml"));
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("reference.png");
         image::RgbaImage::new(3, 2).save(&path).unwrap();
